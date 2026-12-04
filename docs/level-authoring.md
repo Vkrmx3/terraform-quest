@@ -1,4 +1,4 @@
-# Authoring a lite level (schema v1)
+# Authoring an offline level (schema v1)
 
 Use `levels/ch1/storehouse/` as a working example. The contract is
 [`validator/level-v1.schema.json`](../validator/level-v1.schema.json); the loader
@@ -28,4 +28,6 @@ Add a passing `solution/` and one directory under `bad/` for every known mistake
 Record each directory's expected failing stage and a diagnostic substring in
 `bad/expected.yaml`. Pytest discovers the directories automatically; a sandbox error
 or unrelated Terraform failure is **not** an acceptable negative result. Run
-`just test` for regressions and `just lint` for formatting and authoring diagnostics.
+`tools\tasks.cmd test` for regressions and `tools\tasks.cmd lint` for formatting and
+authoring diagnostics. Keep fixtures on a local disk; Windows device names, hard
+links and reparse points (including junctions) are not valid player files.
