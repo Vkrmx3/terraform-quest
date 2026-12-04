@@ -1,6 +1,4 @@
-import os
 import re
-import stat
 from pathlib import Path
 
 MAX_BYTES = 100_000
@@ -16,6 +14,8 @@ def check_name(name: str) -> None:
         raise Rejected("Use flat, lowercase .tf, .txt or .tftpl filenames.")
     if name in {"override.tf", "quest_runtime.tf"} or name.endswith("_override.tf"):
         raise Rejected(f"{name} is reserved for the validator.")
+    if re.fullmatch(r"con|aux|prn|nul|(?:com|lpt)[0-9]", name.partition(".")[0]):
+        raise Rejected(f"{name} is a reserved Windows device name.")
 
 
 def check_files(files: dict[str, str]) -> None:
@@ -34,38 +34,6 @@ def check_files(files: dict[str, str]) -> None:
 
 
 def read_submission(directory: Path) -> dict[str, str]:
-    """Read only flat regular files; never follow player-supplied links or block on a FIFO."""
-    files = {}
-    remaining = MAX_BYTES
-    root = os.open(directory, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
-    try:
-        with os.scandir(root) as entries:
-            for entry in entries:
-                name = entry.name
-                check_name(name)
-                if not entry.is_file(follow_symlinks=False):
-                    raise Rejected(f"{name} must be a regular file, not a link or directory.")
-                data = read_regular(root, name, remaining - len(name))
-                remaining -= len(name) + len(data)
-                files[name] = data.decode("utf-8")
-    finally:
-        os.close(root)
-    check_files(files)
-    return files
+    from .winfiles import read_directory
 
-
-def read_regular(root: int, name: str, budget: int) -> bytes:
-    fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=root)
-    try:
-        info = os.fstat(fd)
-        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
-            raise Rejected(f"{name} must be a regular file without additional hard links.")
-        if info.st_size > budget:
-            raise Rejected(f"Submission exceeds {MAX_BYTES:,} bytes in total.")
-        with os.fdopen(fd, "rb", closefd=False) as src:
-            data = src.read(budget + 1)
-        if len(data) > budget:
-            raise Rejected(f"Submission exceeds {MAX_BYTES:,} bytes in total.")
-        return data
-    finally:
-        os.close(fd)
+    return read_directory(directory)

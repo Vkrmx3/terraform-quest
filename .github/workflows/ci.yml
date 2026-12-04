@@ -1,31 +1,15 @@
-name: Lite validator
+name: Windows validator
 on: [push, pull_request]
 permissions:
   contents: read
 jobs:
   check:
-    runs-on: ubuntu-24.04
+    runs-on: windows-2022
+    defaults:
+      run:
+        shell: cmd
     steps:
       - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
-        with:
-          version: "0.9.13"
-      - uses: extractions/setup-just@v3
-        with:
-          just-version: "1.43.1"
-      - name: Prepare the unprivileged Linux runner
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y bubblewrap dbus-user-session
-          sudo mkdir -p /etc/systemd/system/user@.service.d
-          printf '[Service]\nDelegate=cpu memory pids\n' | sudo tee /etc/systemd/system/user@.service.d/quest.conf >/dev/null
-          sudo systemctl daemon-reload
-          sudo loginctl enable-linger "$(id -un)"
-          sudo systemctl start "user@$(id -u).service"
-          echo "XDG_RUNTIME_DIR=/run/user/$(id -u)" >> "$GITHUB_ENV"
-          echo "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u)/bus" >> "$GITHUB_ENV"
-          XDG_RUNTIME_DIR="/run/user/$(id -u)" systemctl --user daemon-reload
-          XDG_RUNTIME_DIR="/run/user/$(id -u)" systemctl --user start dbus.socket
-      - run: just setup
-      - run: just test
-      - run: just lint
+      - run: tools\tasks.cmd setup
+      - run: tools\tasks.cmd test
+      - run: tools\tasks.cmd lint

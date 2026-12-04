@@ -60,7 +60,7 @@ def test_input_link_is_rejected_without_reading_target(tmp_path):
     directory.mkdir()
     target = tmp_path / "outside.txt"
     target.write_text("test data")
-    (directory / "name.txt").symlink_to(target)
+    (directory / "name.txt").hardlink_to(target)
     with pytest.raises(Rejected, match="regular file"):
         read_submission(directory)
 

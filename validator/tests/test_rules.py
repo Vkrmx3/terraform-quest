@@ -46,7 +46,17 @@ def test_safe_reads_are_limited_to_submitted_literals_and_comments_are_not_comma
 
 
 @pytest.mark.parametrize(
-    "name", ["../main.tf", "aws_override.tf", "override.tf", ".terraform.lock.hcl", "main.tf.json"]
+    "name",
+    [
+        "../main.tf",
+        "aws_override.tf",
+        "override.tf",
+        ".terraform.lock.hcl",
+        "main.tf.json",
+        "con.tf",
+        "lpt1.txt",
+        "name.txt:alternate",
+    ],
 )
 def test_submission_cannot_supply_control_files(name):
     with pytest.raises(Rejected):

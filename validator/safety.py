@@ -1,12 +1,20 @@
 import re
+from functools import lru_cache
+from pathlib import Path
 
-import hcl2
-from lark import Token, Tree
+from lark import Lark, Token, Tree
 from lark.exceptions import LarkError
 
 from .inputs import Rejected, check_files
 
 PURE_FUNCTIONS = {"format", "join", "lower", "replace", "trimspace", "upper"}
+
+
+@lru_cache(maxsize=1)
+def parser() -> Lark:
+    # Compiled by setup from the pinned python-hcl2 grammar, never from a submission.
+    with (Path(__file__).resolve().parents[1] / ".tools" / "hcl2.parser").open("rb") as file:
+        return Lark.load(file)
 
 
 def literal(node) -> str | None:
@@ -45,7 +53,7 @@ def check_call(call: Tree, files: dict[str, str]) -> None:
 
 
 def check_hcl(text: str, files: dict[str, str], allowed_resources: list[str]) -> None:
-    body = hcl2.parses(text).children[0]
+    body = parser().parse(text).children[0]
     for item in body.children:
         if item.data == "new_line_or_comment":
             continue

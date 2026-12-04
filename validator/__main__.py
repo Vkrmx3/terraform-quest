@@ -13,8 +13,8 @@ def main() -> int:
     parser.add_argument("level", help="Level ID, for example L01")
     parser.add_argument("directory", type=Path, help="Directory containing the submission files")
     args = parser.parse_args()
-    if sys.platform != "linux":
-        parser.exit(2, "Run the validator in Linux or a systemd-enabled WSL2 distribution.\n")
+    if sys.platform != "win32":
+        parser.exit(2, "Run the validator on x64 Windows.\n")
     try:
         spec = find_level(args.level)
     except ValueError as exc:

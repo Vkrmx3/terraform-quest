@@ -1,80 +1,159 @@
 import json
 import os
-import subprocess
+import shutil
 import sys
-import uuid
+import sysconfig
+import tempfile
+import time
+import tomllib
+from contextlib import contextmanager
 from pathlib import Path
 
 from .inputs import Rejected, check_files
+
+ROOT = Path(__file__).resolve().parents[1]
+POLICY = ROOT / "tools" / "policy"
+TERRAFORM = ROOT / ".tools" / "bin" / "terraform.exe"
+START = "import sys; sys.path[:0]=sys.argv[1:3]; from validator.worker import main; main()"
 
 
 def failure(stage: str, message: str, status: str = "error") -> dict:
     return {"passed": False, "stages": [{"name": stage, "status": status, "message": message}]}
 
 
+@contextmanager
+def workspace():
+    from .winfiles import local_path
+
+    temp = os.environ.get("TEMP") or os.environ.get("TMP")
+    if not temp:
+        raise Rejected("A local Windows TEMP directory is required.")
+    owned = tempfile.TemporaryDirectory(prefix="terraform-quest-", dir=local_path(Path(temp)))
+    try:
+        yield Path(owned.name)
+    finally:
+        deadline = time.monotonic() + 3
+        while True:
+            try:
+                owned.cleanup()
+                break
+            except OSError as exc:
+                if exc.winerror not in {5, 32, 33, 145} or time.monotonic() >= deadline:
+                    raise
+                time.sleep(0.05)
+
+
+def prepare(base: Path) -> tuple[Path, dict[str, str]]:
+    from .winfiles import local_path
+
+    work, home, temp = (base / name for name in ("work", "profile", "tmp"))
+    for folder in (work, home, temp):
+        folder.mkdir()
+    for source, name in [
+        ("runtime.tf", "quest_runtime.tf"),
+        (".terraform.lock.hcl", ".terraform.lock.hcl"),
+    ]:
+        shutil.copyfile(POLICY / source, work / name)
+    mirror = str(local_path(ROOT / ".tools" / "mirror")).replace("${", "$${").replace("%{", "%%{")
+    rc = base / "terraform.rc"
+    rc.write_text(
+        (POLICY / "terraform.rc")
+        .read_text()
+        .replace('"/mirror"', json.dumps(mirror, ensure_ascii=False)),
+        encoding="utf-8",
+    )
+    empty = home / "empty-config"
+    empty.touch()
+    # The per-run Terraform *data* is private. Only the setup-installed provider entry
+    # points at the verified mirror (an NTFS junction doesn't need symlink privileges).
+    import _winapi
+
+    cache = base / "tfdata"
+    with (ROOT / "tools" / "versions.toml").open("rb") as file:
+        version = tomllib.load(file)["aws"]["version"]
+    package = Path("registry.terraform.io/hashicorp/aws") / version / "windows_amd64"
+    source = local_path(ROOT / ".tools" / "mirror" / package)
+    if (
+        not TERRAFORM.is_file()
+        or not (source / f"terraform-provider-aws_v{version}_x5.exe").is_file()
+    ):
+        raise FileNotFoundError(
+            "Pinned Terraform or AWS mirror is missing; run tools\\tasks.cmd setup."
+        )
+    installed = cache / "providers" / package
+    installed.parent.mkdir(parents=True)
+    _winapi.CreateJunction(str(source), str(installed))
+    windows = os.environ["SystemRoot"]
+    env = {
+        "SystemRoot": windows,
+        "WINDIR": windows,
+        "PATH": str(Path(windows) / "System32"),
+        "HOME": str(home),
+        "USERPROFILE": str(home),
+        "APPDATA": str(home),
+        "LOCALAPPDATA": str(home),
+        "TEMP": str(temp),
+        "TMP": str(temp),
+        "CHECKPOINT_DISABLE": "1",
+        "GOMAXPROCS": "1",
+        "TF_CLI_CONFIG_FILE": str(rc),
+        "TF_DATA_DIR": str(cache),
+        "TF_IN_AUTOMATION": "1",
+        "TF_INPUT": "0",
+        "AWS_ACCESS_KEY_ID": "test",
+        "AWS_SECRET_ACCESS_KEY": "test",
+        "AWS_REGION": "us-east-1",
+        "AWS_EC2_METADATA_DISABLED": "true",
+        "AWS_SHARED_CREDENTIALS_FILE": str(empty),
+        "AWS_CONFIG_FILE": str(empty),
+    }
+    return work, env
+
+
 def run_worker(request: dict) -> dict:
-    if sys.platform != "linux" or os.getuid() == 0:
-        return failure("sandbox", "Use a non-root Linux/WSL2 login with systemd. See README.md.")
-    unit = f"quest-{uuid.uuid4().hex}.service"
-    command = [
-        "/usr/bin/systemd-run",
-        "--user",
-        "--pipe",
-        "--wait",
-        "--collect",
-        "--quiet",
-        "--service-type=exec",
-        f"--unit={unit}",
-        "-p",
-        "RuntimeMaxSec=30s",
-        "-p",
-        "KillMode=control-group",
-        "-p",
-        "KillSignal=SIGKILL",
-        "-p",
-        "MemoryMax=512000000",
-        "-p",
-        "MemorySwapMax=0",
-        "-p",
-        "CPUQuota=100%",
-        "-p",
-        "TasksMax=128",
-        "-p",
-        "NoNewPrivileges=yes",
-        "-p",
-        "OOMPolicy=kill",
-        sys.executable,
-        "-I",
-        str(Path(__file__).with_name("enter.py").resolve()),
-    ]
+    if sys.platform != "win32":
+        return failure("sandbox", "A Windows Job Object is required. See README.md.")
+    from . import winjob
+
+    start = time.monotonic()
     try:
-        proc = subprocess.run(
-            command, input=json.dumps(request), capture_output=True, encoding="utf-8", timeout=30
-        )
-    except subprocess.TimeoutExpired:
-        # Killing systemd-run alone does not stop a transient service.
-        try:
-            subprocess.run(
-                ["/usr/bin/systemctl", "--user", "kill", "--signal=KILL", unit],
-                capture_output=True,
-                timeout=3,
-                check=False,
-            )
-        except (OSError, subprocess.TimeoutExpired):
-            # RuntimeMaxSec and KillMode remain armed in the service manager.
-            pass
-        return failure("sandbox", "Submission exceeded the 30-second wall-clock limit.")
-    except OSError as exc:
-        return failure("sandbox", f"Cannot start the isolated runner: {exc}")
-    if proc.returncode:
-        return failure(
-            "sandbox",
-            proc.stderr.strip()[-2000:] or "Isolated worker stopped (check resource limits).",
-        )
-    try:
-        return json.loads(proc.stdout)
-    except json.JSONDecodeError:
-        return failure("sandbox", "Isolated worker returned no valid result.")
+        with workspace() as base:
+            work, env = prepare(base)
+            (base / "request.json").write_text(json.dumps(request), encoding="utf-8")
+            args = [
+                sys.executable,
+                "-I",
+                "-B",
+                "-S",
+                "-c",
+                START,
+                str(ROOT),
+                sysconfig.get_path("purelib"),
+            ]
+            try:
+                code = winjob.run_limited(
+                    args, work, env, timeout=winjob.SECONDS - (time.monotonic() - start)
+                )
+                if code:
+                    raise winjob.LimitError(f"Worker exited with Windows status {code:#x}.")
+                result = json.loads((base / "result.json").read_text(encoding="utf-8"))
+            except winjob.LimitError as exc:
+                result = failure("sandbox", str(exc))
+            log = base / "timings.jsonl"
+            if log.is_file():
+                result["timings"] = [
+                    json.loads(line) for line in log.read_text().splitlines() if line.endswith("}")
+                ]
+                if result["stages"][-1]["name"] == "sandbox" and result["timings"]:
+                    last = result["timings"][-1]
+                    if last["elapsed_s"] is None:
+                        result["stages"][-1]["message"] += (
+                            f" Last running stage: terraform {last['stage']}."
+                        )
+            result["elapsed_s"] = round(time.monotonic() - start, 3)
+            return result
+    except (OSError, ValueError, winjob.LimitError) as exc:
+        return failure("sandbox", f"Cannot run the limited Windows worker: {exc}")
 
 
 def submit(spec: dict, files: dict[str, str]) -> dict:
