@@ -60,7 +60,7 @@ def install(url: str, checksum: str, members: dict[str, Path]) -> None:
                 except BaseException:
                     pending.unlink(missing_ok=True)
                     raise
-            pending.chmod(0o644 if name.endswith(".txt") else 0o755)
+            pending.chmod(0o755)
             pending.replace(path)
 
 
@@ -83,7 +83,7 @@ def main() -> None:
     install(
         f"{releases}/terraform-provider-aws/{aws}/terraform-provider-aws_{aws}_linux_amd64.zip",
         pins["aws"]["sha256"],
-        {name: mirror / name for name in (binary, "LICENSE.txt")},
+        {binary: mirror / binary},
     )
     install(
         f"https://github.com/terraform-linters/tflint/releases/download/v{lint}/tflint_linux_amd64.zip",

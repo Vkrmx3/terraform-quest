@@ -19,6 +19,7 @@ def bucket(expr):
         ('module "part" { source = "./part" }', "module sources"),
         ('terraform { backend "local" {} }', "locked"),
         ('provider "aws" { region = "us-west-2" }', "locked"),
+        ('resource "aws_s3_bucket" "hut" { provider = random }', "provider selection"),
         ('resource "aws_iam_user" "wrong" {}', "not allowed"),
         (bucket('file("../note.txt")'), "workspace"),
         (bucket('file(lower("note.txt"))'), "literal filename"),

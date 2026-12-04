@@ -71,6 +71,9 @@ def check_hcl(text: str, files: dict[str, str], allowed_resources: list[str]) ->
         for nested in item.children[-1].find_data("block"):
             block_type = str(nested.children[0].children[0])
             raise Rejected(f"Nested {block_type} blocks are not allowed in this level.")
+        for attribute in item.children[-1].find_data("attribute"):
+            if str(attribute.children[0].children[0]) == "provider":
+                raise Rejected("Resource provider selection is locked to the quest AWS provider.")
 
     for node in body.iter_subtrees():
         if node.data in {"heredoc_template", "heredoc_template_trim", "provider_function_call"}:

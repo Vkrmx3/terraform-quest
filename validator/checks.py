@@ -12,7 +12,11 @@ def matches(actual, required, unknown) -> bool:
             isinstance(actual, list)
             and len(actual) == len(required)
             and all(
-                matches(v, expected, unknown[i] if isinstance(unknown, list) else None)
+                matches(
+                    v,
+                    expected,
+                    unknown[i] if isinstance(unknown, list) and i < len(unknown) else None,
+                )
                 for i, (v, expected) in enumerate(zip(actual, required, strict=True))
             )
         )
