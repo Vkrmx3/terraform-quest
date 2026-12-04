@@ -1,0 +1,6 @@
+wrong-name: [checks, "bucket must be 'village-storehouse'"]
+two-buckets: [checks, "Expected 1 aws_s3_bucket, found 2"]
+local-exec: [safety, "provisioner"]
+unlisted-provider: [safety, "random"]
+outside-file: [safety, "workspace"]
+misspelled-argument: [validate, "Unsupported argument"]

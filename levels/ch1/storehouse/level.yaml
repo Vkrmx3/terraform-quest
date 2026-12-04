@@ -1,0 +1,27 @@
+schema_version: 1
+id: L01
+title: The Village Storehouse
+chapter: 1
+story: >
+  The harvest is coming in, but the village has nowhere to keep it. The
+  quartermaster has written village-storehouse on the key. Use the quest's
+  AWS provider to plan exactly one S3 bucket that matches the key.
+concepts: [AWS provider, resource declaration, init, plan]
+starter_code: starter/main.tf
+fixtures: fixtures
+reference_solution: solution
+allowed_resources: [aws_s3_bucket]
+checks:
+  - type: plan_resource
+    resource_type: aws_s3_bucket
+    count: 1
+    attributes:
+      bucket: village-storehouse
+  - type: plan_forbid_actions
+    actions: [delete, replace]
+hints:
+  - The label on the key is the name AWS should give the bucket.
+  - The second resource label is Terraform's local name, not the S3 bucket name.
+  - Set the bucket argument inside one aws_s3_bucket block to "village-storehouse".
+tiers: {guided: commented_starter, standard: starter, expert: empty}
+trial: null

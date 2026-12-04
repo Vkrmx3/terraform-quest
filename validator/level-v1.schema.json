@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Terraform Quest lite level v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "id", "title", "chapter", "story", "concepts", "starter_code", "fixtures", "allowed_resources", "checks", "hints", "tiers", "reference_solution"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "id": {"type": "string", "pattern": "^L[0-9]{2}$"},
+    "chapter": {"type": "integer", "minimum": 1},
+    "title": {"$ref": "#/$defs/text"},
+    "story": {"$ref": "#/$defs/text"},
+    "concepts": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/text"}},
+    "starter_code": {"$ref": "#/$defs/text"},
+    "fixtures": {"$ref": "#/$defs/text"},
+    "reference_solution": {"$ref": "#/$defs/text"},
+    "allowed_resources": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/awsType"}},
+    "checks": {"type": "array", "minItems": 1, "items": {"oneOf": [
+      {
+        "type": "object", "additionalProperties": false,
+        "required": ["type", "resource_type", "count"],
+        "properties": {
+          "type": {"const": "plan_resource"}, "resource_type": {"$ref": "#/$defs/awsType"},
+          "count": {"type": "integer", "minimum": 0}, "attributes": {"type": "object"}
+        }
+      },
+      {
+        "type": "object", "additionalProperties": false, "required": ["type", "actions"],
+        "properties": {
+          "type": {"const": "plan_forbid_actions"},
+          "actions": {"type": "array", "minItems": 1, "uniqueItems": true,
+            "items": {"enum": ["create", "read", "update", "delete", "replace", "no-op", "forget"]}}
+        }
+      }
+    ]}},
+    "hints": {"type": "array", "minItems": 3, "maxItems": 3, "items": {"$ref": "#/$defs/text"}},
+    "tiers": {
+      "type": "object", "additionalProperties": false, "required": ["guided", "standard", "expert"],
+      "properties": {"guided": {"const": "commented_starter"}, "standard": {"const": "starter"}, "expert": {"const": "empty"}}
+    },
+    "trial": {"type": ["string", "null"]}
+  },
+  "$defs": {
+    "text": {"type": "string", "minLength": 1},
+    "awsType": {"type": "string", "pattern": "^aws_[a-z0-9_]+$"}
+  }
+}
