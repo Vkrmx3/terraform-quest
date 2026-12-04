@@ -1,0 +1,19 @@
+# Release archive digests for the Linux x86-64 runner.
+[terraform]
+version = "1.9.8"
+sha256 = "186e0145f5e5f2eb97cbd785bc78f21bae4ef15119349f6ad4fa535b83b10df8"
+
+[aws]
+version = "5.80.0"
+sha256 = "f4e1e8f23c58c3e8f4371f9c3379a723ab4155246e6b6daad8eb99e16666b2cb"
+
+[tflint]
+version = "0.59.1"
+sha256 = "6108d84282292f11d793dc8038ce08fbc629dcd25324d6f13c63d8100b52e01f"
+
+# Reserved, not downloaded or started in lite mode.
+[godot]
+version = "4.4.1-stable"
+
+[localstack]
+image = "localstack/localstack:4.3.0"
