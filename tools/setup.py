@@ -1,9 +1,10 @@
-"""Online installation only. Play and tests never call this module."""
+"""Install verified Windows release archives and locked wheels. Never called during play."""
 
 import hashlib
 import os
-import platform
 import shutil
+import subprocess
+import sys
 import tempfile
 import tomllib
 import urllib.error
@@ -14,6 +15,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 TOOLS = ROOT / ".tools"
+CACHE = TOOLS / "downloads"
 
 
 class GitHubAssetOrigin(urllib.request.HTTPRedirectHandler):
@@ -38,57 +40,128 @@ def fetch(url: str, dest: Path) -> None:
         shutil.copyfileobj(src, dst)
 
 
-def install(url: str, checksum: str, members: dict[str, Path]) -> None:
-    cache = TOOLS / "downloads" / url.rsplit("/", 1)[1]
+def install(url: str, checksum: str, members: dict[str, Path], bundle: Path | None) -> None:
+    cache = CACHE / url.rsplit("/", 1)[1]
     cache.parent.mkdir(parents=True, exist_ok=True)
-    if not cache.is_file():
-        with tempfile.TemporaryDirectory(dir=cache.parent) as tmp:
-            download = Path(tmp) / "download"
+    source = bundle / cache.name if bundle else cache
+    if not source.is_file():
+        if bundle:
+            raise SystemExit(f"Offline bundle is missing {source.name}")
+        with tempfile.TemporaryDirectory(dir=CACHE) as tmp:
+            download = Path(tmp) / cache.name
             fetch(url, download)
-            download.replace(cache)
-    with cache.open("rb") as src:
+            download.replace(source)
+    with source.open("rb") as src:
         if hashlib.file_digest(src, "sha256").hexdigest() != checksum:
-            raise SystemExit(f"Checksum mismatch: {cache}. Remove this archive and rerun setup.")
+            raise SystemExit(f"Checksum mismatch: {source}. Replace this archive and rerun setup.")
+    if source.resolve() != cache.resolve():
+        shutil.copyfile(source, cache)
     with zipfile.ZipFile(cache) as archive:
         for name, path in members.items():
             path.parent.mkdir(parents=True, exist_ok=True)
-            with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as dst:
-                pending = Path(dst.name)
-                try:
-                    with archive.open(name) as src:
-                        shutil.copyfileobj(src, dst)
-                except BaseException:
-                    pending.unlink(missing_ok=True)
-                    raise
-            pending.chmod(0o755)
-            pending.replace(path)
+            # Keep verified executable identities stable across setup runs (and AV scans).
+            if path.is_file() and path.stat().st_size == archive.getinfo(name).file_size:
+                with archive.open(name) as expected, path.open("rb") as installed:
+                    if (
+                        hashlib.file_digest(installed, "sha256").digest()
+                        == hashlib.file_digest(expected, "sha256").digest()
+                    ):
+                        continue
+            with tempfile.TemporaryDirectory(dir=path.parent) as tmp:
+                pending = Path(tmp) / name
+                with archive.open(name) as src, pending.open("wb") as dst:
+                    shutil.copyfileobj(src, dst)
+                pending.replace(path)
+
+
+def install_wheels(bundle: Path | None) -> None:
+    with (ROOT / "uv.lock").open("rb") as file:
+        packages = tomllib.load(file)["package"]
+    requirements = TOOLS / "windows-requirements.txt"
+    requirements.write_text(
+        "\n".join(
+            f"{p['name']}=={p['version']} " + " ".join("--hash=" + w["hash"] for w in p["wheels"])
+            for p in packages
+            if "registry" in p["source"]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    env = {**os.environ, "PIP_CONFIG_FILE": os.devnull, "PIP_DISABLE_PIP_VERSION_CHECK": "1"}
+    pip = [
+        sys.executable,
+        "-I",
+        "-m",
+        "pip",
+        "--isolated",
+        "--disable-pip-version-check",
+        "--no-cache-dir",
+    ]
+    locked = ["--only-binary=:all:", "--no-deps", "--require-hashes", "-r", str(requirements)]
+    source = (
+        ["--no-index", "--find-links", str(bundle)]
+        if bundle
+        else ["--index-url", "https://pypi.org/simple"]
+    )
+    if not bundle or bundle.resolve() != CACHE.resolve():
+        subprocess.run(
+            [*pip, "download", "-q", "--dest", str(CACHE), *source, *locked], env=env, check=True
+        )
+    subprocess.run(
+        [
+            *pip,
+            "install",
+            "-q",
+            "--no-warn-script-location",
+            "--no-index",
+            "--find-links",
+            str(CACHE),
+            *locked,
+        ],
+        env=env,
+        check=True,
+    )
 
 
 def main() -> None:
-    if platform.system() != "Linux" or platform.machine() != "x86_64":
-        raise SystemExit("Use x86-64 Linux, or WSL2 with systemd. See README.md.")
-    if os.getuid() == 0:
-        raise SystemExit("Run setup as the ordinary user who will play, not as root.")
+    bundle = Path(sys.argv[1]) if len(sys.argv) == 2 else None
+    if bundle and not bundle.is_dir():
+        raise SystemExit(f"Offline bundle directory not found: {bundle}")
+    CACHE.mkdir(parents=True, exist_ok=True)
+    install_wheels(bundle)
+    from hcl2.parser import reconstruction_parser
+
+    with tempfile.TemporaryDirectory(dir=TOOLS) as temp:
+        compiled = Path(temp) / "hcl2.parser"
+        with compiled.open("wb") as file:
+            reconstruction_parser().save(file)
+        compiled.replace(TOOLS / compiled.name)
     with (ROOT / "tools" / "versions.toml").open("rb") as file:
         pins = tomllib.load(file)
     tf, aws, lint = (pins[k]["version"] for k in ("terraform", "aws", "tflint"))
     releases = "https://releases.hashicorp.com"
     install(
-        f"{releases}/terraform/{tf}/terraform_{tf}_linux_amd64.zip",
+        f"{releases}/terraform/{tf}/terraform_{tf}_windows_amd64.zip",
         pins["terraform"]["sha256"],
-        {"terraform": TOOLS / "bin" / "terraform"},
+        {"terraform.exe": TOOLS / "bin" / "terraform.exe"},
+        bundle,
     )
-    mirror = TOOLS / "mirror" / "registry.terraform.io/hashicorp/aws" / aws / "linux_amd64"
-    binary = f"terraform-provider-aws_v{aws}_x5"
+    mirror = TOOLS / "mirror" / "registry.terraform.io/hashicorp/aws" / aws / "windows_amd64"
+    binary = f"terraform-provider-aws_v{aws}_x5.exe"
+    members = {binary: mirror / binary}
+    if aws.startswith("5."):
+        members["LICENSE.txt"] = mirror / "LICENSE.txt"
     install(
-        f"{releases}/terraform-provider-aws/{aws}/terraform-provider-aws_{aws}_linux_amd64.zip",
+        f"{releases}/terraform-provider-aws/{aws}/terraform-provider-aws_{aws}_windows_amd64.zip",
         pins["aws"]["sha256"],
-        {binary: mirror / binary},
+        members,
+        bundle,
     )
     install(
-        f"https://github.com/terraform-linters/tflint/releases/download/v{lint}/tflint_linux_amd64.zip",
+        f"https://github.com/terraform-linters/tflint/releases/download/v{lint}/tflint_windows_amd64.zip",
         pins["tflint"]["sha256"],
-        {"tflint": TOOLS / "bin" / "tflint"},
+        {"tflint.exe": TOOLS / "bin" / "tflint.exe"},
+        bundle,
     )
     print(f"Installed Terraform {tf}, hashicorp/aws {aws} (offline mirror), TFLint {lint}.")
 

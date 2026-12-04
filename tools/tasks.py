@@ -1,0 +1,51 @@
+"""Windows developer tasks. Invoke via tasks.cmd to use the verified portable interpreter."""
+
+import argparse
+import os
+import platform
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+BIN = ROOT / ".tools" / "bin"
+
+
+def run(*args) -> None:
+    subprocess.run(args, cwd=ROOT, check=True)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    tasks = parser.add_subparsers(dest="task", required=True)
+    tasks.add_parser("setup").add_argument("--offline", type=Path, metavar="BUNDLE")
+    tasks.add_parser("test")
+    tasks.add_parser("lint")
+    args = parser.parse_args()
+    if sys.platform != "win32" or platform.machine().lower() not in {"amd64", "x86_64"}:
+        parser.exit(2, "Use x64 Windows.\n")
+    if platform.python_version() != (ROOT / ".python-version").read_text().strip():
+        parser.exit(2, "Use the pinned portable Python via tools\\tasks.cmd.\n")
+    os.environ.pop("PYTHONPATH", None)
+    os.environ["PYTHONNOUSERSITE"] = "1"
+    py = sys.executable
+    if args.task == "setup":
+        bundle = [str(args.offline.resolve())] if args.offline else []
+        run(py, "-I", ROOT / "tools/setup.py", *bundle)
+        run(py, "-m", "validator.sandbox")
+    elif args.task == "test":
+        run(py, "-m", "pytest", "-q")
+    else:
+        run(py, "-m", "ruff", "check", "validator", "tools")
+        run(py, "-m", "ruff", "format", "--check", "validator", "tools")
+        for folder in ("tools", "levels"):
+            run(BIN / "terraform.exe", "fmt", "-check", "-recursive", folder)
+        run(BIN / "tflint.exe", "--chdir=tools/policy", f"--config={ROOT / 'tools/tflint.hcl'}")
+        run(py, "-m", "tools.lint_levels")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except subprocess.CalledProcessError as exc:
+        sys.exit(exc.returncode or 1)

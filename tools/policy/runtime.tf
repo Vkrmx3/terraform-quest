@@ -20,9 +20,9 @@ provider "aws" {
   max_retries                 = 0
 
   endpoints {
-    s3  = "http://127.0.0.1:4566"
-    sts = "http://127.0.0.1:4566"
-    iam = "http://127.0.0.1:4566"
-    ec2 = "http://127.0.0.1:4566"
+    s3  = "http://127.0.0.1:1"
+    sts = "http://127.0.0.1:1"
+    iam = "http://127.0.0.1:1"
+    ec2 = "http://127.0.0.1:1"
   }
 }

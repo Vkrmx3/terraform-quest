@@ -23,7 +23,7 @@ def main() -> None:
                 for source in folder.glob("*.tf"):
                     shutil.copyfile(source, Path(work) / source.name)
                 subprocess.run(
-                    [ROOT / ".tools/bin/tflint", f"--config={ROOT / 'tools/tflint.hcl'}"],
+                    [ROOT / ".tools/bin/tflint.exe", f"--config={ROOT / 'tools/tflint.hcl'}"],
                     cwd=work,
                     check=True,
                 )
