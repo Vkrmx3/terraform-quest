@@ -23,5 +23,40 @@ Setup does not enable Windows features, install a system service, read AWS setti
 modify a user's Terraform configuration. If required isolation is unavailable, the
 validator must fail closed; there is no native unsandboxed fallback.
 
+## Try the Storehouse
+
+From the repository root in Linux, copy the starter to your own directory, edit `main.tf`,
+and check it. Nothing is applied, and no completion or save data is written.
+
+```sh
+cp -r levels/ch1/storehouse/starter ~/my-storehouse
+uv run --offline --no-sync python -m validator L01 ~/my-storehouse
+```
+
+The JSON response lists the stages reached, feedback, and bounded Terraform output. A format
+warning does not fail a valid plan. Exit codes: `0` pass, `1` rejected/incorrect submission,
+`2` unavailable sandbox or invalid invocation.
+
+## Sandbox prerequisites
+
+On Debian/Ubuntu the OS packages are `bubblewrap` and `dbus-user-session`. The current
+user must have a working `systemctl --user` session and delegated cgroup v2 `cpu` and
+`memory` controllers. `just setup` starts a disposable probe and refuses to proceed
+without enforced limits. If the user bus was installed during an existing login,
+log out and back in, or run `systemctl --user daemon-reload && systemctl --user start dbus.socket`.
+
+If a host does not delegate the controllers, its administrator can set the following
+drop-in for `user@.service`, reload systemd, and start a fresh login:
+
+```ini
+[Service]
+Delegate=cpu memory pids
+```
+
+On Windows, install a systemd-enabled x86-64 WSL2 distribution before using the recipes.
+From its shell, this checkout is at `/mnt/d/IP/Proof of Concepts/Terraform-Quest` under
+the default drive mapping. Native Windows and macOS do not execute player code directly.
+Do not run the validator as root, disable the firewall, or turn off isolation to fix setup.
+
 The original [architecture plan](docs/terraform-quest-plan.md) defines later milestones.
-See [decisions and pins](docs/DECISIONS.md) before changing tooling or level contracts.
+See the [decisions and pins](docs/DECISIONS.md) and [level authoring guide](docs/level-authoring.md).
