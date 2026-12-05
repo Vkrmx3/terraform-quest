@@ -3,8 +3,14 @@ import pytest
 from validator.checks import check_plan
 from validator.inputs import Rejected, check_files
 from validator.safety import scan
+from validator.worker import schema_errors
 
 ALLOWED = ["aws_s3_bucket"]
+
+
+def test_plan_failure_is_not_mislabeled_as_schema_validation():
+    assert not schema_errors('  2: bucket = "Error: Unsupported argument"')
+    assert not schema_errors("Error: Unsupported argument\n\nError: Plugin did not respond")
 
 
 def bucket(expr):

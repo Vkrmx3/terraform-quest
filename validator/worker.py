@@ -14,7 +14,6 @@ from .winjob import peak_job_bytes, verify
 STEPS = [
     ("fmt", ["fmt", "-check", "-no-color"]),
     ("init", ["init", "-backend=false", "-input=false", "-lockfile=readonly", "-no-color"]),
-    ("validate", ["validate", "-no-color"]),
     (
         "plan",
         [
@@ -46,6 +45,17 @@ def terraform_step(name, args):
         stage=name, elapsed_s=round(time.monotonic() - start, 3), peak_job_bytes=peak_job_bytes()
     )
     return run
+
+
+def schema_errors(stderr: str) -> bool:
+    # Only unambiguous HCL schema diagnostics count as validation. Never classify
+    # provider errors, excerpts of submitted code, or a mixture as a schema failure.
+    headings = {line for line in stderr.splitlines() if line.startswith("Error: ")}
+    return bool(headings) and headings <= {
+        "Error: Unsupported argument",
+        "Error: Missing required argument",
+        "Error: Unsupported block type",
+    }
 
 
 def _validate(request: dict) -> dict:
@@ -80,8 +90,11 @@ def _validate(request: dict) -> dict:
             continue
         if run.returncode:
             detail = (run.stderr or run.stdout).strip()
-            stage(name, "fail", f"terraform {name}: {detail[:1200]}", detail)
+            failed = "validate" if name == "plan" and schema_errors(run.stderr) else name
+            stage(failed, "fail", f"terraform {name}: {detail[:1200]}", detail)
             return {"passed": False, "stages": stages}
+        if name == "plan":
+            stage("validate", "pass", "terraform plan validated the configuration.")
         stage(name, "pass", f"terraform {name} succeeded.", "" if name == "show" else run.stdout)
     errors = check_plan(json.loads(run.stdout), request["checks"])
     stage(

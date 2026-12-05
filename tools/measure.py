@@ -71,7 +71,7 @@ def observe_stages():
                     **row,
                 }
             )
-            if row.get("exit") != 0 and not (name == "validate" and "exit" not in row):
+            if row.get("exit") != 0:
                 break
         return observations
 
