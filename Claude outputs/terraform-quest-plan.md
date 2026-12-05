@@ -1,12 +1,14 @@
 # Terraform Quest: Architecture Plan
 
-Date: 2026-12-04 (revision 2: Windows only, no admin rights, no WSL, Docker or LocalStack)
+Date: 2026-12-05 (revision 3: Windows only, no admin rights, no WSL, Docker or LocalStack; M1b closure task)
 
 ## Instructions for the coding assistant (start here)
 
 You are my coding assistant for a project called "Terraform Quest". This file is the complete plan and replaces any earlier copy. Read all of it, then begin the next task below straight away. Do not wait for another prompt.
 
-**Status.** Milestones M0 and M1 are built and committed: a lite validator with level 1 and its tests, using a Linux and WSL2 sandbox. That sandbox cannot run on our machines.
+**Where to read from.** Everything is on disk in this repository, and you read it directly. Do not ask me to paste anything. This plan is `Claude outputs\terraform-quest-plan.md`, and `docs\terraform-quest-plan.md` only points to it. Your own decisions and measurements are in `docs\DECISIONS.md`. Any later prompt from me may also arrive as a file in `Claude outputs\`; when I say "read the next task", open the newest `.md` file there that is not this plan. Re-read this file at the start of every milestone.
+
+**Status.** M0 and M1 are built. M1b (the Windows-native validator) is built and committed, but it is **not accepted**: `tools\tasks.cmd test` gave 41 passed and 7 failed, all seven as timeouts on a machine with only about 440 MiB of free memory. Passing real submissions took 15 to 22 s of the 30 s budget, which is too little headroom. A review of the code found the runner sound: it fails closed, and timeouts are never counted as correct rejections.
 
 **New hard constraints. They override anything else in this file or in the existing code.** Every player and every developer machine runs Windows, has no admin rights, and has no WSL2, Docker or Linux. Everything must install and run from a normal user folder: no installers that need elevation, no registry or PATH edits, no services, no firewall changes.
 
@@ -21,18 +23,21 @@ You are my coding assistant for a project called "Terraform Quest". This file is
 7. Pin versions (Terraform, AWS provider, Python, Godot) and say which you chose.
 8. Keep `docs/DECISIONS.md` up to date with every architectural decision you make.
 
-**Your next task: M1b, a Windows-native validator (no admin, no WSL)**
+**Your next task: close M1b (speed and memory headroom, no new features)**
 
-- Keep the static safety scan, the plan-only flow, the level schema, level 1 and all its tests. Never run `terraform apply`.
-- Replace the bubblewrap and systemd runner with a Windows-native runner, as described in "Answer validation" and "Local runtime and packaging". If it is cheap, keep the Linux and WSL2 runner as an optional stronger mode; do not let it block anything.
-- Make setup, test and lint work with no admin rights and without `just`: a `tools/tasks.py` task runner with `.cmd` wrappers. Download the Windows Terraform, AWS provider mirror and TFLint builds with checksum verification, into a folder under the repository.
-- Measure, on Windows, how long `init`, `validate`, `plan` and `show` take for level 1 with the newest AWS provider 5.x, both on a cold first run and a warm one. If it fits the 30-second budget, move to it. If not, report the numbers and keep 3.76.1. Either way, tell me about the teaching trade-off of an old provider.
-- Find out whether the machine can reach `releases.hashicorp.com` and GitHub for downloads. If it cannot, add an offline bundle option: a folder or zip I can copy in by hand.
-- Record the weaker isolation and every decision in `docs/DECISIONS.md`.
+Do not start M2. Do not change the 30 s deadline, the 512,000,000 byte memory cap, the process cap or any test expectation. If you think a limit is wrong, show me numbers and ask.
 
-Exit criteria: `tools\tasks.cmd setup`, `test` and `lint` pass on this Windows machine without admin rights, the level 1 solution passes, every level 1 bad case fails at its intended stage, and the runner refuses to start if its limits cannot be applied.
+1. Record, per Terraform stage, elapsed time and peak job memory (the job's peak memory counter) and report both from `tools.measure`.
+2. Measure the level 1 reference with the separate `validate` stage removed (`plan` already validates). Keep the stage only if error messages for the bad cases get worse. Report before and after numbers.
+3. Run one diagnostic with the CPU hard cap switched off and report how much of the time it explains. The cap stays in the product.
+4. Mark the tests that run real Terraform as `slow`. `tools\tasks.cmd test` runs the fast set and `tools\tasks.cmd test --all` runs everything.
+5. Copy this plan into `docs\terraform-quest-plan.md` as the real file, not a pointer, and commit it.
+6. Judge a newer AWS provider only with your harness. Say how many of the planned levels cannot be taught on 3.76.1 (for example S3 versioning and encryption, which need separate resources from provider 4.0). Measure the last 4.x release the same way and report it. Keep 3.76.1 unless I decide otherwise.
+7. Update `docs\DECISIONS.md` with the numbers and what you changed.
 
-**When M1b is done:** stop, summarise what you built, the timing numbers and what you decided, show the test output, and wait for my next milestone prompt. Do not start M2. Use the milestone prompt template near the end of this file for later milestones.
+Exit criteria: `tools\tasks.cmd setup`, `test --all` and `lint` pass on this machine with no admin rights; if memory is low and tests still time out, say exactly which ones and what peak memory and time they showed, and do not call the milestone done.
+
+**When this is done:** stop, summarise the numbers and what you decided, show the test output, and wait for my next prompt. Use the milestone prompt template near the end of this file for later milestones.
 
 ## Vision and goals
 
@@ -299,7 +304,7 @@ Build a playable vertical slice first. Each milestone ends with something that r
 
 1. **M0, Repo and tooling. Done** (Linux and WSL2 version; replaced in M1b by the Windows task runner).
 2. **M1, Validator core. Done** (safety scan, plan stage, plan checks, level 1 with six bad cases). Its Linux sandbox is superseded by M1b.
-3. **M1b, Windows-native validator. Next.** Job Object runner, Windows tool setup without `just` or admin, provider version measurement, offline bundle option. Exit: setup, test and lint pass on a Windows machine without admin rights, and the runner refuses to start without its limits.
+3. **M1b, Windows-native validator. Built, acceptance open.** Job Object runner, Windows tool setup without `just` or admin, provider version measurement, offline bundle option. Closure task: speed and memory headroom, with all tests passing. Exit: setup, test and lint pass on a Windows machine without admin rights, and the runner refuses to start without its limits.
 4. **M2, Local API.** FastAPI routes for levels, submissions and hints, serving tiers. Exit: `curl` can fetch level 1 and submit a solution.
 5. **M3, Godot slice.** One village scene, one NPC, the Scroll editor, plan and apply buttons, result panel and a save file, wired to the local API. Exit: a human can finish level 1 in the game.
 6. **M4, Chapter 1 complete.** Level 2 (widen the scan for variables, outputs and locals), the Phantom Bucket boss, placement quiz, tiers and the hint system. Exit: the 45-minute chapter 1 playthrough works on all three tiers.
