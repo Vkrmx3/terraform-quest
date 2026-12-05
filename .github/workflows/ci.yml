@@ -11,5 +11,5 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: tools\tasks.cmd setup
-      - run: tools\tasks.cmd test
+      - run: tools\tasks.cmd test --all
       - run: tools\tasks.cmd lint

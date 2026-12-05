@@ -15,7 +15,11 @@ def cases():
         spec = load_level(path)
         root = path.parent
         yield pytest.param(
-            spec, root / spec["reference_solution"], None, id=f"{spec['id']}-solution"
+            spec,
+            root / spec["reference_solution"],
+            None,
+            id=f"{spec['id']}-solution",
+            marks=pytest.mark.slow,
         )
         known_bad = root / "bad"
         expected = yaml.safe_load((known_bad / "expected.yaml").read_text())
@@ -25,7 +29,11 @@ def cases():
         )
         for folder in folders:
             yield pytest.param(
-                spec, folder, expected[folder.name], id=f"{spec['id']}-{folder.name}"
+                spec,
+                folder,
+                expected[folder.name],
+                id=f"{spec['id']}-{folder.name}",
+                marks=() if expected[folder.name][0] == "safety" else pytest.mark.slow,
             )
 
 
@@ -73,6 +81,7 @@ def test_unknown_schema_version_is_not_silently_graded(tmp_path):
         load_level(path)
 
 
+@pytest.mark.slow
 def test_cli_accepts_a_different_solution_with_a_format_warning(tmp_path):
     (tmp_path / "main.tf").write_text(
         'resource "aws_s3_bucket" "harvest" {\nbucket=trimspace(file("name.txt"))\n}\n'

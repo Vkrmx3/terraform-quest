@@ -13,8 +13,13 @@ repository root in Command Prompt:
 ```bat
 tools\tasks.cmd setup
 tools\tasks.cmd test
+tools\tasks.cmd test --all
 tools\tasks.cmd lint
 ```
+
+`test` runs fast checks, including static rejections and Windows job enforcement.
+`test --all` also runs real Terraform against the reference, bad cases, alternative
+CLI solution and fresh mirror. Use `--all` for acceptance; CI does the same.
 
 In PowerShell, prefix the commands with `.\`. Setup uses Windows' built-in `curl.exe`,
 `tar.exe` and a PowerShell SHA-256 calculation. It installs a portable Python, locked
@@ -56,7 +61,10 @@ fake credentials, local mirror and plan-only execution. Run the game as a normal
 user; do not use it as a service for strangers' submissions. If Windows cannot
 apply or verify the required limits, the worker does not process a submission.
 A `sandbox` timeout is a runner error, not an incorrect answer. Its diagnostic
-names the last Terraform stage when available. On a PC under memory or disk
+names the last Terraform command when available. `validate` is a logical step
+performed by `plan`, not an extra provider launch. The `timings` array contains
+only commands that started, their seconds and the cumulative job peak in bytes.
+On a PC under memory or disk
 pressure, retry with spare capacity rather than extending the 30-second limit.
 
 See the [current plan](docs/terraform-quest-plan.md), [pins, measurements and decisions](docs/DECISIONS.md)

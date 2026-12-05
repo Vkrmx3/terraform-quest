@@ -19,7 +19,9 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     tasks = parser.add_subparsers(dest="task", required=True)
     tasks.add_parser("setup").add_argument("--offline", type=Path, metavar="BUNDLE")
-    tasks.add_parser("test")
+    tasks.add_parser("test").add_argument(
+        "--all", action="store_true", help="include real Terraform"
+    )
     tasks.add_parser("lint")
     args = parser.parse_args()
     if sys.platform != "win32" or platform.machine().lower() not in {"amd64", "x86_64"}:
@@ -34,7 +36,7 @@ def main() -> None:
         run(py, "-I", ROOT / "tools/setup.py", *bundle)
         run(py, "-m", "validator.sandbox")
     elif args.task == "test":
-        run(py, "-m", "pytest", "-q")
+        run(py, "-m", "pytest", "-q", *([] if args.all else ["-m", "not slow"]))
     else:
         run(py, "-m", "ruff", "check", "validator", "tools")
         run(py, "-m", "ruff", "format", "--check", "validator", "tools")

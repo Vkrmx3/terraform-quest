@@ -1,10 +1,13 @@
 import os
 from pathlib import Path
 
+import pytest
+
 from validator.sandbox import POLICY, TERRAFORM, prepare
 from validator.winjob import run_limited
 
 
+@pytest.mark.slow
 def test_installed_mirror_initializes_a_fresh_locked_workspace(tmp_path):
     work, env = prepare(tmp_path)
     providers = Path(env["TF_DATA_DIR"]) / "providers"

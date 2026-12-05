@@ -28,6 +28,7 @@ Add a passing `solution/` and one directory under `bad/` for every known mistake
 Record each directory's expected failing stage and a diagnostic substring in
 `bad/expected.yaml`. Pytest discovers the directories automatically; a sandbox error
 or unrelated Terraform failure is **not** an acceptable negative result. Run
-`tools\tasks.cmd test` for regressions and `tools\tasks.cmd lint` for formatting and
+`tools\tasks.cmd test --all` for all level regressions (`test` alone omits real
+Terraform invocations) and `tools\tasks.cmd lint` for formatting and
 authoring diagnostics. Keep fixtures on a local disk; Windows device names, hard
 links and reparse points (including junctions) are not valid player files.
