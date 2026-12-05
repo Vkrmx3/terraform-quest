@@ -2,7 +2,6 @@
 
 import argparse
 import json
-import subprocess
 import sys
 import time
 from pathlib import Path
@@ -10,9 +9,9 @@ from pathlib import Path
 from validator.inputs import read_submission
 from validator.levels import LEVELS, find_level
 from validator.safety import scan
-from validator.sandbox import ROOT, TERRAFORM, prepare, submit, workspace
+from validator.sandbox import ROOT, prepare, read_timings, submit, workspace
 from validator.winjob import LimitError, run_limited, verify
-from validator.worker import STEPS
+from validator.worker import STEPS, terraform_step
 
 
 def reference():
@@ -26,18 +25,15 @@ def fixed_step(index):
         level, files = reference()
         scan(files, level["allowed_resources"])
         for name, text in files.items():
-            with Path(name).open("x", encoding="utf-8") as file:
+            with Path(name).open("x", encoding="utf-8", newline="") as file:
                 file.write(text)
     name, args = STEPS[index]
-    start = time.perf_counter()
-    run = subprocess.run([TERRAFORM, *args], capture_output=True)
+    run = terraform_step(name, args)
     (Path.cwd().parent / "step.json").write_text(
         json.dumps(
             {
-                "stage": name,
-                "s": round(time.perf_counter() - start, 3),
                 "exit": run.returncode,
-                "error": run.stderr.decode(errors="replace")[-500:] if run.returncode else "",
+                "error": run.stderr[-1200:] if run.returncode else "",
             }
         )
     )
@@ -50,27 +46,39 @@ def observe_stages():
         work, env = prepare(base)
         observations = []
         for i, (name, _) in enumerate(STEPS):
+            (base / "timings.jsonl").unlink(missing_ok=True)
+            usage = {}
+            start = time.monotonic()
             try:
                 code = run_limited(
-                    [sys.executable, "-I", "-B", "-c", entry, str(ROOT), str(i)], work, env
+                    [sys.executable, "-I", "-B", "-c", entry, str(ROOT), str(i)],
+                    work,
+                    env,
+                    usage=usage,
                 )
                 if code:
                     raise LimitError(f"stage worker exited {code:#x}")
                 row = json.loads((base / "step.json").read_text())
-                observations.append(row)
-                if row["exit"]:
-                    break
             except LimitError as exc:
-                observations.append({"stage": name, "error": str(exc)})
-                # Only this fixed-reference diagnostic may time plan after a validate
-                # timeout. Submission grading always stops at its first non-passing stage.
-                if name != "validate":
-                    break
+                row = {"error": str(exc)}
+            timings = read_timings(base, usage)
+            observations.append(
+                {
+                    "stage": name,
+                    "job_elapsed_s": round(usage.get("stopped_at", time.monotonic()) - start, 3),
+                    "elapsed_s": timings[-1]["elapsed_s"] if timings else None,
+                    "peak_job_bytes": usage.get("peak_job_bytes"),
+                    **row,
+                }
+            )
+            if row.get("exit") != 0 and not (name == "validate" and "exit" not in row):
+                break
         return observations
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--once", action="store_true", help="omit the repeat run")
     parser.add_argument(
         "--stages",
         action="store_true",
@@ -78,18 +86,18 @@ def main() -> None:
     )
     args = parser.parse_args()
     level, files = reference()
-    for label in ("first", "repeat"):
+    for label in ("first",) if args.once else ("first", "repeat"):
         if args.stages:
             print(json.dumps({"run": label, "isolated_stages": observe_stages()}), flush=True)
             continue
         result = submit(level, files)
-        stages = {r["stage"]: r["elapsed_s"] for r in result.get("timings", [])}
         print(
             json.dumps(
                 {
                     "run": label,
                     "wall_s": result.get("elapsed_s"),
-                    "stages_s": stages,
+                    "peak_job_bytes": result.get("peak_job_bytes"),
+                    "stages_cumulative_peak": result.get("timings", []),
                     "passed": result["passed"],
                     "last": result["stages"][-1]["message"],
                 }

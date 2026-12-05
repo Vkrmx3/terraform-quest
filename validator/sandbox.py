@@ -110,6 +110,29 @@ def prepare(base: Path) -> tuple[Path, dict[str, str]]:
     return work, env
 
 
+def read_timings(base: Path, usage: dict) -> list[dict]:
+    log = base / "timings.jsonl"
+    rows = []
+    if log.is_file():
+        for line in log.read_text(encoding="ascii").splitlines():
+            if not line.endswith("}"):  # A killed worker can leave one partial final record.
+                continue
+            event = json.loads(line)
+            if "started_at" in event:
+                rows.append(event)
+            else:
+                rows[-1] = event
+    if rows and "started_at" in rows[-1]:
+        row = rows[-1]
+        start = row.pop("started_at")
+        row.update(
+            interrupted=True,
+            elapsed_s=round(usage["stopped_at"] - start, 3) if "stopped_at" in usage else None,
+            peak_job_bytes=usage.get("peak_job_bytes"),
+        )
+    return rows
+
+
 def run_worker(request: dict) -> dict:
     if sys.platform != "win32":
         return failure("sandbox", "A Windows Job Object is required. See README.md.")
@@ -130,27 +153,35 @@ def run_worker(request: dict) -> dict:
                 str(ROOT),
                 sysconfig.get_path("purelib"),
             ]
+            usage = {}
             try:
                 code = winjob.run_limited(
-                    args, work, env, timeout=winjob.SECONDS - (time.monotonic() - start)
+                    args,
+                    work,
+                    env,
+                    timeout=winjob.SECONDS - (time.monotonic() - start),
+                    usage=usage,
                 )
                 if code:
                     raise winjob.LimitError(f"Worker exited with Windows status {code:#x}.")
                 result = json.loads((base / "result.json").read_text(encoding="utf-8"))
             except winjob.LimitError as exc:
                 result = failure("sandbox", str(exc))
-            log = base / "timings.jsonl"
-            if log.is_file():
-                result["timings"] = [
-                    json.loads(line) for line in log.read_text().splitlines() if line.endswith("}")
-                ]
-                if result["stages"][-1]["name"] == "sandbox" and result["timings"]:
-                    last = result["timings"][-1]
-                    if last["elapsed_s"] is None:
-                        result["stages"][-1]["message"] += (
-                            f" Last running stage: terraform {last['stage']}."
-                        )
+            result["timings"] = rows = read_timings(base, usage)
+            result["peak_job_bytes"] = usage.get("peak_job_bytes")
             result["elapsed_s"] = round(time.monotonic() - start, 3)
+            final = result["stages"][-1]
+            if final["status"] == "error" and usage:
+                where = "No Terraform command started."
+                if rows:
+                    last = rows[-1]
+                    state = "interrupted" if last.get("interrupted") else "finished"
+                    where = (
+                        f"Last command: terraform {last['stage']} ({state}, {last['elapsed_s']} s)."
+                    )
+                final["message"] += (
+                    f" {where} Wall {result['elapsed_s']} s; peak job {usage['peak_job_bytes']} bytes."
+                )
             return result
     except (OSError, ValueError, winjob.LimitError) as exc:
         return failure("sandbox", f"Cannot run the limited Windows worker: {exc}")

@@ -9,7 +9,7 @@ from .checks import check_plan
 from .inputs import Rejected
 from .safety import scan
 from .sandbox import TERRAFORM, failure
-from .winjob import verify
+from .winjob import peak_job_bytes, verify
 
 STEPS = [
     ("fmt", ["fmt", "-check", "-no-color"]),
@@ -31,9 +31,21 @@ STEPS = [
 ]
 
 
-def timing(stage: str, elapsed=None):
+def timing(**event):
     with (Path.cwd().parent / "timings.jsonl").open("a", encoding="ascii") as log:
-        log.write(json.dumps({"stage": stage, "elapsed_s": elapsed}) + "\n")
+        log.write(json.dumps(event) + "\n")
+
+
+def terraform_step(name, args):
+    start = time.monotonic()
+    timing(stage=name, started_at=start)
+    run = subprocess.run(
+        [TERRAFORM, *args], capture_output=True, encoding="utf-8", errors="replace"
+    )
+    timing(
+        stage=name, elapsed_s=round(time.monotonic() - start, 3), peak_job_bytes=peak_job_bytes()
+    )
+    return run
 
 
 def _validate(request: dict) -> dict:
@@ -62,12 +74,7 @@ def _validate(request: dict) -> dict:
             file.write(text)
 
     for name, args in STEPS:
-        timing(name)
-        start = time.perf_counter()
-        run = subprocess.run(
-            [TERRAFORM, *args], capture_output=True, encoding="utf-8", errors="replace"
-        )
-        timing(name, round(time.perf_counter() - start, 3))
+        run = terraform_step(name, args)
         if name == "fmt" and run.returncode == 3:
             stage("fmt", "warn", "Run terraform fmt to format these files.", run.stdout)
             continue

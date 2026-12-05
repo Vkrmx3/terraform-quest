@@ -102,6 +102,12 @@ def cpu_rate():
     return checked(10_000 // count, "compute one-CPU job rate")
 
 
+def peak_job_bytes(job=None):
+    limits = Extended()
+    checked(query_info(job, EXTENDED, C.byref(limits), C.sizeof(limits), None), "read job peak")
+    return limits.peak_job
+
+
 def configure(job):
     limits = Extended()
     limits.basic.flags, limits.basic.active, limits.job_memory = FLAGS, PROCESSES, MEMORY
@@ -164,10 +170,11 @@ def stop_tree(job):
         time.sleep(0.01)
 
 
-def run_limited(args, cwd, env, *, timeout=SECONDS):
+def run_limited(args, cwd, env, *, timeout=SECONDS, usage=None):
     if not 0 < timeout <= SECONDS:
         raise LimitError("Invalid wall-clock budget.")
-    deadline = time.monotonic() + timeout
+    start = time.monotonic()
+    deadline = start + timeout
     with ExitStack() as stack:
         job = checked(create_job(None, None), "create job")
         stack.callback(_winapi.CloseHandle, job)
@@ -200,9 +207,20 @@ def run_limited(args, cwd, env, *, timeout=SECONDS):
             if resume(thread) != 1:
                 raise LimitError("Could not resume the assigned worker safely.")
             return supervise(proc, port, deadline)
-        finally:
+        except LimitError as exc:
             if assigned:
-                stop_tree(job)
+                exc.add_note(
+                    f"Job: {time.monotonic() - start:.3f} s, peak {peak_job_bytes(job)} bytes."
+                )
+            raise
+        finally:
+            stopped = time.monotonic()
+            if assigned:
+                try:
+                    if usage is not None:
+                        usage.update(stopped_at=stopped, peak_job_bytes=peak_job_bytes(job))
+                finally:
+                    stop_tree(job)
             else:
                 _winapi.TerminateProcess(proc, 1)
             _winapi.WaitForSingleObject(proc, 2000)

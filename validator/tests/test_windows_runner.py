@@ -6,15 +6,16 @@ import pytest
 
 from validator import winjob
 from validator.inputs import Rejected, read_submission
-from validator.sandbox import prepare, workspace
+from validator.sandbox import prepare, read_timings, workspace
 
 
-def limited(script, cwd, seconds=winjob.SECONDS):
+def limited(script, cwd, seconds=winjob.SECONDS, *, usage=None):
     return winjob.run_limited(
         [sys.executable, "-I", "-S", "-c", script],
         cwd,
         {"SystemRoot": os.environ["SystemRoot"]},
         timeout=seconds,
+        usage=usage,
     )
 
 
@@ -28,13 +29,19 @@ def test_setup_or_assignment_failure_never_executes_a_worker(tmp_path, monkeypat
 
 def test_deadline_kills_a_worker_and_its_existing_child(tmp_path):
     script = (
-        "import pathlib, subprocess, sys, time\n"
+        "import json, pathlib, subprocess, sys, time\n"
         "p = subprocess.Popen([sys.executable, '-I', '-S', '-c', 'import time; time.sleep(35)'])\n"
         "pathlib.Path('child.txt').write_text(str(p.pid))\n"
+        "event = {'stage':'plan','started_at':time.monotonic()}\n"
+        "pathlib.Path('timings.jsonl').write_text(json.dumps(event)+'\\n{\"stage\":')\n"
         "time.sleep(35)"
     )
+    usage = {}
     with pytest.raises(winjob.LimitError, match="deadline"):
-        limited(script, tmp_path, 8)
+        limited(script, tmp_path, 8, usage=usage)
+    (row,) = read_timings(tmp_path, usage)
+    assert row["stage"] == "plan" and row["interrupted"] and row["elapsed_s"] > 0
+    assert 0 < row["peak_job_bytes"] == usage["peak_job_bytes"]
     pid = int((tmp_path / "child.txt").read_text())
     try:
         handle = _winapi.OpenProcess(0x100000, False, pid)  # SYNCHRONIZE
