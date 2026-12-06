@@ -120,16 +120,132 @@ AWS deployments: newer provider versions separate concerns such as versioning,
 encryption and ACLs into dedicated resources. Keep exercises within the pinned
 schema and re-benchmark before teaching version-specific features.
 
-### Acceptance on the target machine
+### Acceptance on the target machine (2026-12-04)
 
 The local account was not elevated. Online and copied-folder offline setup worked,
 and `tools\tasks.cmd lint` passed. A focused Windows run reported **37 passed** for
 the safety rules, job controls, workspace handling and offline installation. With
 3.76.1, two earlier real reference submissions passed in **21.84 s** and **14.91 s**.
 
-**M1b acceptance remains open.** The final `tools\tasks.cmd test` reported
+**M1b was not accepted on this run.** The final `tools\tasks.cmd test` reported
 **7 failed, 41 passed in 324.21 s**. Only 440 MiB of physical memory was available
 at the start. The reference, four bad cases, the alternative CLI solution and a
 fresh provider init hit deadlines rather than returning their expected results.
 No timeout counts as a correct rejection. Retry the full suite with spare machine
 capacity; do not extend the budget, skip cases or start M2 on this evidence.
+
+## M1b closure: accepted on unelevated Windows (2026-12-05)
+
+**Keep AWS 3.76.1 and the CPU hard cap. Remove the separate `terraform validate`
+invocation.** The full regression suite passed with the original 30 s, 512,000,000
+byte, eight-process and 100,000-byte submission limits. This accepts the runner
+on this machine, not a guarantee under the previous day's memory pressure.
+
+### Measuring the L01 reference
+
+From the repository root, run `.\.tools\python\python.exe -m tools.measure` for a
+first/repeat pair in fresh workspaces. This is the real grading path: one shared
+deadline and one job. Each command reports seconds and the job's cumulative peak
+**committed bytes**, not working set or a counter that resets between commands.
+The worker records a start before launching Terraform. If it is killed, the parent
+uses the recorded start and the still-open job to report the interrupted command's
+elapsed time and peak. A command that never started has no measurement.
+
+| AWS | Separate validate | Run | fmt s | init s | validate s | plan s | show s | Wall s | Peak job bytes |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 3.76.1 | Yes | First | 0.671 | 0.750 | 1.969 | 2.485 | 1.109 | 8.391 | 202,399,744 |
+| 3.76.1 | Yes | Repeat | 0.531 | 0.671 | 1.766 | 2.515 | 1.156 | 8.640 | 197,656,576 |
+| 3.76.1 | No | First | 0.329 | 0.672 | - | 2.562 | 1.141 | 5.812 | 190,136,320 |
+| 3.76.1 | No | Repeat | 0.343 | 0.672 | - | 2.453 | 1.015 | 5.625 | 195,731,456 |
+| 4.67.0 | Yes | First | 0.328 | 0.703 | 14.234 | 13.781 (killed) | Not reached | 30.000 | 486,019,072 |
+| 4.67.0 | Yes | Repeat | 0.391 | 0.718 | 7.672 | 15.281 | 1.657 | 26.890 | 496,734,208 |
+| 4.67.0 | No | First | 0.344 | 0.922 | - | 16.015 | 1.735 | 20.125 | 511,160,320 |
+| 4.67.0 | No | Repeat | 0.328 | 0.828 | - | 15.656 | 1.719 | 19.703 | 483,885,056 |
+
+The 3.76.1 installation was already in use; the first 4.67.0 row was its first
+reference grade after installation. The later no-validate comparisons used those
+same binaries. No caches were flushed or antivirus settings changed. Available
+physical memory was 3,279 MiB at the 3.x baseline and 3,181 MiB at the 4.x baseline.
+Wall time also includes workspace and worker overhead; it is not the sum of the
+Terraform command times.
+
+For **independent per-stage peaks**, add `--stages --once`. Each command for the
+fixed reference gets a fresh capped job; its peak includes that job's Python
+worker. These jobs are diagnostic only and their budgets are never used for
+grading. Cells are **command seconds / peak decimal MB** (1 MB = 1,000,000 bytes).
+
+| AWS | Separate validate | fmt | init | validate | plan | show |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 3.76.1 | Yes | 0.375 / 62.8 | 0.656 / 55.1 | 1.766 / 186.6 | 2.391 / 199.1 | 1.047 / 155.0 |
+| 3.76.1 | No | 0.375 / 63.2 | 0.656 / 55.5 | - | 2.391 / 205.9 | 1.063 / 152.0 |
+| 4.67.0 | Yes | 0.344 / 62.6 | 0.719 / 54.8 | 8.172 / 461.1 | 16.234 / 458.5 | 1.735 / 305.7 |
+| 4.67.0 | No | 0.375 / 62.2 | 0.765 / 55.3 | - | 15.438 / 484.3 | 1.703 / 295.8 |
+
+**Validation decision.** Removing the redundant command saved 2.579 s on the
+first 3.76.1 comparison and 3.015 s on the repeat (35% of the repeat wall time).
+The successful logical `validate` step now credits `plan` explicitly. All six
+fixtures kept the same failing stage, status and diagnostic text, apart from the
+command prefix truthfully changing to `terraform plan` for `misspelled-argument`.
+It still reports `validate`, `Unsupported argument`, the source line and the
+`bucket` spelling suggestion. The three safety rejections still run no Terraform;
+`two-buckets` and `wrong-name` still fail the plan checks. Only unambiguous schema
+error headings are classified as validation failures; mixed or other plan errors
+stay plan errors. A timeout is always a runner error. No fixture expectations changed.
+
+**CPU diagnostic.** On 12 logical processors the product's job rate was 833/10,000.
+A disposable copy accepted only the fixed L01 request (checked by digest). After
+warming it up, the capped control was **5.719 s / 196,644,864 bytes**; the single
+CPU-uncapped run was **5.859 s / 200,294,400 bytes**; restoring the cap gave
+**7.359 s / 192,512,000 bytes**. `plan` alone took 2.515, 2.235 and 3.203 s
+respectively. Removing the cap was 0.140 s *slower* than the preceding control;
+the control variation was larger than that difference. This pair does not establish
+a repeatable wall-time saving. All other job limits and `GOMAXPROCS=1` stayed in
+force. The disposable copy was removed; there is no product switch to bypass the cap.
+
+### Provider and curriculum decision
+
+The [HashiCorp registry version list](https://registry.terraform.io/v1/providers/hashicorp/aws/versions)
+identified **4.67.0** as the last stable 4.x. The Windows amd64 archive matched
+the [release SHA-256](https://releases.hashicorp.com/terraform-provider-aws/4.67.0/terraform-provider-aws_4.67.0_SHA256SUMS)
+`0843017ecc24385f2b45f2c5fce79dc25b258e50d516877b3affee3bef34f060`.
+`terraform providers lock` against the verified scratch mirror yielded
+`h1:LfOuBkdYCzQhtiRvVIxdP/KGJODa3cRsKjn8xKCTbVY=`. Both hashes were in the
+candidate's read-only lock. Only the scratch provider pin, lock and mirror differed
+from the corresponding 3.x harness. The optimized candidate passed both grades,
+but one used **511,160,320 of 512,000,000 bytes**: only **839,680 bytes** to spare.
+The slower optimized 3.x grade still had over 24 s left; both had over 316 MB of
+commit headroom. There is no reason to switch the product pin.
+
+**0 of the 10 planned levels require a newer AWS provider.** This is about what can
+be taught, not permission to widen today's L01 allowlist:
+
+| Levels | Why 3.76.1 is sufficient |
+| --- | --- |
+| 1-2: Storehouse, Signpost Square | The S3 bucket has `bucket` and `tags`; variables, outputs and locals are Terraform language features. |
+| 3-4: Road Network, Gatehouse | VPC, subnet, route table, security group/rules and IAM role/policy attachment are registered resource types. |
+| 5-6: Barracks, Workshop | `count`, `for_each` and modules are core features. Buckets and the locally computing `aws_iam_policy_document` data source exist. |
+| 7-8: Archives, Vault | S3 bucket import is supported, but a live remote import/read cannot be promised offline. Teach the state transition with seeded state or a question. The S3 backend belongs to Terraform **1.9.8**, not the AWS provider; grade its DynamoDB locking configuration structurally, without contacting AWS. Native S3 `use_lockfile` is not in this CLI. |
+| 9-10: Broken Bridge, Guild Hall | `lifecycle`, `depends_on`, modules and `moved` blocks are core language/state features; no newer AWS resource is specified. |
+
+The [3.76.1 provider registrations](https://github.com/hashicorp/terraform-provider-aws/blob/v3.76.1/internal/provider/provider.go)
+also include `aws_s3_bucket_versioning` and `aws_s3_bucket_server_side_encryption_configuration`.
+The [pinned S3 bucket docs](https://github.com/hashicorp/terraform-provider-aws/blob/v3.76.1/website/docs/r/s3_bucket.html.markdown)
+already deprecate the inline settings. Dedicated resources are not 4.x-only, and
+neither setting is a requirement of these ten levels. For the backend distinction,
+see the [pinned CLI's S3 backend](https://github.com/hashicorp/terraform/blob/v1.9.8/internal/backend/remote-state/s3/backend.go).
+
+### Acceptance output
+
+The production checkout ran as a non-administrator, with **3,343 MiB** of physical
+memory available at full-suite start:
+
+| Command | Result |
+| --- | --- |
+| `tools\tasks.cmd setup` | Installed Terraform 1.9.8, AWS 3.76.1 and TFLint 0.59.1; `Windows job limits verified.` |
+| `tools\tasks.cmd test` | `43 passed, 6 deselected in 14.98s` |
+| `tools\tasks.cmd test --all` | `49 passed in 51.50s` |
+| `tools\tasks.cmd lint` | `All checks passed!`, `19 files already formatted`; Terraform fmt and TFLint exited 0. |
+
+Only tests executing real Terraform are marked `slow`; the three static rejection
+cases and job-enforcement tests stay in the default fast set. CI and acceptance
+use `--all`. M2 has not started, and no player progress was written.
