@@ -84,7 +84,9 @@ func _first_trial(cases: Dictionary, profile: String) -> void:
 
 func _replay_trial(cases: Dictionary, profile: String, before: Dictionary) -> void:
 	scroll.close()
-	village.free()
+	village.queue_free()
+	await village.tree_exited
+	await process_frame
 	_mount(profile)
 	_check(
 		scroll.data.xp == before.xp + 5 and scroll.data.trials == ["L02"],
