@@ -4,19 +4,24 @@ version = "0.1.0"
 description = "Local, plan-only Terraform puzzles"
 requires-python = "==3.12.12"
 dependencies = [
+    "fastapi==0.165.2",
     "jsonschema==4.25.1",
     "python-hcl2==7.3.1",
     "pyyaml==6.0.3",
+    "uvicorn==0.55.0",
 ]
 
 [dependency-groups]
-dev = ["pytest==8.4.2", "ruff==0.14.4"]
+dev = ["httpx2==2.18.0", "pytest==8.4.2", "ruff==0.14.4"]
+
+[tool.uv]
+environments = ["sys_platform == 'win32' and platform_machine == 'AMD64'"]
 
 [tool.pytest.ini_options]
 testpaths = ["validator/tests"]
 pythonpath = ["."]
 addopts = "--strict-markers"
-markers = ["slow: runs the real Terraform CLI"]
+markers = ["slow: exercises a real Terraform command or the end-to-end API grading suite"]
 
 [tool.ruff]
 target-version = "py312"
