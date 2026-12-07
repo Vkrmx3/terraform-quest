@@ -2,8 +2,10 @@ import ctypes
 import json
 import socket
 import subprocess
+import tempfile
 import time
 from ctypes.wintypes import DWORD, HANDLE
+from pathlib import Path
 
 import pytest
 
@@ -32,7 +34,7 @@ def memory_bytes(process):
     return counters.ws, counters.private
 
 
-def engine(tmp_path, script, marker, timeout):
+def engine(tmp_path, script, marker, timeout, *user_args):
     args = [
         play.executable(),
         "--headless",
@@ -42,6 +44,7 @@ def engine(tmp_path, script, marker, timeout):
         f"res://tests/{script}.gd",
         "--",
         tmp_path,
+        *user_args,
     ]
     log = tmp_path / "engine.log"
     peak_ws = peak_private = samples = 0
@@ -88,6 +91,25 @@ def test_screenshots_do_not_overwrite_existing_files(tmp_path):
     with pytest.raises(RuntimeError, match="new or empty"):
         play.play(screenshots=tmp_path)
     assert existing.read_bytes() == b"keep"
+
+
+@pytest.mark.slow
+def test_l01_passing_apply_survives_a_game_restart(tmp_path):
+    root = LEVELS / "ch1" / "storehouse"
+    starter = (root / "starter/main.tf").read_text(encoding="utf-8").splitlines(keepends=True)
+    with tempfile.TemporaryDirectory(dir=tmp_path) as temp, play.checker():
+        profile = Path(temp)
+        (profile / "cases.json").write_text(
+            json.dumps(
+                {
+                    "standard": "".join(starter[1:]),
+                    "draft": "# My keeper draft\n" + read_submission(root / "solution")["main.tf"],
+                }
+            ),
+            encoding="utf-8",
+        )
+        engine(profile, "reload", "L01 recorded in disposable profile", 55, "finish")
+        engine(profile, "reload", "L01 restored from disk", 25, "reload")
 
 
 @pytest.mark.slow
