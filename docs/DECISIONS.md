@@ -472,3 +472,55 @@ disk. Screenshots and timing runs never record completions. All 35
 prompted a shorter Guided introduction and hint, full source context in the log
 and a frame showing the actual provider diagnostic. No human boss playthrough
 is claimed. See the [M4b hand-off](../Claude%20outputs/report-M4b.md).
+
+## M4c: placement, XP and the Chapter 1 ending (2026-12-07)
+
+The first-run journal offers a six-question quiz or a manual tier choice.
+Settings can change the active tier independently of the last recommendation,
+retake the quiz, or reopen a completed chapter's summary. Placement never
+changes XP or erases a draft. Start in the middle of a 21-question bank,
+move one band up for a hit or down for a miss (clamped), and choose an unseen
+question with shuffled choices. From six answers, 0-2 hits recommend Guided,
+3-4 Standard and 5-6 Expert. Store Chapter 3 as the intended chapter for an
+Expert quiz result, but tell the player why every route currently starts in
+Chapter 1. Manual selection alone does not claim a Chapter 3 placement.
+
+The two new HTTP routes keep quiz state on the server. An opaque, single-use
+receipt identifies the displayed question and its shuffled key. A bad choice
+does not consume it. A lock makes advancing atomic; a maximum of 128 pending
+receipts bounds abandoned quizzes. On eviction or server restart, the player
+can restart the quiz. Only the current public question or final recommendation
+crosses the API. Developer drivers read private answer text and HCL fixtures
+into throwaway profiles; the normal client does not receive those files.
+
+Store XP as multiples of half a point: a first completion pays 10 per level
+or 25 for B01, multiplied by the active tier (1, 1.5 or 2). A Standard repair
+pays exactly 37.5. Previewing, failing, changing tiers or replaying a restored
+landmark earns nothing. A successful explicit hint costs the quoted 1 XP,
+clamped at zero, and counts once even at zero. The initial Guided hint in the
+level response is free. Keep successful request count separate from the
+historical highest revealed layer; the ending reports requests, not layers.
+
+Save v2 uses the same atomic generation publishing as v1. A valid v1 profile
+retains its tier, drafts, completions and hint layers; it starts with zero XP
+and zero counted requests, since neither historical completion tiers nor
+explicit hint requests can be recovered. The legacy placement marker does not
+force an existing player through first-run setup. Reject corrupt and unknown
+versions without discarding an older valid generation. Normalize JSON number
+types only after validating their values; Godot parses even `1` as a float.
+
+| Fresh scripted run | L01 / L02 / B01 grading wall seconds | Total grading seconds | Final XP | Hint requests |
+| --- | --- | ---: | ---: | ---: |
+| Guided | 9.797 / 6.015 / 5.953 | 21.765 | 44 | 2 |
+| Standard | 6.125 / 7.265 / 8.765 | 22.155 | 66.5 | 2 |
+| Expert | 8.359 / 6.781 / 7.203 | 22.343 | 90 | 0 |
+
+These are the sums of three actual plan-only worker jobs per tier, not quiz
+or player time. The headless driver interacts at each unlocked keeper; the
+separate screenshot driver walks the route and never writes a save. Window
+inspection caught an included Guided hint that needed an unnecessary scroll:
+keep its original height while giving the casebook the expanding space. No
+runner limit, pin, old API route or existing quest content changed. The 93
+pre-placement HTTP exchanges compared byte-for-byte; unelevated setup, lint
+and all **174 tests** passed. See the [M4c hand-off](../Claude%20outputs/report-M4c.md)
+and the [46 inspected game frames](captures/M4c).

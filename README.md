@@ -19,10 +19,10 @@ tools\tasks.cmd lint
 ```
 
 `test` runs fast checks, including the headless game, static rejections and Windows job enforcement.
-`test --all` also runs real Terraform for both levels and the boss. A slow Godot
-test starts three processes against one disposable profile: complete L01, restore
-its tier and draft and play through L02 and the boss, then verify the defeated
-boss from disk. It never uses the player's save.
+`test --all` also plays the quiz, both levels, boss and ending against the real
+local checker on all three tiers. Separate game processes check that a replay
+pays no extra XP and the restored landmarks, tier, XP and drafts survive a restart.
+These tests never use the player's save.
 Use `--all` for acceptance; CI does the same.
 
 In PowerShell, prefix the commands with `.\`. Setup uses Windows' built-in `curl.exe`,
@@ -55,11 +55,18 @@ The launcher owns the loopback socket, waits for a healthy checker, and opens
 the village. Closing the game stops its checker. An occupied port is an error;
 the launcher never takes over or stops an existing server.
 
+On first visit, take the six-question placement quiz or pick a tier yourself.
+Only Chapter 1 is playable. An Expert recommendation remembers Chapter 3 for
+later; **Settings** lets you retake placement or change tier without losing progress.
+
 Walk with arrows or WASD to the gold-coated keeper. Press **E** to talk, then
 **E** again to open the Scroll. Choose a tier, edit `main.tf`, and **Plan** to
 preview the actual planned changes. **Apply to village** grades the same plan;
 only a passing Apply rebuilds the on-screen storehouse. Nothing is deployed.
-Hints quote XP but never deduct it. Escape returns to the village.
+Your first passing completion earns 10 XP per level or 25 XP for the boss,
+multiplied by 1 for Guided, 1.5 for Standard or 2 for Expert. The first Guided
+hint is included; each hint you ask for costs 1 XP, down to zero. You can
+always continue at zero. Escape returns to the village.
 
 After the Storehouse is rebuilt, follow the road east to the purple-coated
 keeper at **Signpost Square**. Press **E** twice to open L02. The keeper supplies
@@ -72,18 +79,21 @@ repair the broken file. Use Previous/Next to review your choices before submitti
 the set. Guided has a concept card and the casebook; Standard has the casebook;
 Expert must press **Plan: collect evidence** and has no hints. Changing tiers or
 reopening the boss restarts the investigation but preserves that tier's repair
-draft. Only **Repair the well** with a passing plan records the defeat.
+draft. Only **Repair the well** with a passing plan records the defeat. The
+chapter summary shows what you learned, remaining XP and hints requested.
+You can reopen the summary from Settings.
 
-Godot saves the tier, revealed hint count, drafts by level/tier and completed
-levels under `user://saves` (normally the game's folder under `%APPDATA%\Godot\app_userdata`).
+Godot saves placement, tier, XP, hints, drafts and completed levels under
+`user://saves` (normally the game's folder under `%APPDATA%\Godot\app_userdata`).
+Older profiles keep their progress and start with zero XP; their past reward tiers are unknown.
 **Restore starter** resets only the current tier's draft. For a headless launcher
 check without your save, use `.\tools\tasks.cmd play --headless-smoke`.
 
 For developer screenshots, run `.\tools\tasks.cmd play --screenshots "D:\Quest captures"`
 with a **new or empty** output folder. This opens a real Godot window and captures
-only the game: three keepers, every boss phase and tier, failed repairs at four
-window sizes, and the landmarks after passing grades. It uses a fresh temporary save
-and suppresses completion recording, even there. It never uses the player's save.
+only the game: placement, XP, all three keepers, boss casebooks and failures at
+four window sizes, rebuilt landmarks and the chapter ending. Progress is
+displayed in memory; no save is written.
 For first-grade timing, run `.\tools\tasks.cmd play --grade-timing B01` or
 `L02`. Each fresh launcher measures three previews and records no completions.
 
@@ -113,7 +123,13 @@ grade, `413` means too large, and `503` means the startup job probe failed.
 For `POST /v1/hints/L01`, send `{"tier":"standard"}` to get the first hint.
 Send the same tier and the returned `cursor` to get exactly the next layer.
 The third cursor reports exhaustion. Omitting the cursor starts again; a server
-restart invalidates old cursors. The XP cost is informational only.
+restart invalidates old cursors. The game deducts the quoted cost on a successful
+explicit request; the API does not keep a player ledger.
+
+For placement, POST `{}` to `/v1/placement/start`. POST the returned `receipt`
+and a zero-based `choice` to `/v1/placement/answer`. Each receipt advances
+once. After six answers the response contains the recommendation, intended
+chapter and playable starting chapter. Neither route returns the answer key.
 
 For `B01`, the ordinary level route returns the tier's starting view. Expert
 collects the archived log with `POST /v1/bosses/B01/evidence` and its `tier`.
