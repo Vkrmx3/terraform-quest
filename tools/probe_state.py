@@ -47,6 +47,18 @@ class Deny(BaseHTTPRequestHandler):
         pass
 
 
+class Trap(HTTPServer):
+    def __init__(self):
+        super().__init__(("127.0.0.1", 0), Deny)
+        self.connections = 0
+        self.requests = []
+
+    def get_request(self):
+        conn = super().get_request()
+        self.connections += 1
+        return conn
+
+
 def fixed_steps(case, exe):
     def run(*args, fail=False):
         proc = subprocess.run([exe, *args], capture_output=True, encoding="utf-8", errors="replace")
@@ -108,13 +120,12 @@ def fixed_steps(case, exe):
 
 
 def observe(case):
-    from validator.sandbox import ROOT, TERRAFORM, prepare, workspace
+    from validator.sandbox import ROOT, prepare, workspace
     from validator.winjob import run_limited
 
     if case not in CASES:
         raise ValueError("Unknown fixed case")
-    with workspace() as base, HTTPServer(("127.0.0.1", 0), Deny) as trap:
-        trap.requests = []
+    with workspace() as base, Trap() as trap:
         thread = threading.Thread(target=trap.serve_forever, kwargs={"poll_interval": 0.05})
         thread.start()
         try:
@@ -156,7 +167,7 @@ def observe(case):
             usage = {}
             start = time.monotonic()
             status = run_limited(
-                [sys.executable, "-I", "-S", __file__, "--fixed", case, str(TERRAFORM)],
+                [sys.executable, "-I", "-S", __file__, "--fixed", case],
                 work,
                 env,
                 usage=usage,
@@ -168,7 +179,7 @@ def observe(case):
                 flush=True,
             )
             assert status == 0 and "error" not in result, result
-            assert (case == "unbound-import") == bool(trap.requests), trap.requests
+            assert (case == "unbound-import") == bool(trap.connections), trap.requests
             if case not in {"unbound-import", "backend"}:
                 assert state.read_bytes() == initial
             if case in {"seed", "bound-import", "moved", "drift"}:
@@ -192,9 +203,14 @@ def observe(case):
 
 
 if __name__ == "__main__":
-    if sys.argv[1:2] == ["--fixed"] and sys.argv[2] in CASES:
+    if len(sys.argv) == 3 and sys.argv[1] == "--fixed" and sys.argv[2] in CASES:
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+        from validator.sandbox import TERRAFORM
+        from validator.winjob import verify
+
+        verify()
         try:
-            result = fixed_steps(*sys.argv[2:])
+            result = fixed_steps(sys.argv[2], TERRAFORM)
         except Exception as exc:
             result = {"error": str(exc)}
         (Path.cwd().parent / "output.json").write_text(json.dumps(result), encoding="utf-8")

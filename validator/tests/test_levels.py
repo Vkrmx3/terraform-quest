@@ -74,15 +74,26 @@ def test_submission(spec, directory, expected, monkeypatch, real_api):
         if level == "L02":
             plan = next(s["output"] for s in result["stages"] if s["name"] == "plan")
             assert "village-signposts" in plan and "fallback-signpost" not in plan
+        planned = spec.get("state_policy") != "backend"
         assert [s["name"] for s in result["stages"]] == [
             "safety",
             "fmt",
             "init",
             "validate",
-            "plan",
-            "show",
+            *(["plan", "show"] if planned else []),
             "checks",
         ]
+        if spec.get("state_policy") == "archive":
+            assert [r["stage"] for r in result["timings"]] == [
+                "fmt",
+                "init",
+                "validate",
+                "plan",
+                "show",
+            ]
+            assert "No changes." in next(
+                s["output"] for s in result["stages"] if s["name"] == "plan"
+            )
     else:
         assert not result["passed"]
         assert (final["name"], final["status"]) == (expected[0], "fail"), result

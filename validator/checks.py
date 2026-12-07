@@ -242,7 +242,33 @@ def module_error(plan, changes, records, check):
     return None
 
 
-def check_plan(plan: dict, checks: list[dict], bindings=None, variables=None) -> list[str]:
+def seed_identity(seed):
+    (resource,) = seed["resources"]
+    (instance,) = resource["instances"]
+    return resource["type"] + "." + resource["name"], instance["attributes"]["id"]
+
+
+def state_contract(request, records, files):
+    if request["state_policy"] == "archive":
+        address, bucket = seed_identity(request["seed"])
+        imports = [r for r in records if r["kind"] == "import"]
+        if not imports or imports[0].get("to") != address or imports[0].get("id") != bucket:
+            return f"Declare an import to {address} with id {bucket} from the fixture."
+        if not any(r["kind"] == "resource" and r["name"] == address for r in records):
+            return f"Declare the matching resource {address}; nothing was imported."
+    elif request["state_policy"] == "backend":
+        backend = next((r for r in records if r["kind"] == "backend"), {})
+        for key, expected in (request["checks"][0] | {"encrypt": "true"}).items():
+            if key != "type" and backend.get(key) != expected:
+                return f"Set the S3 backend's {key} to {expected}. No remote backend was opened."
+        if files.get("lock-answer.txt", "").strip() != request["lock_answer"]:
+            return "Choose how the lock prevents concurrent state writers."
+    return None
+
+
+def check_plan(
+    plan: dict, checks: list[dict], bindings=None, variables=None, seed=None
+) -> list[str]:
     failures = []
     changes = plan.get("resource_changes", [])
     addresses = {r["address"] for r in changes}
@@ -258,7 +284,21 @@ def check_plan(plan: dict, checks: list[dict], bindings=None, variables=None) ->
     if max(len(changes), len(addresses)) > MAX_INSTANCES:
         return [f"A quest may plan at most {MAX_INSTANCES} resource and data instances."]
     for check in checks:
-        if check["type"] == "plan_forbid_actions":
+        if check["type"] == "seed_noop":
+            address, bucket = seed_identity(seed)
+            if not (
+                len(changes) == 1
+                and changes[0]["address"] == address
+                and changes[0]["change"]["actions"] == ["no-op"]
+                and all(
+                    (changes[0]["change"].get(side) or {}).get("id") == bucket
+                    for side in ("before", "after")
+                )
+            ):
+                failures.append(
+                    f"Keep {address} ({bucket}) unchanged: the seeded plan must show no-op, not create, replace or destroy."
+                )
+        elif check["type"] == "plan_forbid_actions":
             for resource in changes:
                 actions = resource["change"]["actions"]
                 present = set(actions)

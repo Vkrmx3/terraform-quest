@@ -1,0 +1,3 @@
+replace: [checks, "the seeded plan must show no-op"]
+new-address: [checks, "Keep aws_s3_bucket.records"]
+delete-only: [checks, "not create, replace or destroy"]

@@ -1,0 +1,20 @@
+schema_version: 1
+id: L07
+chapter: 4
+title: Archives
+goal: Read the fixture state. Declare its bucket and an import with the matching address and ID. Import is validated, not executed; the plan checks the already-bound copy.
+story: The archivist has a ledger entry but the binding instructions are missing.
+concept_card: An address identifies the Terraform resource. An import ID identifies the existing object.
+concepts: [state list, state show, import blocks, seeded plans]
+starter_code: starter/main.tf
+reference_solution: solution
+fixtures: fixtures
+state_policy: archive
+allowed_resources: [aws_s3_bucket]
+checks: [{type: seed_noop}]
+hints:
+  - Open Read state. The list shows an address; show also gives the object's ID.
+  - Use the type and label from the list for the resource. Match its bucket attribute to the ledger.
+  - In the import block, to is the unquoted address and id is the quoted ID from state show.
+tiers: {guided: commented_starter, standard: starter, expert: empty}
+trial: null

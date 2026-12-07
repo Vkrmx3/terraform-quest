@@ -5,7 +5,7 @@ import json
 import platform
 import secrets
 import tomllib
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, contextmanager
 from itertools import dropwhile
 from threading import Lock
 from typing import Annotated, Literal
@@ -300,7 +300,25 @@ def level(level_id: str, tier: Tier = "standard"):
             if tier != "expert"
             else ""
         }
+    if spec.get("state_policy") == "archive":
+        view["state_viewer"] = True
+    if "lock_questions" in spec:
+        view["lock_question"] = {k: spec["lock_questions"][0][k] for k in ("prompt", "choices")}
     return view
+
+
+@app.get("/v1/levels/{level_id}/state")
+def fixture_state(level_id: str, request: Request):
+    _, spec = level_entry(level_id)
+    if spec.get("state_policy") != "archive":
+        raise problem(404, "no_state_view", "No fixture viewer is available here.")
+    if request.query_params:
+        raise problem(422, "invalid_request", "The fixture viewer accepts no arguments.")
+    with job_slot():
+        result = sandbox.run_worker({"view_seed": spec["seed"]})
+    if not result["passed"]:
+        raise problem(503, "viewer_unavailable", result["stages"][-1]["message"])
+    return result["view"]
 
 
 @app.post("/v1/hints/{level_id}")
@@ -364,11 +382,17 @@ def grade_files(spec, files):
         raise problem(422, "invalid_files", str(exc)) from exc
     except UnicodeError as exc:
         raise problem(422, "invalid_files", "Submitted files must be valid UTF-8 text.") from exc
+    with job_slot():
+        return sandbox.submit(spec, files)
+
+
+@contextmanager
+def job_slot():
     ready()
     if not app.state.grade_lock.acquire(blocking=False):
         raise problem(409, "busy", "Another submission is being graded; retry after it finishes.")
     try:
-        return sandbox.submit(spec, files)
+        yield
     finally:
         app.state.grade_lock.release()
 

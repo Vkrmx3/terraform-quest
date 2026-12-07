@@ -12,7 +12,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 
-def responses(root, placement=False, wiring=False):
+def responses(root, placement=False, wiring=False, scale=False):
     sys.path.insert(0, str(root))
     from fastapi.testclient import TestClient
 
@@ -52,6 +52,9 @@ def responses(root, placement=False, wiring=False):
             ids.extend(["L03", "L04", "B02"])
             record("GET", "/v1/levels?chapter=1")
             record("GET", "/v1/levels?chapter=2")
+        if scale:
+            ids.extend(["L05", "L06", "B03"])
+            record("GET", "/v1/levels?chapter=3")
         for level in ids:
             url = f"/v1/levels/{level}"
             hint = f"/v1/hints/{level}"
@@ -72,6 +75,10 @@ def responses(root, placement=False, wiring=False):
         submit = "/v1/submissions"
         for level in ids:
             post(submit, {"level_id": level, "files": files}, 403 if level.startswith("B") else 200)
+        if scale:
+            post(
+                submit, {"level_id": "L06", "files": files | {"modules/bucket/main.tf": "# child"}}
+            )
         busy_fixes = []
         for level in (i for i in ids if i.startswith("B")):
             base = "/v1/bosses/" + level
@@ -86,7 +93,8 @@ def responses(root, placement=False, wiring=False):
                     post(base + "/answers", q | {"answers": []})
                     post(base + "/answers", q | {"answers": key, "receipt": "invalid"}, 403)
                     receipt = post(base + "/answers", q | {"answers": key})["receipt"]
-                post(base + "/fix", body | {"receipt": receipt, "files": files})
+                repair_files = {"modules/bucket/main.tf": "# child"} if level == "B03" else files
+                post(base + "/fix", body | {"receipt": receipt, "files": repair_files})
             busy_fixes.append((base + "/fix", body | {"receipt": receipt, "files": files}))
 
         record("GET", "/v1/levels/unknown", 404)
@@ -156,12 +164,21 @@ def snapshot(revision, flags):
 
 if __name__ == "__main__":
     flags = sys.argv[3:]
-    if len(sys.argv) < 3 or flags not in ([], ["--placement"], ["--wiring"]):
+    if len(sys.argv) < 3 or flags not in ([], ["--placement"], ["--wiring"], ["--scale"]):
         sys.exit(
-            "Usage: python -m tools.compare_ch1_api BASE_COMMIT TESTED_COMMIT [--placement|--wiring]"
+            "Usage: python -m tools.compare_ch1_api BASE_COMMIT TESTED_COMMIT [--placement|--wiring|--scale]"
         )
     if sys.argv[1] == "--snapshot":
-        print(json.dumps(responses(sys.argv[2], bool(flags), flags == ["--wiring"])))
+        print(
+            json.dumps(
+                responses(
+                    sys.argv[2],
+                    bool(flags),
+                    flags in (["--wiring"], ["--scale"]),
+                    flags == ["--scale"],
+                )
+            )
+        )
     else:
         before, after = (snapshot(ref, flags) for ref in sys.argv[1:3])
         if before != after:

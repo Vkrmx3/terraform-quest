@@ -1,0 +1,4 @@
+endpoint: [safety, "State attribute: endpoint"]
+unencrypted: [checks, "encrypt to true"]
+no-table: [checks, "dynamodb_table to quest-vault-locks"]
+wrong-answer: [checks, "prevents concurrent state writers"]

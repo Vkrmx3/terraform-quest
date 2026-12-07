@@ -61,7 +61,7 @@ def pair(spec, case, folder, expected):
 
 if __name__ == "__main__":
     sys.stdout.reconfigure(errors="backslashreplace")
-    chapter = sys.argv[1] if sys.argv[1:2] in (["ch2"], ["ch3"]) else "ch2"
+    chapter = sys.argv[1] if sys.argv[1:2] in (["ch2"], ["ch3"], ["ch4"]) else "ch2"
     selected = sys.argv[2:] if sys.argv[1:2] == [chapter] else sys.argv[1:]
     for spec, case, folder, expected in fixtures(chapter):
         if not selected:

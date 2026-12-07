@@ -1,0 +1,3 @@
+missing-import: [checks, "Declare an import"]
+wrong-id: [checks, "with id quest-archive-records"]
+would-replace: [checks, "the seeded plan must show no-op"]

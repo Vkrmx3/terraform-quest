@@ -25,11 +25,22 @@
     "fixtures": {"$ref": "#/$defs/text"},
     "variable_fixture": {"const": "variables.tfvars.json"},
     "scale_policy": {"enum": ["guilds", "module", "locked_module"]},
+    "state_policy": {"enum": ["archive", "backend", "drift"]},
+    "lock_questions": {"$ref": "#/$defs/questions", "maxItems": 1},
     "reference_solution": {"$ref": "#/$defs/text"},
-    "allowed_resources": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/awsType"}},
+    "allowed_resources": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/awsType"}},
     "resource_attributes": {"type": "object", "minProperties": 1, "propertyNames": {"$ref": "#/$defs/awsType"},
       "additionalProperties": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/text"}}},
     "checks": {"type": "array", "minItems": 1, "items": {"oneOf": [
+      {
+        "type": "object", "additionalProperties": false, "required": ["type"],
+        "properties": {"type": {"const": "seed_noop"}}
+      },
+      {
+        "type": "object", "additionalProperties": false, "required": ["type", "bucket", "key", "region", "dynamodb_table"],
+        "properties": {"type": {"const": "locked_backend"}, "bucket": {"$ref": "#/$defs/text"},
+          "key": {"$ref": "#/$defs/text"}, "region": {"$ref": "#/$defs/text"}, "dynamodb_table": {"$ref": "#/$defs/text"}}
+      },
       {
         "type": "object", "additionalProperties": false, "required": ["type"],
         "properties": {"type": {"const": "guild_roster"}}
@@ -98,6 +109,11 @@
   "if": {"properties": {"id": {"pattern": "^B"}}},
   "then": {"required": ["boss", "goal"]},
   "else": {"not": {"required": ["boss"]}},
+  "allOf": [{
+    "if": {"required": ["state_policy"], "properties": {"state_policy": {"const": "backend"}}},
+    "then": {"required": ["lock_questions"], "properties": {"allowed_resources": {"maxItems": 0}}},
+    "else": {"properties": {"allowed_resources": {"minItems": 1}}, "not": {"required": ["lock_questions"]}}
+  }],
   "$defs": {
     "questions": {
       "type": "array", "minItems": 1, "maxItems": 8,

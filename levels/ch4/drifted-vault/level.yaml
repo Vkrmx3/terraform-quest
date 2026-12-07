@@ -1,0 +1,47 @@
+schema_version: 1
+id: B04
+chapter: 4
+title: The Drifted Vault
+goal: Keep the bucket at its original state address and ID. Repair the configuration until the seeded plan shows no changes. Do not edit the ledger or unlock anything.
+story: An old blueprint would replace the vault. The night scribe also left a lock notice.
+concept_card: A plan against a fixture compares recorded state to the config. It cannot observe live drift.
+concepts: [replacement plans, state reconciliation, stale locks]
+starter_code: starter/main.tf
+reference_solution: solution
+fixtures: fixtures
+state_policy: drift
+allowed_resources: [aws_s3_bucket]
+checks: [{type: seed_noop}]
+hints:
+  - Separate the replacement in the plan from the lock notice. They have different causes.
+  - Confirm no writer is active before any real stale-lock recovery. Never disable locking to race another writer.
+  - Keep aws_s3_bucket.records and restore the bucket name quest-archive-records from the ledger.
+tiers: {guided: commented_starter, standard: starter, expert: empty}
+trial: null
+boss:
+  symptom: The blueprint would replace a vault the village still uses. A second scribe cannot take the lock.
+  log: |
+    A. Actual offline fixture plan (excerpt):
+    # aws_s3_bucket.records must be replaced
+    ~ bucket = "quest-archive-records" -> "quest-archive-records-old" # forces replacement
+    Plan: 1 to add, 0 to change, 1 to destroy.
+
+    B. Actual Windows Terraform lock error (excerpt):
+    Error: Error acquiring the state lock
+    The process cannot access the file because another process has locked a portion of the file.
+
+    C. Staged incident: the night scribe's remote run crashed. B demonstrates live local contention, not a stale DynamoDB lock. The error alone does not establish that the writer is gone.
+  evidence:
+    - prompt: "Page A: what would happen to the recorded bucket?"
+      choices: [Only its tags change, It is destroyed and recreated, Nothing changes]
+      answer: 1
+    - prompt: "Page B: what does the real diagnostic prove?"
+      choices: [The bucket disappeared, A remote writer definitely crashed, Terraform could not acquire the lock]
+      answer: 2
+  causes:
+    - prompt: Why is the replacement proposed?
+      choices: [The configured bucket name differs from state, Encryption changes its address, Two locks share an ID]
+      answer: 0
+    - prompt: How should a real stale remote lock be cleared?
+      choices: [Disable locking and continue, Verify no run then force-unlock its exact ID, Force-unlock any busy writer]
+      answer: 1

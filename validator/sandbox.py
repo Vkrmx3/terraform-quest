@@ -200,6 +200,12 @@ def submit(spec: dict, files: dict[str, str]) -> dict:
         "scale_policy": policy,
         "caller_text": spec.get("caller_text"),
     }
+    if state := spec.get("state_policy"):
+        request["state_policy"] = state
+        if state == "backend":
+            request["lock_answer"] = str(spec["lock_questions"][0]["answer"])
+        else:
+            request["seed"] = spec["seed"]
     if "variable_values" in spec:
         request["variable_values"] = spec["variable_values"]
     if "resource_attributes" in spec:

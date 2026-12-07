@@ -5,7 +5,7 @@ import subprocess
 import time
 from pathlib import Path
 
-from .checks import check_plan
+from .checks import check_plan, seed_identity, state_contract
 from .inputs import Rejected
 from .safety import scan
 from .sandbox import TERRAFORM, failure
@@ -58,6 +58,32 @@ def schema_errors(stderr: str) -> bool:
     }
 
 
+def install_seed(seed):
+    with Path("terraform.tfstate").open("x", encoding="utf-8") as file:
+        json.dump(seed, file)
+
+
+def state_view(seed):
+    install_seed(seed)
+    address, _ = seed_identity(seed)
+    output = {"address": address}
+    for name, args in [
+        STEPS[1],
+        ("list", ["state", "list"]),
+        ("show", ["state", "show", "-no-color", address]),
+    ]:
+        run = terraform_step(name, args)
+        if run.returncode:
+            return failure("viewer", (run.stderr or run.stdout)[-2000:])
+        if name != "init":
+            output[name] = run.stdout.strip()
+    return {
+        "passed": True,
+        "stages": [{"name": "viewer", "status": "pass", "message": "Read fixture state."}],
+        "view": output,
+    }
+
+
 def _validate(request: dict) -> dict:
     stages = []
 
@@ -80,7 +106,7 @@ def _validate(request: dict) -> dict:
             request["allowed_resources"],
             variables,
             request.get("resource_attributes"),
-            request.get("scale_policy"),
+            request.get("state_policy") or request.get("scale_policy"),
             request.get("caller_text"),
         )
     except Rejected as exc:
@@ -99,7 +125,15 @@ def _validate(request: dict) -> dict:
         with Path("quest.tfvars.json").open("x", encoding="utf-8") as file:
             json.dump(variables, file)
 
-    for name, args in STEPS:
+    policy = request.get("state_policy")
+    if "seed" in request:
+        install_seed(request["seed"])
+    steps = STEPS
+    if policy in {"archive", "backend"}:
+        steps = [*STEPS[:2], ("validate", ["validate", "-no-color"])]
+        if policy == "archive":
+            steps.extend(STEPS[2:])
+    for name, args in steps:
         if name == "fmt" and request.get("scale_policy") in {"module", "locked_module"}:
             args = [*args, "-recursive"]
         if name == "plan" and variables:
@@ -113,10 +147,27 @@ def _validate(request: dict) -> dict:
             failed = "validate" if name == "plan" and schema_errors(run.stderr) else name
             stage(failed, "fail", f"terraform {name}: {detail[:1200]}", detail)
             return {"passed": False, "stages": stages}
-        if name == "plan":
+        if name == "plan" and policy != "archive":
             stage("validate", "pass", "terraform plan validated the configuration.")
-        stage(name, "pass", f"terraform {name} succeeded.", "" if name == "show" else run.stdout)
-    errors = check_plan(json.loads(run.stdout), request["checks"], bindings, variables)
+        msg = f"terraform {name} succeeded."
+        if policy == "archive" and name == "plan":
+            msg = "Already-bound fixture plan only; a live import was not executed."
+        stage(name, "pass", msg, "" if name == "show" else run.stdout)
+        if name == "validate" and policy in {"archive", "backend"}:
+            # Never plan an unresolved import or open a remote backend.
+            if error := state_contract(request, bindings["state"], files):
+                stage("checks", "fail", error)
+                return {"passed": False, "stages": stages}
+            if policy == "backend":
+                stage(
+                    "checks",
+                    "pass",
+                    "Backend configuration and lock answer correct. No remote backend was opened.",
+                )
+                return {"passed": True, "stages": stages}
+    errors = check_plan(
+        json.loads(run.stdout), request["checks"], bindings, variables, request.get("seed")
+    )
     stage(
         "checks", "fail" if errors else "pass", "\n".join(errors) or "The plan satisfies the quest."
     )
@@ -135,6 +186,8 @@ def main() -> None:
                     {"name": "sandbox", "status": "pass", "message": "Windows job limits verified."}
                 ],
             }
+        elif "view_seed" in request:
+            result = state_view(request["view_seed"])
         else:
             result = _validate(request)
     except (OSError, ValueError, MemoryError) as exc:

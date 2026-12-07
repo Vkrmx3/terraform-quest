@@ -66,6 +66,36 @@ def load_level(path: Path) -> dict:
         raise ValueError(
             f"{path}: Scale permits only buckets; only Barracks takes a guild fixture."
         )
+    if "state_policy" in spec:
+        policy = spec["state_policy"]
+        if {"scale_policy", "variable_fixture", "resource_attributes"} & spec.keys():
+            raise ValueError(f"{path}: State policies cannot be combined with other scan policies.")
+        expected = "locked_backend" if policy == "backend" else "seed_noop"
+        if [c["type"] for c in spec["checks"]] != [expected]:
+            raise ValueError(f"{path}: expected exactly one {expected} check.")
+        if policy == "backend":
+            q = spec["lock_questions"][0]
+            if q["answer"] >= len(q["choices"]):
+                raise ValueError(f"{path}: invalid lock answer.")
+        else:
+            if spec["allowed_resources"] != ["aws_s3_bucket"]:
+                raise ValueError(f"{path}: seeded State quests permit only an S3 bucket.")
+            seed = json.loads((path.parent / spec["fixtures"] / "seed.json").read_text("utf-8"))
+            (resource,) = seed["resources"]
+            (instance,) = resource["instances"]
+            attrs = instance["attributes"]
+            if (
+                seed["version"] != 4
+                or resource["type"] != "aws_s3_bucket"
+                or resource["mode"] != "managed"
+                or "module" in resource
+                or not re.fullmatch(r"[a-z][a-z0-9_]*", resource["name"])
+                or "index_key" in instance
+                or attrs["id"] != attrs["bucket"]
+                or not re.fullmatch(r"[a-z0-9-]+", attrs["bucket"])
+            ):
+                raise ValueError(f"{path}: expected a single bound bucket in trusted seed.json.")
+            spec["seed"] = seed
     if "resource_attributes" in spec and set(spec["resource_attributes"]) != set(
         spec["allowed_resources"]
     ):

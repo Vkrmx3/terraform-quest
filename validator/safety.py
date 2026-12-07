@@ -99,6 +99,67 @@ def calls(expr, name, argument):
     )
 
 
+def state_blocks(body, policy, records):
+    def parts(block):
+        labels = [literal(n) for n in block.children[1:-1] if n.data != "new_line_or_comment"]
+        return (
+            traversal(block.children[0]),
+            labels,
+            [n for n in block.children[-1].children if n.data != "new_line_or_comment"],
+        )
+
+    for block in body.children:
+        if block.data == "new_line_or_comment":
+            continue
+        if block.data != "block":
+            raise Rejected("Use only quest declarations.")
+        kind, labels, fields = parts(block)
+        name = ""
+        if kind == "terraform" and policy == "backend" and not labels:
+            if len(fields) != 1 or fields[0].data != "block":
+                raise Rejected("terraform may contain only one S3 backend.")
+            kind, labels, fields = parts(fields[0])
+            if kind != "backend" or labels != ["s3"]:
+                raise Rejected("Only a literal S3 backend is permitted.")
+            allowed = {"bucket", "key", "region", "encrypt", "dynamodb_table"}
+        elif kind == "import" and policy == "archive" and not labels:
+            allowed = {"to", "id"}
+        elif (
+            kind == "resource"
+            and policy != "backend"
+            and len(labels) == 2
+            and labels[0] == "aws_s3_bucket"
+            and re.fullmatch(r"[a-z][a-z0-9_]*", labels[1] or "")
+        ):
+            allowed = {"bucket"}
+            name = labels[0] + "." + labels[1]
+        else:
+            raise Rejected(f"The {kind} declaration is not allowed in this State quest.")
+        if any(r["kind"] == kind for r in records):
+            raise Rejected(f"Use at most one {kind} declaration in this State quest.")
+        values = {}
+        for field in fields:
+            if field.data != "attribute":
+                raise Rejected("Nested blocks are not allowed in the State declaration.")
+            key, expr = traversal(field.children[0]), field.children[-1]
+            if key not in allowed or key in values:
+                raise Rejected(f"Unexpected or duplicate State attribute: {key}.")
+            if key == "to":
+                value = traversal(expr)
+                if not re.fullmatch(r"aws_s3_bucket\.[a-z][a-z0-9_]*", value):
+                    raise Rejected("Import to must be a direct bucket address.")
+            elif key == "encrypt":
+                value = traversal(expr)
+                if value not in {"true", "false"}:
+                    raise Rejected("encrypt must be a literal boolean.")
+            else:
+                value = literal(expr)
+                if not re.fullmatch(r"[a-zA-Z0-9_./-]{1,160}", value or ""):
+                    raise Rejected(f"{key} must be a plain literal quest value.")
+            values[key] = value
+        records.append({"kind": kind, "name": name, "child": False, "instances": 1, **values})
+
+
 def scale_blocks(body, policy, child, variables, records, allowed_calls):
     guilds = variables.get("guilds", {}) if policy == "guilds" else {}
     if policy == "guilds" and (not isinstance(guilds, dict) or not 1 <= len(guilds) <= MAX_GUILDS):
@@ -232,7 +293,9 @@ def check_hcl(
     policy_calls = set()
     body = parser().parse(text).children[0]
     scale_calls = set()
-    if policy:
+    if policy in {"archive", "backend", "drift"}:
+        state_blocks(body, policy, records)
+    elif policy:
         scale_blocks(body, policy, child, variables, records, scale_calls)
     for item in [] if policy else body.children:
         if item.data == "new_line_or_comment":
@@ -363,6 +426,8 @@ def scan(
     )
     if total > MAX_INSTANCES:
         raise Rejected(f"A quest may plan at most {MAX_INSTANCES} resource and data instances.")
-    if policy:
+    if policy in {"archive", "backend", "drift"}:
+        bindings["state"] = records
+    elif policy:
         bindings["scale"] = records
     return bindings

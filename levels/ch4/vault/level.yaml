@@ -1,0 +1,25 @@
+schema_version: 1
+id: L08
+chapter: 4
+title: Vault
+goal: 'Write an S3 backend: quest-vault-state, key village/terraform.tfstate, us-east-1, encryption on, DynamoDB table quest-vault-locks. Choose how the lock works.'
+story: Two scribes share a ledger. They must not overwrite each other's changes.
+concept_card: The backend stores state. Its lock serializes writers; encryption protects stored data.
+concepts: [remote backend configuration, encryption, DynamoDB state locking]
+starter_code: starter/main.tf
+reference_solution: solution
+fixtures: fixtures
+state_policy: backend
+allowed_resources: []
+checks:
+  - {type: locked_backend, bucket: quest-vault-state, key: village/terraform.tfstate, region: us-east-1, dynamodb_table: quest-vault-locks}
+lock_questions:
+  - prompt: How does the DynamoDB lock protect state?
+    choices: [It encrypts the S3 object., One writer takes a conditional lock; others must wait., It lets each writer overwrite the state.]
+    answer: 1
+hints:
+  - Set encrypt to true. A separate setting controls locking.
+  - In Terraform 1.9.8 the S3 backend uses dynamodb_table for this lock, not use_lockfile.
+  - Name the lock table quest-vault-locks. Only its lock holder may write the shared state.
+tiers: {guided: commented_starter, standard: starter, expert: empty}
+trial: null
