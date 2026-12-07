@@ -213,6 +213,8 @@ func _grade(label: String, apply: bool, expect_pass: bool, stage := "checks") ->
 	if not _check(not grade.get("stages", []).is_empty(), label + ": no grade"):
 		return false
 	var last: Dictionary = grade.stages[-1]
+	if last.status == "error":
+		printerr(label, ": ", last.message)
 	print(
 		(
 			"%s: %s/%s; %s s; peak job %s bytes"

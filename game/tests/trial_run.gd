@@ -113,26 +113,20 @@ func _replay_trial(cases: Dictionary, profile: String, before: Dictionary) -> vo
 	scroll.close()
 
 
-func _other_trials(cases: Dictionary) -> void:
-	var i := 0
-	for level in ["L03", "L06", "L07", "L09"]:
-		await scroll.open(level)
-		if not await _enter_trial():
-			return
-		await _tier(i % 3)
-		i += 1
-		var xp: float = scroll.data.xp
-		var count: int = scroll.data.completed.size()
-		for name_of_case in ["bad", "reference"]:
-			BossRun.fill_editor(scroll, cases.trials[level][name_of_case])
-			if not await _grade(
-				level + " trial " + name_of_case, true, name_of_case == "reference"
-			):
-				return
-			_check(scroll.data.xp == xp + (5 if name_of_case == "reference" else 0), "wrong XP")
-		_check(scroll.data.completed.size() == count, "trial counted as a campaign quest")
-		scroll.close()
-	_check(scroll.store.load_data().trials.size() == 5, "not all trial records persisted")
+func _other_trial(cases: Dictionary, level: String) -> void:
+	await scroll.open(level)
+	if not await _enter_trial():
+		return
+	await _tier({"L03": 0, "L06": 1, "L07": 2, "L09": 0}[level])
+	var xp: float = scroll.data.xp
+	var completed: Array = scroll.data.completed.duplicate()
+	for name_of_case in ["bad", "reference"]:
+		BossRun.fill_editor(scroll, cases.trials[level][name_of_case])
+		await _grade(level + " trial " + name_of_case, true, name_of_case == "reference")
+		_check(scroll.data.xp == xp + (5 if name_of_case == "reference" else 0), "wrong XP")
+	var saved: Dictionary = scroll.store.load_data()
+	_check(saved.completed == completed and saved.trials == [level], "incorrect trial progress")
+	scroll.close()
 
 
 func _text_fits(button: Button, expected: String) -> bool:
@@ -242,7 +236,7 @@ func _choice_audit(cases: Dictionary) -> void:
 
 func _run() -> void:
 	var args := OS.get_cmdline_user_args()
-	if args.size() != 1 or not FileAccess.file_exists(args[0].path_join("cases.json")):
+	if args.size() not in [1, 2] or not FileAccess.file_exists(args[0].path_join("cases.json")):
 		quit(1)
 		return
 	temp = args[0]
@@ -258,6 +252,10 @@ func _run() -> void:
 	data.placement = Save.manual_placement("guided")
 	data.completed = ["L01", "L03", "L06", "L07", "L09"]
 	windowed = DisplayServer.get_name().to_lower() != "headless"
+	var level := args[1] if args.size() == 2 else "L02"
+	if level not in cases.trials or (windowed and level != "L02"):
+		quit(1)
+		return
 	if not _check(
 		Save.new(profile).store(data) == OK, "could not seed disposable base completions"
 	):
@@ -266,10 +264,10 @@ func _run() -> void:
 	_mount(profile)
 	if windowed:
 		await _choice_audit(cases)
-	if not failed:
+	if not failed and level == "L02":
 		await _first_trial(cases, profile)
-	if not failed and not windowed:
-		await _other_trials(cases)
+	elif not failed:
+		await _other_trial(cases, level)
 	if not failed:
 		print("Veteran trials verified; disposable profile only.")
 	quit(1 if failed else 0)

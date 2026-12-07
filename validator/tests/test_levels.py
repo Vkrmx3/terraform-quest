@@ -92,24 +92,24 @@ def test_input_link_is_rejected_without_reading_target(tmp_path):
         ("L09", "Protect both anchor and span"),
     ],
 )
-def test_veteran_trial_through_real_api(real_api, level, message):
-    cases = trial_cases()[level]
-    for name in ("bad", "reference"):
-        for run in ("cold", "warm") if os.getenv("QUEST_TRIAL_PAIRS") == "1" else ("first",):
-            reply = real_api.post(f"/v1/trials/{level}/submissions", json={"files": cases[name]})
-            assert reply.status_code == 200, reply.text
-            result = reply.json()
-            last = result["stages"][-1]
-            print(
-                f"Trial {level} {name} {run}: {last['name']}/{last['status']}; "
-                f"{result.get('elapsed_s')} s; peak job {result.get('peak_job_bytes')} bytes"
-            )
-            assert result["passed"] == (name == "reference") and last["name"] == "checks", result
-            assert result["peak_job_bytes"] and {"plan", "show"} <= {
-                row["stage"] for row in result["timings"]
-            }
-            if name == "bad":
-                assert last["status"] == "fail" and message in last["message"]
+@pytest.mark.parametrize("name", ["bad", "reference"])
+def test_veteran_trial_through_real_api(real_api, level, message, name):
+    files = trial_cases()[level][name]
+    for run in ("cold", "warm") if os.getenv("QUEST_TRIAL_PAIRS") == "1" else ("first",):
+        reply = real_api.post(f"/v1/trials/{level}/submissions", json={"files": files})
+        assert reply.status_code == 200, reply.text
+        result = reply.json()
+        last = result["stages"][-1]
+        print(
+            f"Trial {level} {name} {run}: {last['name']}/{last['status']}; "
+            f"{result.get('elapsed_s')} s; peak job {result.get('peak_job_bytes')} bytes"
+        )
+        assert result["passed"] == (name == "reference") and last["name"] == "checks", result
+        assert result["peak_job_bytes"] and {"plan", "show"} <= {
+            row["stage"] for row in result["timings"]
+        }
+        if name == "bad":
+            assert last["status"] == "fail" and message in last["message"]
 
 
 def test_unknown_schema_version_is_not_silently_graded(tmp_path):

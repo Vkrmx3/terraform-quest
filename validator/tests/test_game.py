@@ -147,10 +147,13 @@ def test_launcher_leaves_an_existing_listener_alone(monkeypatch):
 
 
 @pytest.mark.slow
-def test_veteran_trials_actual_scroll_and_save(tmp_path):
+@pytest.mark.parametrize("level", ["L02", "L03", "L06", "L07", "L09"])
+def test_veteran_trials_actual_scroll_and_save(tmp_path, level):
     (tmp_path / "cases.json").write_text(json.dumps(play.trial_test_data()), encoding="utf-8")
     with play.checker():
-        engine(tmp_path, "trial_run", "Veteran trials verified; disposable profile only.", 520)
+        engine(
+            tmp_path, "trial_run", "Veteran trials verified; disposable profile only.", 240, level
+        )
 
 
 def test_screenshots_do_not_overwrite_existing_files(tmp_path):
