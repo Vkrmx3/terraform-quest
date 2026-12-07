@@ -147,7 +147,7 @@ static func _valid_trials(data: Dictionary) -> bool:
 				elif (
 					tier == "expert"
 					or typeof(item) not in [TYPE_INT, TYPE_FLOAT]
-					or item not in [1, 2, 3]
+					or item < 1 or item > 3 or item != int(item)
 				):
 					return false
 	return true
@@ -243,6 +243,9 @@ func load_data() -> Dictionary:
 			data.trials = data.get("trials", [])
 			data.trial_drafts = data.get("trial_drafts", {})
 			data.trial_hints = data.get("trial_hints", {})
+			for level in data.trial_hints:
+				for tier in data.trial_hints[level]:
+					data.trial_hints[level][tier] = int(data.trial_hints[level][tier])
 			unlock_earned_chapters(data)
 			if migrating:
 				store(data)

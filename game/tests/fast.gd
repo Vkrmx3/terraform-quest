@@ -83,6 +83,15 @@ func _test_save(dir: String) -> void:
 	)
 	pretrial.trials = ["L02"]
 	check(prior_store.store(pretrial) != OK, "trial reward cannot precede base completion")
+	pretrial.completed = ["L02"]
+	pretrial.xp = 9.0
+	pretrial.trial_hints = {"L02": {"guided": 2}}
+	check(
+		prior_store.store(pretrial) == OK
+		and prior_store.load_data().xp == 9.0
+		and prior_store.load_data().trial_hints == pretrial.trial_hints,
+		"paid trial hint and XP survive JSON generation reload"
+	)
 	var names := DirAccess.get_files_at(dir)
 	check(names.size() == 1, "one published save after replacement")
 	var prior := dir.path_join("save-0000000000000001.json")
