@@ -134,6 +134,34 @@ func _test_feedback() -> void:
 	check(not offline.ok and "Start the game launcher" in offline.message, "unreachable")
 
 
+func _walk(village, start: Vector2, actions: Array, ticks: int) -> Vector2:
+	village.player.position = start
+	for action in actions:
+		Input.action_press(action)
+	for tick in ticks:
+		await physics_frame
+	for action in actions:
+		Input.action_release(action)
+	return village.player.position
+
+
+func _test_walk(village) -> void:
+	var pos := await _walk(village, Vector2(25, 120), ["ui_left", "ui_up"], 15)
+	check(pos.is_equal_approx(Vector2(15, 111)), "whole player inside top and left village bounds")
+	pos = await _walk(village, Vector2(935, 515), ["ui_right", "ui_down"], 15)
+	check(pos.is_equal_approx(Vector2(945, 524)), "whole player inside bottom and right bounds")
+	pos = await _walk(village, Vector2(300, 150), ["ui_right"], 20)
+	check(pos.x > 345 and is_equal_approx(pos.y, 150), "grass off the road stays walkable")
+	pos = await _walk(village, Vector2(69, 320), ["ui_up"], 30)
+	check(pos.y >= 282 and pos.y < 284, "tree trunk blocks movement from below")
+	pos = await _walk(village, Vector2(69, 128), ["ui_down"], 30)
+	check(pos.y > 170 and pos.y <= 172, "tree canopy blocks movement from above")
+	pos = await _walk(village, Vector2(535, 330), ["ui_up"], 35)
+	check(pos.y >= 293 and pos.y < 295, "storehouse wall blocks movement")
+	pos = await _walk(village, Vector2(425, 346), ["ui_right"], 30)
+	check(pos.x > 458 and pos.x <= 460, "keeper is solid but remains within talking range")
+
+
 func _run() -> void:
 	var dir := OS.get_cmdline_user_args()[0]
 	_test_save(dir.path_join("save"))
@@ -153,9 +181,7 @@ func _run() -> void:
 	interact.pressed = true
 	village._input(interact)
 	check(not village.talking and not scroll.visible, "keeper is out of range at spawn")
-	Input.action_press("ui_right")
-	village._physics_process(0.55)
-	Input.action_release("ui_right")
+	await _test_walk(village)
 	village._input(interact)
 	village._physics_process(0)
 	check(
