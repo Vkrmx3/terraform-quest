@@ -361,3 +361,54 @@ The human exit criterion and checklist are in the [M3 hand-off](../Claude%20outp
   Full suite: **80 passed in 100.97 s**. The
   [fix report](../Claude%20outputs/report-M3-fix1.md) includes the exact API
   diff, [window captures](captures/M3-fix1), and the still-pending human checks.
+
+## M4a: Signpost Square and the M3 reload gap (2026-12-07)
+
+The owner accepted M3 without personally verifying a passing Apply, reload or
+Standard/Expert. The new slow regression first uses the production recording
+path for **L01 only** in a disposable profile. A second Godot process reads the
+published save, verifies the rebuilt storehouse, Standard tier and exact draft,
+then opens L02 at its unlocked keeper. That L02 reference is a Plan, not a
+recorded completion. All screenshot runs still suppress completion recording.
+
+L02 opts into flat variable/local/output declarations through its named, trusted
+JSON variable fixture. Terraform receives it via an explicit `-var-file`; no
+player variable files, extra input names or inherited `TF_VAR_*` can supply
+values. The reference deliberately has a *different* variable default. Use
+`resource_changes` for the expected name and tag values, and the already parsed
+HCL for the direct variable/local bindings: correct literals alone do not teach
+the requested concept. Output grading uses the known `output_changes.after`
+value plus the output configuration's reference to the planned bucket. Neither
+the resource label nor the local map's name is fixed. These schema-v1 fields
+are optional; L01 remains resource-only.
+
+| L02 real worker run | Last stage/status | Elapsed s | Peak job committed bytes |
+| --- | --- | ---: | ---: |
+| Reference solution | checks/pass | 25.890 | 201,019,392 |
+| Forbidden module | safety/fail | 1.735 | 29,433,856 |
+| Hardcoded matching name | checks/fail | 10.531 | 207,417,344 |
+| Missing output | checks/fail | 11.375 | 201,658,368 |
+| Unused local, inline tags | checks/fail | 8.531 | 207,679,488 |
+| Unused variable, local literal | checks/fail | 8.531 | 194,805,760 |
+| Wrong output | checks/fail | 8.687 | 194,760,704 |
+| Wrong tags | checks/fail | 6.797 | 198,529,024 |
+
+These are individual measurements, not performance guarantees. The first
+reference took 25.890 of 30 seconds; later references from headless and windowed
+Godot took 6.766 and 6.797 seconds respectively. Nothing timed out. No
+`terraform apply`, provider upgrade or change to a Job Object or input limit.
+
+The same scene now selects the nearby unlocked keeper. The header counts restored
+landmarks, the Scroll shows the active quest, and drafts, hints and rebuilds use
+that level ID. The only server change is ordering the catalog by ID so appending
+L02 does not move L01. A first screenshot exposed unreadable text after `var.`;
+the final captures show the member name in a light color. All 18 frames were
+inspected, including failed Applies at four actual window sizes for both levels.
+
+Plain setup initially timed out contacting PyPI despite a complete local wheel
+cache. It now asks pip to resolve and hash-check the entire locked set locally
+with `--dry-run --ignore-installed` before using the existing online path. The
+explicit offline mode stays offline. The ordinary unelevated setup, lint, and
+full suite passed: **130 tests in 187.81 s**. See the
+[M4a hand-off](../Claude%20outputs/report-M4a.md) for reproduction and the
+remaining limits of the evidence.
