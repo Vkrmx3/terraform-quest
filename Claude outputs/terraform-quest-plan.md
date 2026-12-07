@@ -1,6 +1,6 @@
 # Terraform Quest: Architecture Plan
 
-Date: 2026-12-07 (revision 6: Windows only, no admin rights, no WSL, Docker or LocalStack; next task M7a-r2)
+Date: 2026-12-07 (revision 6: Windows only, no admin rights, no WSL, Docker or LocalStack; next task M7a-r3)
 
 ## Instructions for the coding assistant (start here)
 
@@ -32,7 +32,9 @@ You are my coding assistant for a project called "Terraform Quest". This file is
 - **Who writes what.** Only the reviewer (the Claude chat) writes the **current task** section of this file. You write only `report-<Task ID>.md`. A review verdict, if one is written, goes in `review-<Task ID>.md` in this folder, never in this file. Before any write to a shared file, re-read it first so you do not overwrite a change made since you last read it.
 - A failing or unverified acceptance gate is reported as such. Never report a milestone as accepted unless every exit criterion was shown to pass.
 
-**Your current task. Task ID: M7a-r2. Second retry of M7a acceptance on an idle host (no new features)**
+**Your current task. Task ID: M7a-r3. Third retry of M7a acceptance (no new features)**
+
+Reviewer note on r3: `report-M7a-r2.md` stopped correctly at 2.53 GB free with CPU under 30%. My 3 GB gate was a cautious choice of mine, not a product limit: a grade peaks near 200 MB of the 512 MB cap. **The idle gate is now at least 2 GB available and CPU not persistently above 30%.** The 30 s grade limit and every other limit stay exactly as they are. Your calibration at 3.2 GB was fine (L01 6.1 s cold; L07 12.0 s cold, 15.5 s warm). Calibration now passes if L01 and L07 are under 20 s, and you report them again at the start of this run. Proceed with steps 2 to 6 below and do not stop for anything except a genuine failure; report slow grades as findings with the stage that dominates.
 
 Reviewer note on r2: `report-M7a-r1.md` stopped correctly at the idle-host gate (about 200 MiB free, 91 to 99% CPU, none of it yours). The owner has been asked to quiet the machine. Run step 1 again first; if the gate still fails, write `report-M7a-r2.md` with the numbers and stop. Do not wait for me and do not loop. The steps below are unchanged.
 
