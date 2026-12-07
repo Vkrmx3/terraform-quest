@@ -747,13 +747,24 @@ OneDrive. C:/D: p95 transfer latencies were 1.26/1.40 ms. Of 270 host samples,
 neither during their sampled intervals. These counters do not identify
 scanned files; **no attribution to Defender or proof of per-file scanning**.
 
-**Decision: no product speed change.** Local temp, reusing the unpacked provider
+**Decision: no worker speed change.** Local temp, reusing the unpacked provider
 and skipping `show` after failed `plan` already happen (all four guarded
 replacement cases stopped at `plan`). Caching plans, sharing mutable workspaces,
 skipping import validation or removing limits would change the safety contract.
-There is no defensible before/after speedup to claim. Prefer a local disk and
+There is no worker-only before/after speedup to claim. Prefer a local disk and
 retry when the host is less busy; a sandbox timeout is not a wrong answer.
 No antivirus setting, exclusion or machine-wide configuration was changed.
+
+**Client-only mitigation:** render the disabled Scroll at at most 12 FPS during
+the grading request, then restore the previous limit on every reply (including
+errors). Movement, editing and choice pages keep their normal frame rate.
+Four serial L02 trial previews in the same window and profile, in 60/12/12/60
+order, all passed. Grade walls: **26.078 / 21.313 / 18.157 / 19.766 s**;
+Godot process CPU: **5.719 / 2.375 / 2.109 / 3.219 s**. Mean grade wall
+was 22.922 vs 19.735 s; Godot used 4.469 vs 2.242 CPU seconds per request.
+The host was not controlled (74.3/70.0/59.9/61.8% CPU); this is evidence of
+lower client cost and observed grade times, not a guaranteed 14% speedup or
+an explanation for the original API-only tail.
 
 ### Optional trials and saves
 

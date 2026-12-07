@@ -288,7 +288,9 @@ func _run() -> void:
 	)
 	await scroll._switch_tier(1)
 	check(scroll.get_node("%Editor").text == "my own draft", "return to draft for its own tier")
+	var previous_fps := Engine.max_fps
 	scroll.grade(true)
+	check(Engine.max_fps == 12, "disabled Scroll yields render time to the checker")
 	check(
 		scroll.get_node("%Plan").disabled and scroll.get_node("%Apply").disabled,
 		"grade locks both buttons"
@@ -296,6 +298,7 @@ func _run() -> void:
 	await scroll.grade(false)
 	check(api.submissions == 1, "second grade never dispatched")
 	api.release.emit()
+	check(Engine.max_fps == previous_fps, "original frame rate restored after failed Apply")
 	check(
 		(
 			not scroll.busy

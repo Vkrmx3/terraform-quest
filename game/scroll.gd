@@ -6,6 +6,7 @@ signal save_warning(message: String)
 const Save := preload("res://save_store.gd")
 const Feedback := preload("res://grade_view.gd")
 const TRIAL_XP := 5
+const GRADING_FPS := 12
 var level_id := "L01"
 var veteran := false
 var trial_ids: Array = []
@@ -458,6 +459,9 @@ func grade(apply: bool) -> Dictionary:
 	var response: Dictionary
 	if file_key not in readonly_files:
 		sources[file_key] = %Editor.text
+	# All editing controls are locked until the checker replies; leave CPU for its job.
+	var previous_fps := Engine.max_fps
+	Engine.max_fps = mini(previous_fps, GRADING_FPS) if previous_fps > 0 else GRADING_FPS
 	if phase == 3:
 		var body := {"tier": data.tier, "receipt": phase_receipt, "files": sources}
 		response = await $Api.boss(level_id, "fix", body)
@@ -466,6 +470,7 @@ func grade(apply: bool) -> Dictionary:
 		if %LockRow.visible and %LockPick.selected > 0:
 			files["lock-answer.txt"] = str(%LockPick.selected - 1)
 		response = await $Api.submit(level_id, data.tier, files, veteran)
+	Engine.max_fps = previous_fps
 	busy = false
 	_controls()
 	if not response.ok:
