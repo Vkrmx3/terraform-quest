@@ -1,6 +1,21 @@
 extends RefCounted
 
 
+static func fill_editor(scroll, source: Variant) -> void:
+	var editor: CodeEdit = scroll.get_node("%Editor")
+	if source is Dictionary:
+		var selector: OptionButton = scroll.get_node("%FileSelect")
+		for i in selector.item_count:
+			selector.select(i)
+			selector.item_selected.emit(i)
+			if editor.editable:
+				editor.text = source[selector.get_item_metadata(i)]
+				editor.text_changed.emit()
+	else:
+		editor.text = source
+		editor.text_changed.emit()
+
+
 static func answer(scroll, choices: Array) -> bool:
 	var ui = scroll.get_node("%Questions")
 	if not ui.is_visible_in_tree() or choices.size() != ui.questions.size():

@@ -1,6 +1,6 @@
 extends PanelContainer
 
-signal preferences(tier: String, placement: Dictionary)
+signal preferences(tier: String, placement: Dictionary, start_here: bool)
 signal summary_requested
 
 const Save := preload("res://save_store.gd")
@@ -52,7 +52,9 @@ func menu(data: Dictionary, chapter_done: bool, district := 1) -> void:
 	%Tier.select(Save.TIERS.find(profile.tier))
 	%Note.text = "Defeat the Phantom Bucket or qualify in placement to unlock Chapter 2: Wiring."
 	if 2 in profile.unlocked_chapters:
-		%Note.text = "Both districts are open. Use Travel in the village to switch chapters."
+		%Note.text = "Defeat the Circular Gate or earn Expert placement to unlock Chapter 3: Scale."
+	if 3 in profile.unlocked_chapters:
+		%Note.text = "All three districts are open. Use Travel in the village to switch chapters."
 	if not first and profile.placement.source == "quiz":
 		%Note.text += (
 			"\nLast recommendation: %s, Chapter %d."
@@ -77,7 +79,7 @@ func leave() -> void:
 		var placement: Dictionary = profile.placement
 		if placement.is_empty():
 			placement = Save.manual_placement(tier)
-		preferences.emit(tier, placement)
+		preferences.emit(tier, placement, false)
 	hide()
 
 
@@ -128,10 +130,11 @@ func _present(view: Dictionary) -> void:
 		if result.intended_chapter >= 2:
 			%Intro.text = "Chapter 2 is unlocked. Use Travel: Wiring in Foundations to skip ahead."
 			if result.intended_chapter > 2:
-				%Intro.text = "Chapter 3 is not built yet. " + %Intro.text
+				result.starting_chapter = 3
+				%Intro.text = "You start in Chapter 3: Scale. Use Travel to visit either earlier district."
 		%Note.text = "You can override the tier here or retake the quiz in Settings."
 		%Tier.select(Save.TIERS.find(result.recommended_tier))
-		preferences.emit(result.recommended_tier, result)
+		preferences.emit(result.recommended_tier, result, result.starting_chapter == 3)
 	else:
 		page = "question"
 		question = view
@@ -177,7 +180,14 @@ func ending(data: Dictionary, district: int) -> void:
 			"You linked a subnet and route table by reference, limited access to one manifest, "
 			+ "and replaced a dependency cycle with two independent rules. Nothing was deployed."
 		)
-		next = "You can travel back to Foundations or revisit any restored landmark here."
+		next = "Chapter 3 is open. Choose Travel: Scale to meet the quartermaster."
+	elif district == 3:
+		%Heading.text = "Every guild has its kit"
+		%Intro.text = (
+			"You scaled buckets from a guild roster, reused one blueprint twice, "
+			+ "and repaired a module without changing its callers. Nothing was deployed."
+		)
+		next = "The three districts are open. Revisit a keeper or return to Foundations."
 	%Note.text = (
 		"XP: %s   |   Hints requested: %d\n\n%s"
 		% [Save.xp_text(data.xp), int(data.hint_requests), next]

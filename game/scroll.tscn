@@ -94,6 +94,11 @@ theme_override_constants/separation = 6
 unique_name_in_owner = true
 text = "main.tf"
 
+[node name="FileSelect" type="OptionButton" parent="Margin/Rows/Workspace/Source"]
+unique_name_in_owner = true
+visible = false
+tooltip_text = "Switch between the caller and the module"
+
 [node name="Questions" type="VBoxContainer" parent="Margin/Rows/Workspace/Source"]
 unique_name_in_owner = true
 visible = false
@@ -126,6 +131,7 @@ unique_name_in_owner = true
 size_flags_vertical = 3
 custom_minimum_size = Vector2(0, 105)
 theme_override_colors/line_number_color = Color(0.72, 0.79, 0.77, 1)
+theme_override_colors/font_readonly_color = Color(0.90, 0.94, 0.92, 1)
 gutters_draw_line_numbers = true
 indent_use_spaces = true
 indent_size = 2

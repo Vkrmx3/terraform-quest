@@ -25,8 +25,8 @@ func next_hint(level: String, tier: String, cursor: String) -> Dictionary:
 	return await _send("/v1/hints/" + level.uri_encode(), HTTPClient.METHOD_POST, body)
 
 
-func submit(level: String, tier: String, source: String) -> Dictionary:
-	var body := {"level_id": level, "tier": tier, "files": {"main.tf": source}}
+func submit(level: String, tier: String, files: Dictionary) -> Dictionary:
+	var body := {"level_id": level, "tier": tier, "files": files}
 	return await _send("/v1/submissions", HTTPClient.METHOD_POST, body)
 
 

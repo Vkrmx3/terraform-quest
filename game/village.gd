@@ -12,14 +12,23 @@ const TREES := [65, 110, 150, 195, 735, 785, 840]
 const WALL := Rect2(426, 190, 132, 72)
 const ROOF := [Vector2(411, 194), Vector2(492, 143), Vector2(573, 194)]
 const RUIN := [Vector2(417, 196), Vector2(466, 162), Vector2(493, 200)]
-const QUESTS := {1: ["L01", "L02", "B01"], 2: ["L03", "L04", "B02"]}
+const QUESTS := {1: ["L01", "L02", "B01"], 2: ["L03", "L04", "B02"], 3: ["L05", "L06", "B03"]}
+const DISTRICTS := ["Foundations", "Wiring", "Scale"]
+const PLACES := {
+	1: ["Storehouse", "Signpost Square", "Phantom Bucket"],
+	2: ["Road Network", "Gatehouse", "Circular Gate"],
+	3: ["Barracks", "Workshop", "Broken Module"]
+}
 const KEEPER_NAMES := {
 	"L01": "Storehouse keeper",
 	"L02": "Signpost Square keeper",
 	"B01": "Phantom Well keeper",
 	"L03": "Roadwright",
 	"L04": "Gatekeeper",
-	"B02": "West warden"
+	"B02": "West warden",
+	"L05": "Quartermaster",
+	"L06": "Patternmaker",
+	"B03": "Inspector"
 }
 var save := Save.new()
 var chapter := 1
@@ -54,11 +63,17 @@ func _ready() -> void:
 		journal.menu(scroll.data, boss_defeated, chapter)
 
 
-func _preferences(tier: String, placement: Dictionary) -> void:
-	if scroll.data.tier != tier or scroll.data.placement != placement:
+func _preferences(tier: String, placement: Dictionary, start_here: bool) -> void:
+	if scroll.data.tier != tier or scroll.data.placement != placement or start_here:
 		scroll.data.tier = tier
 		scroll.data.placement = placement
 		Save.unlock_earned_chapters(scroll.data)
+		if start_here:
+			scroll.data.active_chapter = 3
+			player.position = Vector2(350, 370)
+			talking = false
+			notice = ""
+			_load_district()
 		scroll.dirty = true
 		scroll.flush()
 
@@ -80,7 +95,7 @@ func _load_district() -> void:
 func _travel() -> void:
 	if scroll.visible or journal.visible or 2 not in scroll.data.unlocked_chapters:
 		return
-	scroll.data.active_chapter = 3 - chapter
+	scroll.data.active_chapter = chapter % scroll.data.unlocked_chapters.size() + 1
 	scroll.dirty = true
 	scroll.flush()
 	talking = false
@@ -140,33 +155,25 @@ func _open_well() -> void:
 
 
 func _update_progress() -> void:
-	var wiring := chapter == 2
-	$HUD/Title.text = (
-		"Terraform Quest  /  Chapter %d: %s" % [chapter, "Wiring" if wiring else "Foundations"]
+	var places: Array = PLACES[chapter]
+	$HUD/Title.text = "Terraform Quest  /  Chapter %d: %s" % [chapter, DISTRICTS[chapter - 1]]
+	$HUD/Travel.text = (
+		"Travel: " + DISTRICTS[chapter % maxi(2, scroll.data.unlocked_chapters.size())]
 	)
-	$HUD/Travel.text = "Travel: Foundations" if wiring else "Travel: Wiring"
 	$HUD/Travel.disabled = 2 not in scroll.data.unlocked_chapters
 	$HUD/Travel.tooltip_text = (
 		"Defeat the Phantom Bucket or qualify in placement."
 		if $HUD/Travel.disabled
-		else "Visit the other district. Your progress stays here."
+		else "Cycle through unlocked districts. Your progress stays here."
 	)
 	if boss_defeated:
-		$HUD/Progress.text = (
-			"2/2 rebuilt  |  %s defeated" % ("Circular Gate" if wiring else "Phantom Bucket")
-		)
+		$HUD/Progress.text = ("2/2 rebuilt  |  %s defeated" % places[2])
 	elif sign_rebuilt:
-		$HUD/Progress.text = (
-			"2/2 rebuilt  |  Boss: %s (west)" % ("Circular Gate" if wiring else "the well")
-		)
+		$HUD/Progress.text = ("2/2 rebuilt  |  Boss: %s (west)" % places[2])
 	elif restored:
-		$HUD/Progress.text = (
-			"1/2 rebuilt  |  Next: %s (east)" % ("Gatehouse" if wiring else "Signpost Square")
-		)
+		$HUD/Progress.text = ("1/2 rebuilt  |  Next: %s (east)" % places[1])
 	else:
-		$HUD/Progress.text = (
-			"0/2 rebuilt  |  Next: %s" % ("Road Network" if wiring else "Storehouse")
-		)
+		$HUD/Progress.text = ("0/2 rebuilt  |  Next: %s" % places[0])
 	$HUD/Progress.text = "%s XP   |   %s" % [Save.xp_text(scroll.data.xp), $HUD/Progress.text]
 
 
@@ -229,6 +236,17 @@ func _physics_process(_delta: float) -> void:
 		talking = false
 	if talking:
 		var line := _wiring_dialogue(level) if chapter == 2 else _foundations_dialogue(level)
+		if chapter == 3:
+			line = (
+				{
+					"L05":
+					"Quartermaster: Each guild needs its own kit and a matching roster entry.",
+					"L06": "Patternmaker: Two orders should fit one blueprint. Read both files.",
+					"B03":
+					"Inspector: The orders are signed. Repair the blueprint, not the callers."
+				}
+				. get(level, "")
+			)
 		$HUD/Prompt.text = line + "\nE: Open your Scroll."
 		queue_redraw()
 		return
@@ -239,19 +257,29 @@ func _physics_process(_delta: float) -> void:
 func _directions(level: String) -> String:
 	if level in KEEPER_NAMES:
 		return "E: Talk to the %s." % KEEPER_NAMES[level]
-	if chapter == 2:
-		if sign_rebuilt:
-			return "Find the paired stone gates to the west."
-		return (
-			"Follow the road east to the Gatehouse."
-			if restored
-			else "Find the Roadwright by the junction map."
-		)
+	if chapter != 1:
+		return _district_directions()
 	if sign_rebuilt and not boss_defeated:
 		return "Follow the road west to the well keeper."
 	if restored:
 		return "The road keeper is east of the storehouse, beside the signpost."
 	return "Walk with arrow keys or WASD. Find the keeper by the storehouse."
+
+
+func _district_directions() -> String:
+	if chapter == 3:
+		if sign_rebuilt:
+			return "Follow the road west to the inspector at the Broken Module."
+		return (
+			"Find the eastern Workshop." if restored else "Find the quartermaster by the Barracks."
+		)
+	if sign_rebuilt:
+		return "Find the paired stone gates to the west."
+	return (
+		"Follow the road east to the Gatehouse."
+		if restored
+		else "Find the Roadwright by the junction map."
+	)
 
 
 func _input(event: InputEvent) -> void:
@@ -343,14 +371,17 @@ func _draw_well() -> void:
 
 
 func _draw() -> void:
-	draw_rect(GRASS, Color("#526e73") if chapter == 2 else Color("#638666"))
+	draw_rect(GRASS, [Color("#638666"), Color("#526e73"), Color("#796b57")][chapter - 1])
 	draw_rect(Rect2(0, 330, 960, 65), Color("#c4ab80"))
 	draw_rect(Rect2(465, 210, 54, 140), Color("#c4ab80"))
 	for x in TREES:
 		draw_rect(Rect2(x, 227, 8, 24), Color("#745642"))
 		draw_circle(Vector2(x + 4, 215), 24, Color("#35654e"))
-	if chapter == 2:
-		_draw_wiring()
+	if chapter != 1:
+		if chapter == 2:
+			_draw_wiring()
+		else:
+			_draw_scale()
 		_person(player.position, Color("#78cbe7"))
 		return
 	draw_rect(WALL, Color("#bd9064") if restored else Color("#675f54"))
@@ -381,6 +412,34 @@ func _wiring_label(at: Vector2, text: String) -> void:
 	var top := at - Vector2(3, font.get_ascent(16))
 	draw_rect(Rect2(top, font.get_string_size(text) + Vector2(6, 0)), Color("#263b43"))
 	draw_string(font, at, text)
+
+
+func _draw_scale() -> void:
+	var wood := Color("#40332e")
+	var canvas := Color("#d1a96c")
+	var ready_ink := Color("#77d7bc")
+	draw_rect(WALL, wood)
+	for x in [439, 480, 521]:
+		draw_rect(Rect2(x, 201, 26, 50), canvas if restored else Color("#87755e"))
+		draw_rect(Rect2(x + 7, 229, 12, 22), wood)
+	_wiring_label(Vector2(433, 287), "Guild Barracks")
+	_person(KEEPER, canvas)
+	_wiring_label(KEEPER + Vector2(19, -12), "Quartermaster")
+	if restored:
+		draw_rect(SIGN, wood)
+		for x in [783, 812]:
+			draw_rect(Rect2(x, 286, 21, 28), ready_ink if sign_rebuilt else canvas, false, 3)
+		_wiring_label(SIGN.position + Vector2(-4, -10), "Workshop")
+		_person(ROAD_KEEPER, Color("#87b9d1"))
+		_wiring_label(ROAD_KEEPER + Vector2(18, -12), "Patternmaker")
+	if sign_rebuilt:
+		draw_rect(WELL, wood)
+		for x in [192, 225]:
+			draw_rect(Rect2(x, 278, 22, 27), canvas, false, 3)
+		draw_line(Vector2(210, 293), Vector2(236, 293 if boss_defeated else 282), ready_ink, 4)
+		_wiring_label(WELL.position + Vector2(-4, -10), "Broken Module")
+		_person(WELL_KEEPER, ready_ink)
+		_wiring_label(WELL_KEEPER + Vector2(18, -12), "Inspector")
 
 
 func _draw_wiring() -> void:

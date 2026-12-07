@@ -4,5 +4,5 @@ variable "guilds" {
 }
 
 resource "aws_s3_bucket" "kit" {
-  bucket = "unassigned-kit"
+  bucket = var.guilds["amber"]
 }

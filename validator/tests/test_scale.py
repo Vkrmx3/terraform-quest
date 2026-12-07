@@ -40,6 +40,8 @@ def test_static_and_plan_caps_count_data_and_children():
     resources = [{"address": f"module.a.data.aws_iam_policy_document.d[{i}]"} for i in range(20)]
     plan = {"planned_values": {"root_module": {"child_modules": [{"resources": resources}]}}}
     assert check_plan(plan, []) == []
+    read_at_plan = {"scale": [{"kind": "data", "name": "roster", "count": "", "instances": 2}]}
+    assert "at most 20" in check_plan(plan, [], read_at_plan)[0]
     plan["resource_changes"] = [{"address": "aws_s3_bucket.kit"}]
     assert "at most 20" in check_plan(plan, [])[0]
     with pytest.raises(Rejected, match="at most 20"):

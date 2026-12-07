@@ -15,6 +15,11 @@ def fixtures(chapter):
     for path in sorted((LEVELS / chapter).glob("*/level.yaml")):
         spec = load_level(path)
         yield spec, "solution", path.parent / spec["reference_solution"], ("checks", "")
+        if chapter == "ch3":
+            expected = (
+                ("plan", "Invalid value for input variable") if "boss" in spec else ("checks", "")
+            )
+            yield spec, "starter", path.parent / "starter", expected
         for case, expected in yaml.safe_load(
             (path.parent / "bad/expected.yaml").read_text()
         ).items():

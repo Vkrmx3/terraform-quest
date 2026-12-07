@@ -1,8 +1,9 @@
 # Terraform Quest
 
-Rebuild two village districts by planning real AWS resources on your Windows PC.
+Rebuild three village districts by planning real AWS resources on your Windows PC.
 Foundations teaches S3, variables and debugging; Wiring adds VPC references,
-security groups and least-privilege IAM. Each chapter has two levels and a boss.
+security groups and least-privilege IAM; Scale teaches bounded expansion, local
+data sources and module interfaces. Each chapter has two levels and a boss.
 The village Scroll, CLI and loopback API share one offline grader. No AWS account,
 cloud deployment, emulator or `terraform apply`.
 
@@ -20,8 +21,8 @@ tools\tasks.cmd lint
 ```
 
 `test` runs fast checks, including the headless game, static rejections and Windows job enforcement.
-`test --all` also plays the quiz, four levels, both bosses and both endings against the real
-local checker on all three tiers. Separate game processes check that a replay
+`test --all` plays Scale on all three tiers and all nine quests in order on
+Standard through the real local checker. Separate game processes check that a replay
 pays no extra XP and the restored landmarks, tier, XP and drafts survive a restart.
 These tests never use the player's save.
 Use `--all` for acceptance; CI does the same.
@@ -57,9 +58,10 @@ the village. Closing the game stops its checker. An occupied port is an error;
 the launcher never takes over or stops an existing server.
 
 On first visit, take the six-question placement quiz or pick a tier yourself.
-Everyone enters Foundations. An Expert recommendation records Chapter 3 for
-later and immediately unlocks **Travel: Wiring**, even if you pick another tier.
-Otherwise, defeat the Phantom Bucket to unlock travel. **Settings** lets you
+Expert quiz placement starts you in **Chapter 3: Scale**, even if you choose
+to play Guided. Otherwise, start in Foundations: defeating the Phantom Bucket
+opens Wiring and defeating the Circular Gate opens Scale. **Travel** cycles
+through your unlocked districts. **Settings** lets you
 retake placement or change tier without losing XP, drafts or unlocked chapters.
 
 Walk with arrows or WASD to the gold-coated keeper. Press **E** to talk, then
@@ -94,11 +96,19 @@ security groups' dependency cycle and the credential in the repair notes;
 separate the rules and remove the credential before choosing **Repair the gate**.
 Never paste real credentials into the Scroll.
 
+In **Scale**, the quartermaster at the Barracks supplies a small guild map.
+Plan a kit and a local listing policy per guild. At the eastern Workshop, use
+the Scroll's file selector to edit the root order and its reusable bucket
+module. At the western Broken Module, inspect the signed callers and repair
+only the child file. The inspector checks types and outputs with Terraform,
+and descriptions against the workshop's own rules.
+
 Godot saves unlocked chapters, current district, placement, tier, XP, hints, drafts and completions under
 `user://saves` (normally the game's folder under `%APPDATA%\Godot\app_userdata`).
-Version 2 profiles keep their exact XP and placement; v1 profiles without a
-reward history start at zero XP. Both keep progress and unlock Wiring if eligible.
-**Restore starter** resets only the current tier's draft. For a headless launcher
+Version 4 preserves prior completions, drafts, hints, placement and earned
+districts. A v3 save reopens its previous district even if it now unlocks
+Scale; v1 profiles without reward history start at zero XP.
+**Restore starter** resets only the selected editable file and tier. For a headless launcher
 check without your save, use `.\tools\tasks.cmd play --headless-smoke`.
 
 For developer screenshots, run `.\tools\tasks.cmd play --screenshots "D:\Quest captures"`
@@ -106,7 +116,7 @@ with a **new or empty** output folder. This opens a real Godot window and captur
 only the game: placement, XP, all three keepers, boss casebooks and failures at
 four window sizes, rebuilt landmarks and the chapter ending. Progress is
 displayed in memory; no save is written. Add `--chapter 2` to walk and capture
-Wiring instead. Use `docs\captures\full\M5a` for the ignored full gallery; only
+Wiring, or `--chapter 3` for Scale. Use `docs\captures\full\M5b` for the ignored full gallery; only
 named key frames belong in Git.
 For first-grade timing, run `.\tools\tasks.cmd play --grade-timing B01` or
 `L02`. Each fresh launcher measures three previews and records no completions.
@@ -144,17 +154,21 @@ explicit request; the API does not keep a player ledger.
 For placement, POST `{}` to `/v1/placement/start`. POST the returned `receipt`
 and a zero-based `choice` to `/v1/placement/answer`. Each receipt advances
 once. After six answers the response contains the recommendation, intended
-chapter and playable starting chapter. Neither route returns the answer key.
+chapter and legacy `starting_chapter: 1`. The client uses the intended chapter
+to start Expert in Scale. Neither route returns the answer key.
 
-The default catalog remains Chapter 1; `?chapter=2` lists Wiring. For `B01`
-and `B02`, the ordinary level route returns the tier's starting view. Expert
+The default catalog remains Chapter 1; `?chapter=2` lists Wiring and `?chapter=3`
+lists Scale. For a boss, the ordinary level route returns the tier's starting view. Expert
 collects the archived log with `POST /v1/bosses/B01/evidence` and its `tier`.
 Send the phase's `receipt`, `tier`, `phase` and zero-based `answers` array to
 `POST /v1/bosses/B01/answers`. A correct set unlocks only the next phase; an
 incorrect set returns no answer key. With the phase-3 receipt, post `tier`,
 `receipt` and `files` to `/v1/bosses/B01/fix` for the regular plan-only grade.
-The same routes accept `B02` in place of `B01`. Receipts are not interchangeable
+The same routes accept `B02` or `B03` in place of `B01`. Receipts are not interchangeable
 between bosses, phases or tiers. The general submission route cannot skip the investigation.
+L06 adds `extra_files` for the editable `modules/bucket/main.tf`; send both
+files in `files`. B03 repair adds `edit_file` and `readonly_files`. Submit only
+module files: the grader supplies its own root and rejects caller replacements.
 
 To reproduce the live acceptance check against the running server, execute
 `.\.tools\python\python.exe -m tools.curl_l01`. It uses Windows `curl.exe` for

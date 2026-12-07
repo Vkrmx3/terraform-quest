@@ -248,6 +248,13 @@ def check_plan(plan: dict, checks: list[dict], bindings=None, variables=None) ->
     addresses = {r["address"] for r in changes}
     for values in (plan.get("planned_values", {}), plan.get("prior_state", {}).get("values", {})):
         addresses.update(r["address"] for r in module_resources(values.get("root_module", {})))
+    # Terraform 1.9 can omit data instances already evaluated during planning.
+    for data in (bindings or {}).get("scale", []):
+        if data["kind"] == "data":
+            base = "data.aws_iam_policy_document." + data["name"]
+            addresses.update(
+                f"{base}[{i}]" if "count" in data else base for i in range(data["instances"])
+            )
     if max(len(changes), len(addresses)) > MAX_INSTANCES:
         return [f"A quest may plan at most {MAX_INSTANCES} resource and data instances."]
     for check in checks:

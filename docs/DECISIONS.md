@@ -581,3 +581,44 @@ light numeric syntax coloring and dark map nameplates. The final gallery
 checks the actual quest brief fits, in addition to the control rectangles.
 See the [M5a hand-off](../Claude%20outputs/report-M5a.md) for all 15 timing
 pairs, six-grade client totals, exact API change and remaining human checks.
+
+## M5b: Scale
+
+The Barracks' map comes from the quest, not a player default. Cap it at four
+entries. Only the exact fixture traversal can expand an S3 block; document
+`count` is 0-4 or the fixture's length. No `range`, computed collection,
+comprehension, nested data or external data source. Bound each declaration
+and sum instances across files and module calls **before init**; check the
+20-instance ceiling again after plan. Terraform 1.9.8 can omit a data read it
+already completed from `planned_values`. Count that declared instance too and
+verify its actual JSON using a directly bound `roster` output. The fixed
+author probe runs two fresh Windows jobs: endpoint and HTTP(S) proxy traps
+received zero connections. This is not a machine-wide network trace or firewall.
+
+The Workshop accepts only the literal `./modules/bucket`. Two root calls at
+most; no nested calls or module expansion. The CLI locks each allowed path
+component against retargeting as it descends, refuses reparse points and extra
+hard links, and charges full relative names and UTF-8 bytes against the original
+budget. The API accepts canonical relative keys, never player filesystem paths.
+At the Broken Module, reject **every** submitted root file before Terraform;
+scan and install the repository's caller at `main.tf` alongside the submitted
+child. The two wrong primitive types intentionally reach real Terraform rather
+than being rejected as unsafe. Missing descriptions are a structural failure,
+not a fabricated Terraform diagnostic. All grade stages remain plan-only.
+
+Save v4 retains existing single-file drafts; module quests additionally retain
+editable files by tier, never a copy of the signed caller. Migrate v1-v3
+atomically and preserve the active district of returning v3 players. Completing
+B02 or recording intended chapter 3 unlocks Scale permanently. A new Expert
+quiz result enters Scale immediately; manual selection and lower retakes do not
+revoke travel. Preserve the v1 quiz's wire bytes; record the actual starting
+district in the client. The eastern Workshop and western inspector use the
+existing village collisions, phase receipts, rewards and replay rules.
+
+Every level regression now travels through its real HTTP handler and original
+worker. The former duplicate Chapter 1 API grades are asserted there instead
+of starting another Terraform job on the identical input. The client runs
+Scale on each tier and the full campaign on Standard, with distinct placement,
+unlock, replay, disk reload and reward assertions intact. No parallel grades
+or higher limits. See the [M5b hand-off](../Claude%20outputs/report-M5b.md)
+for measured timings, inspected key frames and outstanding human checks.

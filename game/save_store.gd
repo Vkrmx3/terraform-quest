@@ -2,6 +2,7 @@ extends RefCounted
 
 const TIERS := ["guided", "standard", "expert"]
 const MAX_SAVE_BYTES := 4000000
+const CHILD_FILE := "modules/bucket/main.tf"
 var folder: String
 
 
@@ -11,7 +12,7 @@ func _init(directory := "user://saves") -> void:
 
 static func fresh() -> Dictionary:
 	return {
-		"version": 3,
+		"version": 4,
 		"unlocked_chapters": [1],
 		"active_chapter": 1,
 		"tier": "guided",
@@ -56,37 +57,58 @@ static func _valid_progress(data: Dictionary) -> bool:
 			and place.get("recommended_tier") in TIERS
 			and typeof(place.get("intended_chapter")) in [TYPE_INT, TYPE_FLOAT]
 			and place.intended_chapter >= 1
-			and place.intended_chapter <= 3
+			and place.intended_chapter <= (5 if data.version == 4 else 3)
 			and place.intended_chapter == int(place.intended_chapter)
 			and typeof(place.get("starting_chapter")) in [TYPE_INT, TYPE_FLOAT]
-			and place.starting_chapter == 1
+			and (
+				place.starting_chapter == 1
+				or (
+					data.version == 4
+					and place.intended_chapter >= 3
+					and place.starting_chapter == 3
+				)
+			)
 		)
 	)
 
 
 static func unlock_earned_chapters(data: Dictionary) -> void:
+	var scale: bool = "B02" in data.completed or data.placement.get("intended_chapter", 1) >= 3
 	if (
 		data.unlocked_chapters.size() == 1
-		and ("B01" in data.completed or data.placement.get("intended_chapter", 1) >= 2)
+		and (scale or "B01" in data.completed or data.placement.get("intended_chapter", 1) >= 2)
 	):
 		data.unlocked_chapters.append(2)
+	if scale and 3 not in data.unlocked_chapters:
+		data.unlocked_chapters.append(3)
 
 
 static func _valid_chapters(data: Dictionary) -> bool:
 	var chapters: Variant = data.get("unlocked_chapters")
 	var active: Variant = data.get("active_chapter")
-	return (
-		chapters is Array
-		and chapters.size() in [1, 2]
-		and typeof(chapters[0]) in [TYPE_INT, TYPE_FLOAT]
-		and chapters[0] == 1
-		and (
-			chapters.size() == 1
-			or (typeof(chapters[1]) in [TYPE_INT, TYPE_FLOAT] and chapters[1] == 2)
-		)
-		and typeof(active) in [TYPE_INT, TYPE_FLOAT]
-		and (active == 1 or (active == 2 and chapters.size() == 2))
-	)
+	if (
+		not chapters is Array
+		or chapters.is_empty()
+		or chapters.size() > (3 if data.version == 4 else 2)
+	):
+		return false
+	for index in chapters.size():
+		if typeof(chapters[index]) not in [TYPE_INT, TYPE_FLOAT] or chapters[index] != index + 1:
+			return false
+	return typeof(active) in [TYPE_INT, TYPE_FLOAT] and active in chapters
+
+
+static func _valid_draft(value: Variant, level: Variant, version: int) -> bool:
+	if value is String:
+		return true
+	if version != 4 or level not in ["L06", "B03"] or not value is Dictionary:
+		return false
+	for file in value:
+		if file not in ["main.tf", CHILD_FILE] or not value[file] is String:
+			return false
+		if level == "B03" and file == "main.tf":
+			return false
+	return true
 
 
 func _generations() -> PackedStringArray:
@@ -108,7 +130,9 @@ static func _valid(value: Variant) -> bool:
 	if (
 		not value is Dictionary
 		or typeof(value.get("version")) not in [TYPE_INT, TYPE_FLOAT]
-		or (value.version != 1 and value.version != 2 and value.version != 3)
+		or value.version < 1
+		or value.version > 4
+		or value.version != int(value.version)
 		or value.get("tier") not in TIERS
 	):
 		return false
@@ -129,11 +153,12 @@ static func _valid(value: Variant) -> bool:
 			or count != int(count)
 		):
 			return false
-	for drafts in value.drafts.values():
+	for level in value.drafts:
+		var drafts: Variant = value.drafts[level]
 		if not drafts is Dictionary:
 			return false
 		for tier in drafts:
-			if tier not in TIERS or not drafts[tier] is String:
+			if tier not in TIERS or not _valid_draft(drafts[tier], level, int(value.version)):
 				return false
 	return (
 		value.version == 1
@@ -154,7 +179,7 @@ func load_data() -> Dictionary:
 			file.close()
 			for level in data.hints_used:
 				data.hints_used[level] = int(data.hints_used[level])
-			var migrating: bool = data.version < 3
+			var migrating: bool = data.version < 4
 			if data.version == 1:
 				data.xp = 0.0
 				data.hint_requests = 0
@@ -164,11 +189,13 @@ func load_data() -> Dictionary:
 			if not data.placement.is_empty():
 				data.placement.intended_chapter = int(data.placement.intended_chapter)
 				data.placement.starting_chapter = int(data.placement.starting_chapter)
-			data.version = 3
-			data.active_chapter = int(data.get("active_chapter", 1)) if not migrating else 1
-			data.unlocked_chapters = (
-				[1] if migrating or data.unlocked_chapters.size() == 1 else [1, 2]
-			)
+			data.active_chapter = int(data.get("active_chapter", 1)) if data.version >= 3 else 1
+			var unlocked := [1]
+			if data.version >= 3:
+				for number in data.unlocked_chapters.slice(1):
+					unlocked.append(int(number))
+			data.unlocked_chapters = unlocked
+			data.version = 4
 			unlock_earned_chapters(data)
 			if migrating:
 				store(data)
@@ -178,7 +205,7 @@ func load_data() -> Dictionary:
 
 func store(data: Dictionary) -> Error:
 	var text := JSON.stringify(data)
-	if not _valid(data) or data.version != 3 or text.to_utf8_buffer().size() > MAX_SAVE_BYTES:
+	if not _valid(data) or data.version != 4 or text.to_utf8_buffer().size() > MAX_SAVE_BYTES:
 		return ERR_INVALID_DATA
 	var err := DirAccess.make_dir_recursive_absolute(folder)
 	if err != OK:

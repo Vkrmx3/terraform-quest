@@ -59,6 +59,13 @@ def load_level(path: Path) -> dict:
         spec["caller_text"] = (path.parent / spec["fixtures"] / "caller.tf").read_text(
             encoding="utf-8"
         )
+    if "scale_policy" in spec and (
+        spec["allowed_resources"] != ["aws_s3_bucket"]
+        or (spec["scale_policy"] == "guilds") != ("variable_values" in spec)
+    ):
+        raise ValueError(
+            f"{path}: Scale permits only buckets; only Barracks takes a guild fixture."
+        )
     if "resource_attributes" in spec and set(spec["resource_attributes"]) != set(
         spec["allowed_resources"]
     ):

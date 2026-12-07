@@ -10,6 +10,7 @@ var journal
 var cases: Dictionary
 var tier: String
 var elapsed := 0.0
+var chapter_elapsed := 0.0
 
 
 func _initialize() -> void:
@@ -32,15 +33,14 @@ func _open(keeper: Vector2, level: String) -> bool:
 	)
 
 
-func _submit(source: String) -> bool:
-	var editor: CodeEdit = scroll.get_node("%Editor")
-	editor.text = source
-	editor.text_changed.emit()
+func _submit(source: Variant) -> bool:
+	BossRun.fill_editor(scroll, source)
 	var grade: Dictionary = await scroll.grade(true)
 	if not grade.get("passed", false) or grade.stages[-1].name != "checks":
 		printerr(tier, " ", scroll.level_id, ": ", scroll.get_node("%Output").text)
 		return false
 	elapsed += float(grade.elapsed_s)
+	chapter_elapsed += float(grade.elapsed_s)
 	print("%s %s: checks/pass, %.3f grading s" % [tier, scroll.level_id, float(grade.elapsed_s)])
 	return true
 
@@ -69,22 +69,36 @@ func _boss(level: String, boss: Dictionary) -> bool:
 	for choices in boss.choices:
 		if not await BossRun.answer(scroll, choices):
 			return false
+	if level == "B03":
+		var select: OptionButton = scroll.get_node("%FileSelect")
+		select.select(1)
+		select.item_selected.emit(1)
+		if (
+			scroll.get_node("%Editor").editable
+			or 'module "moss"' not in scroll.get_node("%Editor").text
+		):
+			return false
+		select.select(0)
+		select.item_selected.emit(0)
 	return await _submit(boss.reference)
 
 
 func _ending(district: int) -> bool:
-	var expected: float = {"guided": 44.0, "standard": 66.5, "expert": 90.0}[tier]
-	var completed := ["L01", "L02", "B01"]
-	if district == 2:
-		expected = {"guided": 87.0, "standard": 132.0, "expert": 180.0}[tier]
-		completed.append_array(["L03", "L04", "B02"])
-	var hints := 0 if tier == "expert" else 2 * district
+	var completed := []
+	for c in range(1 if tier == "standard" else 3, district + 1):
+		completed.append_array(village.QUESTS[c])
+	var hints := 0 if tier == "expert" else 2 * (district if tier == "standard" else 1)
+	var expected: float = (
+		[66.5, 132.0, 197.5][district - 1]
+		if tier == "standard"
+		else (44.0 if tier == "guided" else 90.0)
+	)
 	var disk: Dictionary = village.save.load_data()
 	var summary_text: String = journal.get_node("%Note").text
 	if (
 		not village.boss_defeated
 		or disk.completed != completed
-		or disk.unlocked_chapters != [1, 2]
+		or disk.unlocked_chapters != ([1, 2] if district == 1 else [1, 2, 3])
 		or disk.active_chapter != district
 		or disk.xp != expected
 		or disk.hint_requests != hints
@@ -102,10 +116,11 @@ func _ending(district: int) -> bool:
 		return false
 	print(
 		(
-			"Through Chapter %d %s: %s XP; %d hints; %.3f total grading s"
-			% [district, tier, Save.xp_text(expected), hints, elapsed]
+			"Through Chapter %d %s: %s XP; %d hints; %.3f chapter / %.3f total grading s"
+			% [district, tier, Save.xp_text(expected), hints, chapter_elapsed, elapsed]
 		)
 	)
+	chapter_elapsed = 0.0
 	return true
 
 
@@ -122,12 +137,15 @@ func _retake(target: String) -> bool:
 		and data.placement.source == "quiz"
 		and data.placement.recommended_tier == target
 		and data.placement.intended_chapter == (3 if target == "expert" else 1)
-		and data.placement.starting_chapter == 1
+		and data.placement.starting_chapter == (3 if target == "expert" else 1)
 		and data.xp == before.xp
 		and data.hint_requests == before.hint_requests
 		and data.drafts == before.drafts
 		and data.completed == before.completed
-		and data.unlocked_chapters == before.unlocked_chapters
+		and (
+			data.unlocked_chapters
+			== ([1, 2, 3] if target == "expert" else before.unlocked_chapters)
+		)
 	)
 
 
@@ -155,18 +173,29 @@ func _placement() -> bool:
 	var chapter := 3 if tier == "expert" else 1
 	if (
 		disk.placement.intended_chapter != chapter
-		or disk.placement.starting_chapter != 1
+		or disk.placement.starting_chapter != chapter
+		or disk.active_chapter != chapter
 		or disk.xp != 0
-		or (chapter == 3 and "Chapter 3 is not built yet" not in journal.get_node("%Intro").text)
+		or (chapter == 3 and "start in Chapter 3" not in journal.get_node("%Intro").text)
 	):
 		return false
 	journal.leave()
 	if tier == "expert":
-		if not _travel(2) or not _locked_keepers() or not _travel(1):
-			return false
-		if not await _retake("guided") or not _travel(2) or not _travel(1):
-			return false
-		return true
+		return (
+			_locked_keepers()
+			and _travel(1)
+			and _travel(2)
+			and _locked_keepers()
+			and _travel(3)
+			and await _retake("guided")
+			and village.chapter == 3
+		)
+	if tier == "guided":
+		return (
+			village.get_node("HUD/Travel").disabled
+			and await _retake("expert")
+			and village.chapter == 3
+		)
 	return village.get_node("HUD/Travel").disabled and _travel(1)
 
 
@@ -175,7 +204,7 @@ func _foundations() -> bool:
 		return false
 	if not await _boss("B01", cases.boss) or not await _ending(1):
 		return false
-	return tier != "standard" or await _retake("expert")
+	return true
 
 
 func _wiring() -> bool:
@@ -186,12 +215,32 @@ func _wiring() -> bool:
 	if not await _boss("B02", cases.B02) or not await _ending(2):
 		return false
 	var reward: float = scroll.data.xp
-	if not _travel(1) or not village.boss_defeated or not _travel(2) or not village.boss_defeated:
+	if (
+		not _travel(3)
+		or not _travel(1)
+		or not village.boss_defeated
+		or not _travel(2)
+		or not village.boss_defeated
+	):
 		return false
 	if tier == "standard":
 		if not await _open(village.KEEPER, "L03") or not await _submit(cases.L03):
 			return false
-	return village.save.load_data().xp == reward
+	chapter_elapsed = 0
+	return village.save.load_data().xp == reward and await _retake("expert")
+
+
+func _scale() -> bool:
+	if village.chapter != 3 or not _locked_keepers():
+		return false
+	if not await _level(village.KEEPER, "L05") or not await _level(village.ROAD_KEEPER, "L06"):
+		return false
+	var disk: Dictionary = village.save.load_data()
+	if disk.drafts.L06[tier] != cases.L06:
+		return false
+	if not await _boss("B03", cases.B03) or not await _ending(3):
+		return false
+	return village.save.load_data().drafts.B03[tier] == {Save.CHILD_FILE: cases.B03.reference}
 
 
 func _run() -> void:
@@ -211,7 +260,10 @@ func _run() -> void:
 	root.add_child(village)
 	scroll = village.scroll
 	journal = village.journal
-	if not await _placement() or not await _foundations() or not await _wiring():
+	var ok := await _placement()
+	if ok and tier == "standard":
+		ok = await _foundations() and await _wiring()
+	if not ok or not await _scale():
 		printerr("Chapter run failed: ", tier, ", ", scroll.level_id, ", journal ", journal.page)
 		quit(1)
 		return

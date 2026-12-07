@@ -2,7 +2,7 @@ schema_version: 1
 id: B03
 chapter: 3
 title: The Broken Module
-goal: Repair modules/bucket without changing the callers. Give name and guild documented string inputs, set the Guild tag and expose the bucket's bucket_name output. Destroy nothing.
+goal: Keep both callers. In modules/bucket, document name and guild as strings, set the Guild tag and return the bucket's name through output bucket_name. Destroy nothing.
 story: Two signed orders no longer fit the patternmaker's blueprint.
 concept_card: Terraform checks types and outputs. A useful description is part of the workshop contract.
 concepts: [module contracts, type diagnostics, variable documentation]
@@ -15,7 +15,7 @@ checks:
   - {type: bucket_module, descriptions: true, guilds: {amber: quest-amber-kit, moss: quest-moss-kit}}
   - {type: plan_forbid_actions, actions: [delete, replace]}
 hints:
-  - Read the signed caller file in the file selector. It supplies text and reads bucket_name.
+  - The signed orders supply text and read bucket_name. In phase 3, use the file selector to inspect them.
   - Repair both input types in the child. Terraform does not require descriptions, but the patternmaker does.
   - Give name and guild nonblank descriptions. Output bucket_name from the child resource's bucket attribute.
 tiers: {guided: commented_starter, standard: starter, expert: empty}

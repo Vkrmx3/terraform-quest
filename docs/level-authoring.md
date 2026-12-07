@@ -79,3 +79,22 @@ in public choice labels, game code or hints. The API withholds the next phase
 until the preceding set passes. All tiers receive the broken starter in phase
 3; only Guided sees its teaching preamble. A repaired boss uses the same
 fixture, checks, runner and negative-case conventions as a level.
+
+**Scale policies.** Set `scale_policy` only on the quests that need it.
+`guilds` accepts the trusted `guilds: {key: bucket-name}` fixture (1-4 entries),
+one S3 block using `for_each = var.guilds`, and locally computed
+`aws_iam_policy_document` data with one flat `statement`. `count` is a literal
+0-4 or `length(var.guilds)`. Other calls are limited to the input's `map(string)`
+type and `values(var.guilds)`; arbitrary maps, ranges, comprehensions and other
+data sources cannot expand a plan. `guild_roster` checks every keyed bucket and
+the actual policy documents exported from the counted data instances.
+
+`module` allows at most two root calls to the literal `./modules/bucket`, never
+nested calls, downloads or computed sources. Include the child under
+`modules/bucket/` in every fixture that calls it. `bucket_module` checks the
+child inputs and output, both module instances and the planned names and tags.
+`locked_module` takes its root from `fixtures/caller.tf` and checks input
+descriptions too. Ship only a child in a valid B03 submission. Every submitted
+path and byte, including auxiliary child files, passes the same Windows name,
+size and secret rules. All chapters have a 20-instance preflight and plan
+ceiling, including data reads and resources in child modules.

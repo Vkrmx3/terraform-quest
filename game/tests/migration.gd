@@ -20,7 +20,7 @@ func _initialize() -> void:
 	_write(dir, 1, old)
 	var migrated := store.load_data()
 	if (
-		migrated.version != 3
+		migrated.version != 4
 		or migrated.unlocked_chapters != [1]
 		or migrated.active_chapter != 1
 		or migrated.xp != 0
@@ -46,7 +46,7 @@ func _initialize() -> void:
 	invalid.xp = 0.25
 	_write(dir, 5, invalid)
 	invalid.xp = 100
-	invalid.version = 4
+	invalid.version = 5
 	_write(dir, 6, invalid)
 	invalid.version = 2.5
 	_write(dir, 7, invalid)
@@ -61,35 +61,51 @@ func _initialize() -> void:
 		quit(1)
 		return
 	for reason in ["quiz", "boss"]:
-		if not _from_v2(dir, reason, migrated.duplicate(true)):
-			printerr("v2 district migration did not preserve ", reason, " route")
-			quit(1)
-			return
-	print("Saved v1 and v2 migrated to v3; unlocks, exact half XP and original progress survived.")
+		for version in [2, 3]:
+			if not _upgrade(dir, reason, version, migrated.duplicate(true)):
+				printerr("v", version, " migration lost ", reason, " route")
+				quit(1)
+				return
+	var later := Save.fresh()
+	later.placement = Save.manual_placement("expert", "quiz")
+	later.placement.intended_chapter = 4
+	later.placement.starting_chapter = 3
+	var later_store := Save.new(dir.path_join("later"))
+	if later_store.store(later) != OK or later_store.load_data().unlocked_chapters != [1, 2, 3]:
+		printerr("A higher intended chapter must still unlock Scale")
+		quit(1)
+		return
+	print("Saved v1/v2/v3 migrated to v4; district, progress, drafts and half XP survived.")
 	quit(0)
 
 
-func _from_v2(dir: String, reason: String, legacy: Dictionary) -> bool:
-	legacy.version = 2
-	legacy.erase("active_chapter")
-	legacy.erase("unlocked_chapters")
+func _upgrade(dir: String, reason: String, version: int, legacy: Dictionary) -> bool:
+	legacy.version = version
+	if version == 2:
+		legacy.erase("active_chapter")
+		legacy.erase("unlocked_chapters")
+	else:
+		legacy.active_chapter = 2
+		legacy.unlocked_chapters = [1, 2]
 	legacy.hint_requests = 5
 	if reason == "quiz":
 		legacy.placement = Save.manual_placement("expert", "quiz")
-		legacy.placement.intended_chapter = 2
+		legacy.placement.intended_chapter = version
 		legacy.tier = "guided"
 	else:
 		legacy.completed = ["L01", "L02", "B01"]
-	var profile := dir.path_join(reason)
+		if version == 3:
+			legacy.completed.append_array(["L03", "L04", "B02"])
+	var profile := dir.path_join(reason + str(version))
 	if DirAccess.make_dir_absolute(profile) != OK:
 		return false
 	_write(profile, 1, legacy)
 	var store := Save.new(profile)
 	var upgraded := store.load_data()
 	if (
-		upgraded.unlocked_chapters != [1, 2]
-		or upgraded.active_chapter != 1
-		or upgraded.version != 3
+		upgraded.unlocked_chapters != ([1, 2, 3] if version == 3 else [1, 2])
+		or upgraded.active_chapter != (2 if version == 3 else 1)
+		or upgraded.version != 4
 	):
 		return false
 	for key in ["placement", "tier", "completed", "drafts", "hints_used", "hint_requests", "xp"]:

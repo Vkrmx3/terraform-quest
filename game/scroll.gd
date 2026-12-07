@@ -12,6 +12,10 @@ var busy := false
 var loaded := false
 var dirty := false
 var starter := ""
+var originals := {}
+var sources := {}
+var readonly_files := {}
+var file_key := "main.tf"
 var cursor := ""
 var hints_left := 0
 var record_completion := true
@@ -26,6 +30,7 @@ func _ready() -> void:
 	for name_of_tier in Save.TIERS:
 		%Tier.add_item(name_of_tier.capitalize())
 	%Tier.item_selected.connect(_switch_tier)
+	%FileSelect.item_selected.connect(_select_file)
 	%Close.pressed.connect(close)
 	%Plan.pressed.connect(grade.bind(false))
 	%Apply.pressed.connect(grade.bind(true))
@@ -39,7 +44,9 @@ func _ready() -> void:
 	colors.member_variable_color = Color("#d8ece6")
 	colors.number_color = Color("#9ddbf0")
 	colors.function_color = Color("#acd9b3")
-	for keyword in ["resource", "variable", "locals", "output"]:
+	for keyword in [
+		"resource", "variable", "locals", "output", "data", "module", "count", "for_each"
+	]:
 		colors.add_keyword_color(keyword, Color("#70d8af"))
 	colors.add_color_region('"', '"', Color("#f1cf82"))
 	colors.add_color_region("#", "", Color("#96aba7"), true)
@@ -85,6 +92,10 @@ func _controls() -> void:
 	%Questions.visible = quiz
 	%Questions.set_locked(busy)
 	%Editor.visible = not quiz
+	var multi := sources.size() + readonly_files.size() > 1 and not quiz
+	%FileSelect.visible = multi
+	%FileSelect.disabled = busy
+	%File.visible = not multi
 	%Plan.visible = not quiz or sealed
 	%Plan.text = "Plan: collect evidence" if sealed else "Plan"
 	%Plan.disabled = busy or not loaded
@@ -92,10 +103,10 @@ func _controls() -> void:
 	%Apply.disabled = busy or not loaded or (quiz and not %Questions.complete())
 	%Apply.text = ["Apply to village", "Check matches", "Check causes", _repair_label()][phase]
 	%Reset.visible = not quiz
-	%Reset.disabled = busy or not loaded
+	%Reset.disabled = busy or not loaded or file_key in readonly_files
 	%HintSection.visible = data.tier != "expert"
 	%Hint.disabled = busy or not loaded or hints_left == 0
-	%Editor.editable = loaded and not busy
+	%Editor.editable = loaded and not busy and file_key not in readonly_files
 	%Tier.disabled = busy
 	%Close.disabled = busy
 
@@ -118,6 +129,9 @@ func _load_level() -> void:
 	phase_receipt = ""
 	case_log = ""
 	case_intro = ""
+	sources.clear()
+	readonly_files.clear()
+	file_key = "main.tf"
 	%Questions.configure([])
 	%File.text = "main.tf"
 	%BriefTitle.text = "Quest brief"
@@ -154,22 +168,53 @@ func display_level(content: Dictionary) -> void:
 	var minimum := 132 if data.tier == "guided" else 60
 	%Brief.text = "\n".join(lines)
 	%Brief.custom_minimum_size.y = clampi(%Brief.get_content_height() + 16, minimum, 174)
-	%Editor.text = data.drafts.get(level_id, {}).get(data.tier, starter)
 	hints_left = int(content.get("hint_count", 0))
 	cursor = ""
 	%HintText.text = "Ask the keeper for a nudge. Hints are available even at 0 XP."
 	%Output.text = "Edit main.tf, then Plan to preview your spell. Nothing is deployed."
+	if content.has("extra_files"):
+		%Output.text = "Use the file selector to edit both files, then Plan. Nothing is deployed."
 	if content.has("hint") and data.tier == "guided":
 		display_hint(content.hint)
 	if content.get("kind") == "boss":
 		case_title = content.title
 		case_intro = "\n".join(lines)
 		_display_phase(content)
+	else:
+		_open_files(content)
 	loaded = true
 
 
+func _open_files(content: Dictionary) -> void:
+	file_key = content.get("edit_file", "main.tf")
+	originals = {file_key: content.starter_code}
+	originals.merge(content.get("extra_files", {}))
+	readonly_files = content.get("readonly_files", {}).duplicate()
+	sources = originals.duplicate()
+	var draft: Variant = data.drafts.get(level_id, {}).get(data.tier)
+	if draft is String:
+		sources[file_key] = draft
+	elif draft is Dictionary:
+		for key in sources:
+			if key in draft:
+				sources[key] = draft[key]
+	%FileSelect.clear()
+	for key in sources.keys() + readonly_files.keys():
+		%FileSelect.add_item(key + ("  (read only)" if key in readonly_files else ""))
+		%FileSelect.set_item_metadata(%FileSelect.item_count - 1, key)
+	%FileSelect.select(0)
+	_select_file(0)
+
+
+func _select_file(index: int) -> void:
+	file_key = %FileSelect.get_item_metadata(index)
+	starter = originals.get(file_key, "")
+	%Editor.text = readonly_files.get(file_key, sources.get(file_key, ""))
+	_controls()
+
+
 func _repair_label() -> String:
-	return "Repair the gate" if level_id == "B02" else "Repair the well"
+	return {"B02": "Repair the gate", "B03": "Repair the module"}.get(level_id, "Repair the well")
 
 
 func _display_phase(view: Dictionary) -> void:
@@ -196,8 +241,8 @@ func _display_phase(view: Dictionary) -> void:
 		)
 	else:
 		starter = view.starter_code
-		%File.text = "main.tf"
-		%Editor.text = data.drafts.get(level_id, {}).get(data.tier, starter)
+		%File.text = view.get("edit_file", "main.tf")
+		_open_files(view)
 		%Brief.text = view.goal
 		%Brief.custom_minimum_size.y = 64
 		%Output.text = "Both investigations passed. Plan previews; Repair records a passing fix."
@@ -205,16 +250,21 @@ func _display_phase(view: Dictionary) -> void:
 
 
 func _edited() -> void:
-	if not loaded or busy or phase in [1, 2]:
+	if not loaded or busy or phase in [1, 2] or file_key in readonly_files:
 		return
 	if not data.drafts.has(level_id):
 		data.drafts[level_id] = {}
-	data.drafts[level_id][data.tier] = %Editor.text
+	sources[file_key] = %Editor.text
+	data.drafts[level_id][data.tier] = (
+		sources.duplicate() if sources.size() + readonly_files.size() > 1 else %Editor.text
+	)
 	dirty = true
 	$Debounce.start()
 
 
 func _reset() -> void:
+	if file_key in readonly_files:
+		return
 	%Editor.text = starter
 	_edited()
 	flush()
@@ -280,13 +330,13 @@ func grade(apply: bool) -> Dictionary:
 	flush()
 	%Output.text = "The checker is reading your spell. Plan only; nothing is deployed..."
 	var response: Dictionary
+	if file_key not in readonly_files:
+		sources[file_key] = %Editor.text
 	if phase == 3:
-		var body := {
-			"tier": data.tier, "receipt": phase_receipt, "files": {"main.tf": %Editor.text}
-		}
+		var body := {"tier": data.tier, "receipt": phase_receipt, "files": sources}
 		response = await $Api.boss(level_id, "fix", body)
 	else:
-		response = await $Api.submit(level_id, data.tier, %Editor.text)
+		response = await $Api.submit(level_id, data.tier, sources)
 	busy = false
 	_controls()
 	if not response.ok:

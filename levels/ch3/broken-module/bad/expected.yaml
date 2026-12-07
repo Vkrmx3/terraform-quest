@@ -1,3 +1,4 @@
 wrong-types: [plan, "Invalid value for input variable"]
 missing-output: [plan, "Unsupported attribute"]
 no-description: [checks, "nonempty description"]
+caller-edit: [safety, "callers are read-only"]

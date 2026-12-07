@@ -276,7 +276,12 @@ def check_hcl(
             name, expr = str(attribute.children[0].children[0]), attribute.children[-1]
             if kind == "resource" and name == "provider":
                 raise Rejected("Resource provider selection is locked to the quest AWS provider.")
-            if kind == "resource" and name in {"count", "for_each"}:
+            if (
+                kind == "resource"
+                and name in {"count", "for_each"}
+                and not variables
+                and resource_attributes is None
+            ):
                 raise Rejected(f"Resource attribute {name!r} is not needed for this quest.")
             if kind == "resource" and resource_attributes is not None:
                 if name not in resource_attributes.get(first, ()):

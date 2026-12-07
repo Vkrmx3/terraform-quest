@@ -18,6 +18,9 @@ const REBUILT := {
 	"L03": "Roadwright: The junction is wired! Follow the road east to the Gatehouse.",
 	"L04": "Gatekeeper: One entrance, one manifest. The gate is secure.",
 	"B02": "West warden: Both gates stand. The crew's credential is gone.",
+	"L05": "Quartermaster: Every guild has its kit and a matching policy.",
+	"L06": "Patternmaker: Two orders, one working blueprint.",
+	"B03": "Inspector: Both orders work again. The callers stayed signed.",
 }
 
 

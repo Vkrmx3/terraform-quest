@@ -13,6 +13,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from validator.api import HOST, PORT, local_server
+from validator.inputs import CHILD_FILE, read_submission
 from validator.levels import LEVELS, load_level
 from validator.placement import Placement
 
@@ -71,7 +72,11 @@ def boss_cases(district="ch1/phantom-bucket"):
     spec = load_level(root / "level.yaml")
     return {
         "choices": [[q["answer"] for q in spec["boss"][key]] for key in ("evidence", "causes")],
-        "reference": (root / spec["reference_solution"] / "main.tf").read_text(encoding="utf-8"),
+        "reference": (
+            root
+            / spec["reference_solution"]
+            / (CHILD_FILE if spec.get("scale_policy") == "locked_module" else "main.tf")
+        ).read_text(encoding="utf-8"),
     }
 
 
@@ -84,6 +89,9 @@ def chapter_cases():
         "L04": (LEVELS / "ch2/gatehouse/solution/main.tf").read_text(encoding="utf-8"),
         "boss": boss_cases(),
         "B02": boss_cases("ch2/circular-gate"),
+        "L05": (LEVELS / "ch3/barracks/solution/main.tf").read_text(encoding="utf-8"),
+        "L06": read_submission(LEVELS / "ch3/workshop/solution", True),
+        "B03": boss_cases("ch3/broken-module"),
     }
 
 
@@ -158,7 +166,7 @@ if __name__ == "__main__":
     mode.add_argument("--headless-smoke", action="store_true")
     mode.add_argument("--screenshots", type=Path, metavar="FOLDER")
     mode.add_argument("--grade-timing", choices=("L02", "B01"))
-    parser.add_argument("--chapter", type=int, choices=(1, 2), default=1)
+    parser.add_argument("--chapter", type=int, choices=(1, 2, 3), default=1)
     args = parser.parse_args()
     try:
         play(args.headless_smoke, args.screenshots, args.grade_timing, args.chapter)

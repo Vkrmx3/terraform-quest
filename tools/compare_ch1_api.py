@@ -72,6 +72,7 @@ def responses(root, placement=False, wiring=False):
         submit = "/v1/submissions"
         for level in ids:
             post(submit, {"level_id": level, "files": files}, 403 if level.startswith("B") else 200)
+        busy_fixes = []
         for level in (i for i in ids if i.startswith("B")):
             base = "/v1/bosses/" + level
             spec = api.app.state.catalog[level][1]["boss"]
@@ -86,6 +87,7 @@ def responses(root, placement=False, wiring=False):
                     post(base + "/answers", q | {"answers": key, "receipt": "invalid"}, 403)
                     receipt = post(base + "/answers", q | {"answers": key})["receipt"]
                 post(base + "/fix", body | {"receipt": receipt, "files": files})
+            busy_fixes.append((base + "/fix", body | {"receipt": receipt, "files": files}))
 
         record("GET", "/v1/levels/unknown", 404)
         post("/v1/bosses/L01/evidence", {}, 404)
@@ -99,7 +101,8 @@ def responses(root, placement=False, wiring=False):
         request = {"level_id": "L01", "files": files}
         with api.app.state.grade_lock:
             post(submit, request, 409)
-            post(base + "/fix", body | {"receipt": receipt, "files": files}, 409)
+            for url, repair in busy_fixes:
+                post(url, repair, 409)
         if placement:
             quiz_responses(api, post)
         api.app.state.probe = {"passed": False, "stages": [{"message": "probe unavailable"}]}

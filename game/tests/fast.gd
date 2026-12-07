@@ -26,6 +26,8 @@ class CannedApi:
 		elif tier == "expert":
 			data.starter_code = ""
 			data.hint_count = 0
+		if level == "L06":
+			data.extra_files = {Save.CHILD_FILE: "" if tier == "expert" else "# child starter"}
 		return {"ok": true, "data": data}
 
 	func next_hint(_level: String, _tier: String, cursor: String) -> Dictionary:
@@ -38,7 +40,7 @@ class CannedApi:
 			{"hint": "second", "cursor": "receipt-B", "remaining": 1, "layer": 2, "xp_cost": 1}
 		}
 
-	func submit(_level: String, _tier: String, _source: String) -> Dictionary:
+	func submit(_level: String, _tier: String, _files: Dictionary) -> Dictionary:
 		submissions += 1
 		await release
 		return {
@@ -165,6 +167,32 @@ func _test_walk(village) -> void:
 	check(pos.x > 458 and pos.x <= 460, "keeper is solid but remains within talking range")
 
 
+func _test_module_editor(scroll) -> void:
+	await scroll.open("L06")
+	var editor: CodeEdit = scroll.get_node("%Editor")
+	var selector: OptionButton = scroll.get_node("%FileSelect")
+	editor.text = "# my caller"
+	editor.text_changed.emit()
+	selector.select(1)
+	selector.item_selected.emit(1)
+	editor.text = "# my child"
+	editor.text_changed.emit()
+	scroll.close()
+	await scroll.open("L06")
+	check(editor.text == "# my caller", "module quest reopens its caller draft")
+	selector.select(1)
+	selector.item_selected.emit(1)
+	check(editor.text == "# my child", "module quest retains its separate child draft")
+	scroll.get_node("%Reset").pressed.emit()
+	var saved: Dictionary = scroll.store.load_data().drafts.L06.standard
+	check(
+		saved == {"main.tf": "# my caller", Save.CHILD_FILE: "# child starter"}, "reset only child"
+	)
+	await scroll._switch_tier(2)
+	check(scroll.sources == {"main.tf": "", Save.CHILD_FILE: ""}, "empty Expert module files")
+	scroll.close()
+
+
 func _run() -> void:
 	var dir := OS.get_cmdline_user_args()[0]
 	_test_save(dir.path_join("save"))
@@ -275,6 +303,7 @@ func _run() -> void:
 		not village.get_node("HUD/Dimmer").visible and village.get_node("HUD/Prompt").visible,
 		"returning to the village restores its footer"
 	)
+	await _test_module_editor(scroll)
 	if not failed:
 		print(
 			"M3 fast: save integrity, stage feedback, tier drafts, hint receipts and single flight passed."
