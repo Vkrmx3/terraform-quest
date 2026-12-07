@@ -22,9 +22,16 @@ func _ready() -> void:
 	scroll.data = save.load_data()
 	restored = "L01" in scroll.data.completed
 	_build_solids()
+	scroll.visibility_changed.connect(_scroll_visibility_changed)
 	scroll.rebuilt.connect(_rebuilt)
 	scroll.save_warning.connect(func(message): notice = message)
 	get_tree().auto_accept_quit = false
+
+
+func _scroll_visibility_changed() -> void:
+	$HUD/Dimmer.visible = scroll.visible
+	$HUD/Title.visible = not scroll.visible
+	$HUD/Prompt.visible = not scroll.visible
 
 
 func _add_shape(body: PhysicsBody2D, shape: Shape2D, at: Vector2) -> void:

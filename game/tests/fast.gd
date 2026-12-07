@@ -191,6 +191,10 @@ func _run() -> void:
 	village._input(interact)
 	check(scroll.visible and scroll.loaded, "second interaction opens the Scroll")
 	check(
+		village.get_node("HUD/Dimmer").visible and not village.get_node("HUD/Prompt").visible,
+		"modal dims the world and hides the dialogue"
+	)
+	check(
 		scroll.get_node("%Editor").text.begins_with("#") and scroll.cursor == "receipt-A",
 		"guided starter and receipt"
 	)
@@ -199,7 +203,8 @@ func _run() -> void:
 		(
 			api.sent_cursor == "receipt-A"
 			and scroll.data.hints_used.L01 == 2
-			and "XP quote" in scroll.get_node("%Output").text
+			and "XP quote" in scroll.get_node("%HintText").text
+			and "Nothing is deployed" in scroll.get_node("%Output").text
 		),
 		"next layer uses server receipt"
 	)
@@ -212,7 +217,7 @@ func _run() -> void:
 	scroll._edited()
 	await scroll._switch_tier(2)
 	check(
-		scroll.get_node("%Editor").text == "" and not scroll.get_node("%Hint").visible,
+		scroll.get_node("%Editor").text == "" and not scroll.get_node("%Hint").is_visible_in_tree(),
 		"Expert gets an empty file and no hints"
 	)
 	await scroll._switch_tier(1)
@@ -232,6 +237,24 @@ func _run() -> void:
 			and village.save.load_data().completed.is_empty()
 		),
 		"failed Apply unlocks buttons without completing"
+	)
+	var failure: String = scroll.get_node("%Output").text
+	await scroll.hint()
+	check(
+		"wrong name" in failure and scroll.get_node("%Output").text == failure,
+		"requesting a hint preserves the failed check and its diagnostic"
+	)
+	for id in ["%Brief", "%Output"]:
+		var area: RichTextLabel = scroll.get_node(id)
+		area.text = "Long line of quest text or diagnostic.\n".repeat(90)
+		await process_frame
+		await process_frame
+		var bar := area.get_v_scroll_bar()
+		check(bar.max_value > bar.page and bar.is_visible_in_tree(), id + " scrolls on overflow")
+	scroll.close()
+	check(
+		not village.get_node("HUD/Dimmer").visible and village.get_node("HUD/Prompt").visible,
+		"returning to the village restores its footer"
 	)
 	if not failed:
 		print(

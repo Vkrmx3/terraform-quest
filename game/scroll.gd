@@ -62,7 +62,7 @@ func _controls() -> void:
 	%Plan.disabled = busy or not loaded
 	%Apply.disabled = busy or not loaded
 	%Reset.disabled = busy or not loaded
-	%Hint.visible = data.tier != "expert"
+	%HintSection.visible = data.tier != "expert"
 	%Hint.disabled = busy or not loaded or hints_left == 0
 	%Editor.editable = loaded and not busy
 	%Tier.disabled = busy
@@ -84,6 +84,7 @@ func _load_level() -> void:
 	cursor = ""
 	hints_left = 0
 	%Brief.text = "Consulting the Storehouse keeper..."
+	%HintText.text = ""
 	%Editor.text = ""
 	%Output.text = ""
 	_controls()
@@ -114,6 +115,7 @@ func display_level(content: Dictionary) -> void:
 	%Editor.text = data.drafts.get(LEVEL, {}).get(data.tier, starter)
 	hints_left = int(content.get("hint_count", 0))
 	cursor = ""
+	%HintText.text = "Choose Next hint for a nudge from the keeper."
 	%Output.text = "Edit main.tf, then Plan to preview your spell. Nothing is deployed."
 	if content.has("hint") and data.tier == "guided":
 		display_hint(content.hint)
@@ -145,7 +147,7 @@ func hint() -> void:
 	if response.ok:
 		display_hint(response.data)
 	else:
-		%Output.text = response.message
+		%HintText.text = response.message
 	busy = false
 	_controls()
 
@@ -153,7 +155,7 @@ func hint() -> void:
 func display_hint(layer: Dictionary) -> void:
 	cursor = layer.cursor
 	hints_left = int(layer.remaining)
-	%Output.text = "Hint %d (%d XP quote only): %s" % [layer.layer, layer.xp_cost, layer.hint]
+	%HintText.text = "Hint %d (%d XP quote only): %s" % [layer.layer, layer.xp_cost, layer.hint]
 	if int(layer.layer) > int(data.hints_used.get(LEVEL, 0)):
 		data.hints_used[LEVEL] = int(layer.layer)
 		dirty = true

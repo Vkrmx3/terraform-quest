@@ -1,24 +1,48 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://scroll.gd" id="1"]
 [ext_resource type="Script" path="res://quest_api.gd" id="2"]
+
+[sub_resource type="StyleBoxFlat" id="ScrollPanel"]
+bg_color = Color(0.09, 0.16, 0.15, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.40, 0.60, 0.51, 1)
+corner_radius_top_left = 10
+corner_radius_top_right = 10
+corner_radius_bottom_left = 10
+corner_radius_bottom_right = 10
+
+[sub_resource type="StyleBoxFlat" id="ReadingPanel"]
+bg_color = Color(0.055, 0.10, 0.10, 1)
+content_margin_left = 10.0
+content_margin_right = 10.0
+content_margin_top = 6.0
+content_margin_bottom = 6.0
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_left = 4
+corner_radius_bottom_right = 4
 
 [node name="Scroll" type="PanelContainer"]
 visible = false
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = 44.0
-offset_top = 30.0
-offset_right = -44.0
-offset_bottom = -34.0
+offset_left = 20.0
+offset_top = 16.0
+offset_right = -20.0
+offset_bottom = -16.0
+theme_override_styles/panel = SubResource("ScrollPanel")
 script = ExtResource("1")
 
 [node name="Api" type="HTTPRequest" parent="."]
 script = ExtResource("2")
 
 [node name="Margin" type="MarginContainer" parent="."]
-theme_override_constants/margin_left = 18
-theme_override_constants/margin_right = 18
+theme_override_constants/margin_left = 16
+theme_override_constants/margin_right = 16
 theme_override_constants/margin_top = 12
 theme_override_constants/margin_bottom = 12
 
@@ -26,10 +50,12 @@ theme_override_constants/margin_bottom = 12
 theme_override_constants/separation = 7
 
 [node name="Top" type="HBoxContainer" parent="Margin/Rows"]
+theme_override_constants/separation = 10
 
 [node name="Title" type="Label" parent="Margin/Rows/Top"]
 size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 24
+theme_override_colors/font_color = Color(1, 0.90, 0.69, 1)
 text = "Village Scroll  /  L01"
 
 [node name="Tier" type="OptionButton" parent="Margin/Rows/Top"]
@@ -40,47 +66,89 @@ tooltip_text = "Difficulty"
 unique_name_in_owner = true
 text = "Return to village"
 
-[node name="Brief" type="Label" parent="Margin/Rows"]
-unique_name_in_owner = true
-autowrap_mode = 3
+[node name="BriefTitle" type="Label" parent="Margin/Rows"]
+text = "Quest brief"
 
-[node name="File" type="Label" parent="Margin/Rows"]
+[node name="Brief" type="RichTextLabel" parent="Margin/Rows"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 100)
+focus_mode = 2
+selection_enabled = true
+theme_override_styles/normal = SubResource("ReadingPanel")
+theme_override_colors/default_color = Color(0.96, 0.97, 0.92, 1)
+
+[node name="Workspace" type="HBoxContainer" parent="Margin/Rows"]
+size_flags_vertical = 3
+theme_override_constants/separation = 14
+
+[node name="Source" type="VBoxContainer" parent="Margin/Rows/Workspace"]
+size_flags_horizontal = 3
+size_flags_stretch_ratio = 1.15
+theme_override_constants/separation = 6
+
+[node name="File" type="Label" parent="Margin/Rows/Workspace/Source"]
 text = "main.tf"
 
-[node name="Editor" type="CodeEdit" parent="Margin/Rows"]
+[node name="Editor" type="CodeEdit" parent="Margin/Rows/Workspace/Source"]
 unique_name_in_owner = true
 size_flags_vertical = 3
-size_flags_stretch_ratio = 1.5
 custom_minimum_size = Vector2(0, 105)
 gutters_draw_line_numbers = true
 indent_use_spaces = true
 indent_size = 2
 wrap_mode = 1
 
-[node name="Buttons" type="HBoxContainer" parent="Margin/Rows"]
+[node name="Buttons" type="HBoxContainer" parent="Margin/Rows/Workspace/Source"]
+theme_override_constants/separation = 7
 
-[node name="Plan" type="Button" parent="Margin/Rows/Buttons"]
+[node name="Plan" type="Button" parent="Margin/Rows/Workspace/Source/Buttons"]
 unique_name_in_owner = true
 text = "Plan"
 
-[node name="Apply" type="Button" parent="Margin/Rows/Buttons"]
+[node name="Apply" type="Button" parent="Margin/Rows/Workspace/Source/Buttons"]
 unique_name_in_owner = true
 text = "Apply to village"
 
-[node name="Hint" type="Button" parent="Margin/Rows/Buttons"]
-unique_name_in_owner = true
-text = "Next hint"
-
-[node name="Reset" type="Button" parent="Margin/Rows/Buttons"]
+[node name="Reset" type="Button" parent="Margin/Rows/Workspace/Source/Buttons"]
 unique_name_in_owner = true
 text = "Restore starter"
 
-[node name="Output" type="TextEdit" parent="Margin/Rows"]
+[node name="Feedback" type="VBoxContainer" parent="Margin/Rows/Workspace"]
+size_flags_horizontal = 3
+theme_override_constants/separation = 6
+
+[node name="HintSection" type="VBoxContainer" parent="Margin/Rows/Workspace/Feedback"]
+unique_name_in_owner = true
+
+[node name="Heading" type="HBoxContainer" parent="Margin/Rows/Workspace/Feedback/HintSection"]
+
+[node name="Label" type="Label" parent="Margin/Rows/Workspace/Feedback/HintSection/Heading"]
+size_flags_horizontal = 3
+text = "Keeper's hint"
+
+[node name="Hint" type="Button" parent="Margin/Rows/Workspace/Feedback/HintSection/Heading"]
+unique_name_in_owner = true
+text = "Next hint"
+
+[node name="HintText" type="RichTextLabel" parent="Margin/Rows/Workspace/Feedback/HintSection"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 80)
+focus_mode = 2
+selection_enabled = true
+theme_override_styles/normal = SubResource("ReadingPanel")
+theme_override_colors/default_color = Color(0.96, 0.97, 0.92, 1)
+
+[node name="ResultTitle" type="Label" parent="Margin/Rows/Workspace/Feedback"]
+text = "Check result"
+
+[node name="Output" type="RichTextLabel" parent="Margin/Rows/Workspace/Feedback"]
 unique_name_in_owner = true
 size_flags_vertical = 3
 custom_minimum_size = Vector2(0, 108)
-editable = false
-wrap_mode = 1
+focus_mode = 2
+selection_enabled = true
+theme_override_styles/normal = SubResource("ReadingPanel")
+theme_override_colors/default_color = Color(0.96, 0.97, 0.92, 1)
 
 [node name="Debounce" type="Timer" parent="."]
 wait_time = 0.6
