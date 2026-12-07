@@ -1,6 +1,6 @@
 # Terraform Quest: Architecture Plan
 
-Date: 2026-12-07 (revision 4: Windows only, no admin rights, no WSL, Docker or LocalStack; next task M2)
+Date: 2026-12-07 (revision 5: Windows only, no admin rights, no WSL, Docker or LocalStack; next task M3)
 
 ## Instructions for the coding assistant (start here)
 
@@ -8,7 +8,7 @@ You are my coding assistant for a project called "Terraform Quest". This file is
 
 **Where to read from.** Everything is on disk in this repository, and you read it directly. Do not ask me to paste anything. This plan is `Claude outputs\terraform-quest-plan.md`, and `docs\terraform-quest-plan.md` only points to it. Your own decisions and measurements are in `docs\DECISIONS.md`. Any later prompt from me may also arrive as a file in `Claude outputs\`; when I say "read the next task", open the newest `.md` file there that is not this plan. Re-read this file at the start of every milestone.
 
-**Status.** M0, M1 and M1b are built and accepted. M1b closed on unelevated Windows: `tools\tasks.cmd test --all` gave 49 passed, `lint` passed, AWS provider stays at 3.76.1, the CPU cap stays, and the separate `validate` command is removed (plan validates). A typical grade takes about 6 s and peaks near 195 MB of the 512 MB cap. These limits are fixed: 30 s, 512,000,000 bytes, 8 processes, 100,000 submitted bytes. Never change them; if you think one is wrong, show numbers and ask.
+**Status.** M0, M1, M1b and M2 are built and accepted. M2 serves the local API on `127.0.0.1:8765` (`tools\tasks.cmd serve`) with one grading job at a time; its report is `Claude outputs\report-M2.md`. M1b: M1b closed on unelevated Windows: `tools\tasks.cmd test --all` gave 49 passed, `lint` passed, AWS provider stays at 3.76.1, the CPU cap stays, and the separate `validate` command is removed (plan validates). A typical grade takes about 6 s and peaks near 195 MB of the 512 MB cap. These limits are fixed: 30 s, 512,000,000 bytes, 8 processes, 100,000 submitted bytes. Never change them; if you think one is wrong, show numbers and ask.
 
 **New hard constraints. They override anything else in this file or in the existing code.** Every player and every developer machine runs Windows, has no admin rights, and has no WSL2, Docker or Linux. Everything must install and run from a normal user folder: no installers that need elevation, no registry or PATH edits, no services, no firewall changes.
 
@@ -31,19 +31,23 @@ You are my coding assistant for a project called "Terraform Quest". This file is
 - If it does not exist, do the task. When you finish (or when you are blocked), write `Claude outputs\report-<Task ID>.md` containing: what you built, the commit hash, the exact test commands and their output, measurements, decisions, anything that failed or that you could not verify, and questions for me. Then stop. Do not start the next milestone yourself and do not edit the task section of this file: I review your report and write the next task.
 - A failing or unverified acceptance gate is reported as such. Never report a milestone as accepted unless every exit criterion was shown to pass.
 
-**Your current task. Task ID: M2. Local API**
+**Your current task. Task ID: M3. Godot vertical slice**
 
-Implement milestone M2 from the plan: Local API.
+Implement milestone M3 from the plan: a playable slice that a human can finish level 1 in.
 
-- FastAPI service bound to `127.0.0.1` only, started by a launch script (`tools\tasks.cmd serve`) from the repository, using only packages already pinned in `uv.lock` unless you tell me first. No admin rights, no service install, no firewall change.
-- Routes: list levels; get one level with its tier (Guided, Standard, Expert) controlling what starter code and hints are visible; submit a solution; get the next hint (three layers, never reveal a later layer early). Return the validator's stage results as JSON exactly as it produces them.
-- Submissions go through the existing Windows runner only. Reject oversize or malformed requests before they reach it. Allow one grading job at a time and answer busy requests with a clear error; never start a second job in parallel.
-- Do not add player progress or save files yet (M3). Never apply. Never change the validator limits.
-- Tests: fast tests for routes and error cases that do not run Terraform, plus `slow` tests that grade level 1's solution and its six bad cases through the API.
+- **Engine.** Godot **4.4.1-stable**, Windows x64, portable, installed by `tools\tasks.cmd setup` into `.tools\` with a SHA-512 check against Godot's official checksum file. No installer, no admin, no registry or PATH edits. GitHub's release CDN timed out on this network before, so support the same offline bundle folder as the other tools. Keep the Godot project in `game\`. Use GDScript only. Do not use paid or third-party assets; draw placeholders with Godot shapes and your own simple art.
+- **Scenes.** One village scene with a player the keyboard can walk, one NPC (the Storehouse keeper) with a short dialogue explaining quest L01 in story words, and the Scroll: an in-game code editor (TextEdit) showing the level's starter `main.tf` for the chosen tier.
+- **Buttons.** Plan and Apply. There is no real apply, ever. Both call `POST /submit` on the local API, which runs the full plan-only grade. Plan shows the stages up to and including the plan as a readable "spell preview" (the planned changes). Apply shows the checks result: on a pass the storehouse is visibly rebuilt (a simple sprite change) and a message appears; on a fail the NPC explains in plain words, with the real Terraform message underneath. Show the exact stage that failed. Show a clear "the checker is busy" message on a `409 busy` and a clear "start the game launcher" message if the API is unreachable. Disable the buttons while a grade runs (it takes about 6 s) and never send two at once.
+- **Tiers and hints.** A tier selector (Guided, Standard, Expert) using the API's tier rules, and a Hint button that fetches the next hint layer with the API's receipt. Show the hint XP quote only as text; do not charge or track XP yet.
+- **Save file.** A small JSON save in Godot's per-user folder (`user://`) holding the player's tier, which levels they completed, hint layers used, and the last code they wrote per level. Write it atomically, version it, and ignore a corrupt or unknown-version save instead of crashing. Only the player can complete a level; the game, never you, writes completion, and only after a real passing grade from the API.
+- **Launcher.** `tools\tasks.cmd play` starts the API (reuse `serve`; refuse to start a second copy if port 8765 is already ours), waits for `/health`, starts Godot, and stops the API it started when the game exits. Never leave an orphan server running.
+- **Tests.** Fast tests that run Godot headless (`--headless`) for the save file (round trip, corruption, version), the API client's response handling (pass, each failing stage, busy, unreachable), and tier and hint behaviour using canned responses. One `slow` end-to-end test that starts the real API and submits L01's reference solution and one bad case through the game's own client code in headless mode. `tools\tasks.cmd test` runs the fast set; `test --all` runs everything. Lint GDScript if a pinned linter works without admin; otherwise say so.
+- **Limits.** Do not change any validator limit (30 s, 512,000,000 bytes, 8 processes, 100,000 bytes). Do not change the API contract; if you need a new route or field, propose it first and keep existing responses unchanged. Never apply.
+- **Honesty about what you cannot check.** You cannot see the game window. Test everything you can headless, then write a short manual checklist in the report of exactly what I should click through to finish level 1 myself, including the expected visible result of each step. Do not claim the slice is playable until I have done that; say "built and headless-tested, awaiting human playthrough".
 
-Exit criterion: `curl` can fetch level 1, submit its reference solution and get a passing result, submit each bad case and get its expected failing stage, and `tools\tasks.cmd test --all` and `lint` pass on this Windows machine without admin rights.
+Exit criterion: a human can finish level 1 in the game. For your acceptance, show: `tools\tasks.cmd setup` installs Godot without admin; `tools\tasks.cmd test --all` and `lint` pass; the headless end-to-end test grades L01's reference solution and a bad case through the game client; the launcher starts and cleanly stops everything.
 
-Record decisions and measurements in `docs/DECISIONS.md`, write `Claude outputs\report-M2.md` as described above, and stop. If memory is low and tests time out, report exactly which ones and do not call the milestone done.
+Record decisions and measurements (Godot version and checksum, game memory use while a grade runs, any API change) in `docs/DECISIONS.md`, write `Claude outputs\report-M3.md` as described above, and stop. If memory is low and tests time out, report exactly which ones and do not call the milestone done.
 
 ## Vision and goals
 
@@ -311,8 +315,8 @@ Build a playable vertical slice first. Each milestone ends with something that r
 1. **M0, Repo and tooling. Done** (Linux and WSL2 version; replaced in M1b by the Windows task runner).
 2. **M1, Validator core. Done** (safety scan, plan stage, plan checks, level 1 with six bad cases). Its Linux sandbox is superseded by M1b.
 3. **M1b, Windows-native validator. Done and accepted** (49 tests pass, AWS 3.76.1, about 6 s per grade). Job Object runner, Windows tool setup without `just` or admin, provider version measurement, offline bundle option.
-4. **M2, Local API. Next.** FastAPI routes for levels, submissions and hints, serving tiers. Exit: `curl` can fetch level 1 and submit a solution.
-5. **M3, Godot slice.** One village scene, one NPC, the Scroll editor, plan and apply buttons, result panel and a save file, wired to the local API. Exit: a human can finish level 1 in the game.
+4. **M2, Local API. Done and accepted.** FastAPI routes for levels, submissions and hints, serving tiers. Exit: `curl` can fetch level 1 and submit a solution.
+5. **M3, Godot slice. Next.** One village scene, one NPC, the Scroll editor, plan and apply buttons, result panel and a save file, wired to the local API. Exit: a human can finish level 1 in the game.
 6. **M4, Chapter 1 complete.** Level 2 (widen the scan for variables, outputs and locals), the Phantom Bucket boss, placement quiz, tiers and the hint system. Exit: the 45-minute chapter 1 playthrough works on all three tiers.
 7. **M5, Chapters 2 and 3.** Levels 3 to 6 (widen the scan for nested blocks, local-only data sources and modules) and the Circular Gate and Broken Module bosses. Exit: every solution passes and every bad case fails in CI.
 8. **M6, State levels with no emulator.** Levels 7 and 8 and the Drifted Vault boss using seeded state fixtures, `import` and `moved` blocks in plan JSON, and structure checks for backend blocks. Exit: all state levels pass and fail correctly offline.
