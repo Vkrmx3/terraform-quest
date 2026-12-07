@@ -1,6 +1,6 @@
 # Terraform Quest: Architecture Plan
 
-Date: 2026-12-07 (revision 5: Windows only, no admin rights, no WSL, Docker or LocalStack; next task M3)
+Date: 2026-12-07 (revision 5: Windows only, no admin rights, no WSL, Docker or LocalStack; next task M3-fix1)
 
 ## Instructions for the coding assistant (start here)
 
@@ -32,23 +32,19 @@ You are my coding assistant for a project called "Terraform Quest". This file is
 - **Who writes what.** Only the reviewer (the Claude chat) writes the **current task** section of this file. You write only `report-<Task ID>.md`. A review verdict, if one is written, goes in `review-<Task ID>.md` in this folder, never in this file. Before any write to a shared file, re-read it first so you do not overwrite a change made since you last read it.
 - A failing or unverified acceptance gate is reported as such. Never report a milestone as accepted unless every exit criterion was shown to pass.
 
-**Your current task. Task ID: M3. Godot vertical slice**
+**Your current task. Task ID: M3-fix1. Fix the problems found in the first human playthrough**
 
-Implement milestone M3 from the plan: a playable slice that a human can finish level 1 in.
+Reviewer note: the first human playthrough of M3 (screenshots reviewed) shows the village, the keeper, the Scroll, hints, Plan and a failing Apply working end to end: Apply failed at `checks` with the keeper's message and the raw reason. M3 is **not** accepted yet. These problems were found. Fix them without changing any validator limit or API contract.
 
-- **Engine.** Godot **4.4.1-stable**, Windows x64, portable, installed by `tools\tasks.cmd setup` into `.tools\` with a SHA-512 check against Godot's official checksum file. No installer, no admin, no registry or PATH edits. GitHub's release CDN timed out on this network before, so support the same offline bundle folder as the other tools. Keep the Godot project in `game\`. Use GDScript only. Do not use paid or third-party assets; draw placeholders with Godot shapes and your own simple art.
-- **Scenes.** One village scene with a player the keyboard can walk, one NPC (the Storehouse keeper) with a short dialogue explaining quest L01 in story words, and the Scroll: an in-game code editor (TextEdit) showing the level's starter `main.tf` for the chosen tier.
-- **Buttons.** Plan and Apply. There is no real apply, ever. Both call `POST /submit` on the local API, which runs the full plan-only grade. Plan shows the stages up to and including the plan as a readable "spell preview" (the planned changes). Apply shows the checks result: on a pass the storehouse is visibly rebuilt (a simple sprite change) and a message appears; on a fail the NPC explains in plain words, with the real Terraform message underneath. Show the exact stage that failed. Show a clear "the checker is busy" message on a `409 busy` and a clear "start the game launcher" message if the API is unreachable. Disable the buttons while a grade runs (it takes about 6 s) and never send two at once.
-- **Tiers and hints.** A tier selector (Guided, Standard, Expert) using the API's tier rules, and a Hint button that fetches the next hint layer with the API's receipt. Show the hint XP quote only as text; do not charge or track XP yet.
-- **Save file.** A small JSON save in Godot's per-user folder (`user://`) holding the player's tier, which levels they completed, hint layers used, and the last code they wrote per level. Write it atomically, version it, and ignore a corrupt or unknown-version save instead of crashing. Only the player can complete a level; the game, never you, writes completion, and only after a real passing grade from the API.
-- **Launcher.** `tools\tasks.cmd play` starts the API (reuse `serve`; refuse to start a second copy if port 8765 is already ours), waits for `/health`, starts Godot, and stops the API it started when the game exits. Never leave an orphan server running.
-- **Tests.** Fast tests that run Godot headless (`--headless`) for the save file (round trip, corruption, version), the API client's response handling (pass, each failing stage, busy, unreachable), and tier and hint behaviour using canned responses. One `slow` end-to-end test that starts the real API and submits L01's reference solution and one bad case through the game's own client code in headless mode. `tools\tasks.cmd test` runs the fast set; `test --all` runs everything. Lint GDScript if a pinned linter works without admin; otherwise say so.
-- **Limits.** Do not change any validator limit (30 s, 512,000,000 bytes, 8 processes, 100,000 bytes). Do not change the API contract; if you need a new route or field, propose it first and keep existing responses unchanged. Never apply.
-- **Honesty about what you cannot check.** You cannot see the game window. Test everything you can headless, then write a short manual checklist in the report of exactly what I should click through to finish level 1 myself, including the expected visible result of each step. Do not claim the slice is playable until I have done that; say "built and headless-tested, awaiting human playthrough".
+1. **The Scroll panel is see-through.** The village title and scene show through the editor and text. Give the Scroll a solid, opaque background and dim the village behind it.
+2. **The Scroll overlaps the footer.** At a 971 x 692 window the keeper's dialogue and the "E: Open your Scroll." hint print on top of the bottom of the result box. While the Scroll is open, hide the footer and dialogue, or lay the Scroll out inside the space between the header and footer. Nothing may overlap at 960 x 640, 971 x 692, 1152 x 648 or a maximized window. Allow the long goal text and the result to scroll instead of being cut off.
+3. **Grey, low-contrast text.** The hint and the Apply result look disabled. Use full-contrast text. Give the hint and the check result separate labelled areas, so a failure and a hint never share one box.
+4. **The player can walk anywhere.** Keep the player inside the village bounds and make the trees, the storehouse and the keeper solid. The grass stays walkable (this is my decision; tell me if you think the road should be required). Cover the rule with a headless test.
+5. **Let yourself see the game.** Add a developer-only `tools\tasks.cmd play --screenshots <folder>` mode that opens a real window, drives the village and the Scroll through these states, and saves a PNG of each: village, Scroll open on each tier, after Plan, after a failed Apply, and after a passing Apply. Open the PNGs with your Read tool and check layout yourself before you report. Use an isolated temporary save profile for this; it must never touch my real save or mark a level complete. If Godot cannot capture on this machine, say why and what you did instead.
+6. **Explain a change.** `validator\api.py` changed size during M3 (8,925 to 9,135 bytes) while the report says the API contract is unchanged. Show the exact diff in your report and say why.
+7. **Still waiting on me.** I have not yet tested a passing Apply, save and reload, or the Standard and Expert tiers by hand. Do not mark any of that verified. After your fixes, give me an updated short checklist for those.
 
-Exit criterion: a human can finish level 1 in the game. For your acceptance, show: `tools\tasks.cmd setup` installs Godot without admin; `tools\tasks.cmd test --all` and `lint` pass; the headless end-to-end test grades L01's reference solution and a bad case through the game client; the launcher starts and cleanly stops everything.
-
-Record decisions and measurements (Godot version and checksum, game memory use while a grade runs, any API change) in `docs/DECISIONS.md`, write `Claude outputs\report-M3.md` as described above, and stop. If memory is low and tests time out, report exactly which ones and do not call the milestone done.
+Rules: no change to the 30 s, 512,000,000 byte, 8 process or 100,000 byte limits; no change to existing API responses; never apply; never write a completed level into a real player save. Keep `tools\tasks.cmd test --all` and `lint` passing. Record decisions in `docs/DECISIONS.md`, write `Claude outputs\report-M3-fix1.md` as described in the hand-off protocol, and stop.
 
 ## Vision and goals
 
