@@ -1,6 +1,6 @@
 # Terraform Quest: Architecture Plan
 
-Date: 2026-12-07 (revision 6: Windows only, no admin rights, no WSL, Docker or LocalStack; next task M7a-r1)
+Date: 2026-12-07 (revision 6: Windows only, no admin rights, no WSL, Docker or LocalStack; next task M7a-r2)
 
 ## Instructions for the coding assistant (start here)
 
@@ -32,7 +32,9 @@ You are my coding assistant for a project called "Terraform Quest". This file is
 - **Who writes what.** Only the reviewer (the Claude chat) writes the **current task** section of this file. You write only `report-<Task ID>.md`. A review verdict, if one is written, goes in `review-<Task ID>.md` in this folder, never in this file. Before any write to a shared file, re-read it first so you do not overwrite a change made since you last read it.
 - A failing or unverified acceptance gate is reported as such. Never report a milestone as accepted unless every exit criterion was shown to pass.
 
-**Your current task. Task ID: M7a-r1. Retry of M7a acceptance on an idle host (no new features)**
+**Your current task. Task ID: M7a-r2. Second retry of M7a acceptance on an idle host (no new features)**
+
+Reviewer note on r2: `report-M7a-r1.md` stopped correctly at the idle-host gate (about 200 MiB free, 91 to 99% CPU, none of it yours). The owner has been asked to quiet the machine. Run step 1 again first; if the gate still fails, write `report-M7a-r2.md` with the numbers and stop. Do not wait for me and do not loop. The steps below are unchanged.
 
 Reviewer note on `report-M7a.md`: not accepted yet, but nothing in it points to a design fault. Limits and pins are unchanged, the feasibility table is honest, the admission rules and rejection tests look right, 370 earlier HTTP exchanges are byte-identical, and the State capture correction is acknowledged. The blocker is timing. Your own pre-content campaign at `118c5d5` already showed L01 at 23.8 s and L07 at 26.8 s, where M6 measured 6 s and 9 s for the same quests with the same code. So the host was slower, not the new content. The report records 400 MiB free of 16 GiB and 85% CPU load. Do **not** raise any limit or add retries that hide a timeout. The 30 s deadline is a real product limit.
 
