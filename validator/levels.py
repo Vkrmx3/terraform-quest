@@ -70,7 +70,12 @@ def load_level(path: Path) -> dict:
         policy = spec["state_policy"]
         if {"scale_policy", "variable_fixture", "resource_attributes"} & spec.keys():
             raise ValueError(f"{path}: State policies cannot be combined with other scan policies.")
-        expected = "locked_backend" if policy == "backend" else "seed_noop"
+        expected = {
+            "backend": "locked_backend",
+            "bridge": "protected_bridge",
+            "hall": "module_moves",
+            "monolith": "module_moves",
+        }.get(policy, "seed_noop")
         if [c["type"] for c in spec["checks"]] != [expected]:
             raise ValueError(f"{path}: expected exactly one {expected} check.")
         if policy == "backend":
@@ -81,20 +86,36 @@ def load_level(path: Path) -> dict:
             if spec["allowed_resources"] != ["aws_s3_bucket"]:
                 raise ValueError(f"{path}: seeded State quests permit only an S3 bucket.")
             seed = json.loads((path.parent / spec["fixtures"] / "seed.json").read_text("utf-8"))
-            (resource,) = seed["resources"]
-            (instance,) = resource["instances"]
-            attrs = instance["attributes"]
-            if (
-                seed["version"] != 4
-                or resource["type"] != "aws_s3_bucket"
-                or resource["mode"] != "managed"
-                or "module" in resource
-                or not re.fullmatch(r"[a-z][a-z0-9_]*", resource["name"])
-                or "index_key" in instance
-                or attrs["id"] != attrs["bucket"]
-                or not re.fullmatch(r"[a-z0-9-]+", attrs["bucket"])
+            names, ids = set(), set()
+            for resource in seed["resources"]:
+                (instance,) = resource["instances"]
+                attrs = instance["attributes"]
+                if (
+                    seed["version"] != 4
+                    or resource["type"] != "aws_s3_bucket"
+                    or resource["mode"] != "managed"
+                    or "module" in resource
+                    or not re.fullmatch(r"[a-z][a-z0-9_]*", resource["name"])
+                    or "index_key" in instance
+                    or attrs["id"] != attrs["bucket"]
+                    or not re.fullmatch(r"[a-z0-9-]+", attrs["bucket"])
+                    or resource["name"] in names
+                    or attrs["id"] in ids
+                ):
+                    raise ValueError(
+                        f"{path}: invalid or duplicate bound bucket in trusted seed.json."
+                    )
+                names.add(resource["name"])
+                ids.add(attrs["id"])
+            required = {
+                "bridge": {"anchor", "span"},
+                "hall": {"dev_hall", "prod_hall"},
+                "monolith": {f"{e}_{k}" for e in ("dev", "prod") for k in ("records", "assets")},
+            }
+            if (policy in required and names != required[policy]) or (
+                policy not in required and len(names) != 1
             ):
-                raise ValueError(f"{path}: expected a single bound bucket in trusted seed.json.")
+                raise ValueError(f"{path}: the seed must contain the quest's original resources.")
             spec["seed"] = seed
     if "resource_attributes" in spec and set(spec["resource_attributes"]) != set(
         spec["allowed_resources"]

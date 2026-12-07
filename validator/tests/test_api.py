@@ -399,3 +399,43 @@ def test_scale_catalog_files_and_phase_isolation(client):
     assert view["edit_file"] == CHILD_FILE and view["readonly_files"] == {
         "main.tf": spec["caller_text"]
     }
+
+
+def test_production_exposes_two_editable_files_only_when_the_boss_repair_is_unlocked(client):
+    assert [r["id"] for r in client.get("/v1/levels?chapter=5").json()] == ["L09", "L10", "B05"]
+    hall = client.get("/v1/levels/L10?tier=expert").json()
+    assert hall["starter_code"] == "" and hall["extra_files"] == {CHILD_FILE: ""}
+    assert not {"seed", "checks", "reference_solution"} & hall.keys()
+    boss = "/v1/bosses/B05"
+    expert = {"tier": "expert"}
+    view = client.get("/v1/levels/B05?tier=expert").json()
+    assert not {"receipt", "log", "questions", "extra_files"} & view.keys()
+    files = {"main.tf": "", CHILD_FILE: ""}
+    assert (
+        client.post("/v1/submissions", json={"level_id": "B05", "files": files}).status_code == 403
+    )
+    view = client.post(boss + "/evidence", json=expert).json()
+    private = app.state.catalog["B05"][1]["boss"]
+    for phase, group in enumerate(("evidence", "causes"), 1):
+        assert "extra_files" not in view and all(
+            set(q) == {"prompt", "choices"} for q in view["questions"]
+        )
+        body = expert | {"phase": phase, "receipt": view["receipt"]}
+        assert (
+            client.post(
+                boss + "/fix", json=expert | {"receipt": view["receipt"], "files": files}
+            ).status_code
+            == 403
+        )
+        assert client.post("/v1/bosses/B04/answers", json=body | {"answers": []}).status_code == 403
+        assert not client.post(boss + "/answers", json=body | {"answers": []}).json()["passed"]
+        view = client.post(
+            boss + "/answers", json=body | {"answers": [q["answer"] for q in private[group]]}
+        ).json()
+    assert view["phase"] == 3 and set(view["extra_files"]) == {CHILD_FILE}
+    assert "readonly_files" not in view and "moved {" not in view["starter_code"]
+    repair = expert | {
+        "receipt": view["receipt"],
+        "files": files | {"modules/bucket/terraform.tfstate": ""},
+    }
+    assert client.post(boss + "/fix", json=repair).json()["code"] == "invalid_files"

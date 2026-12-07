@@ -1,0 +1,20 @@
+schema_version: 1
+id: L09
+chapter: 5
+title: Broken Bridge
+goal: Keep anchor quest-bridge-anchor and span quest-bridge-live. Protect the span from destruction and make it depend on the anchor. Plan zero changes.
+story: Two S3 manifests guide the bridge crew. A new name would scrap their live span manifest.
+concept_card: A destruction guard blocks replacement; it does not fix a wrong name. An explicit dependency records an ordering the names cannot express.
+concepts: [lifecycle, depends_on, replacement plans]
+starter_code: starter/main.tf
+reference_solution: solution
+fixtures: fixtures
+state_policy: bridge
+allowed_resources: [aws_s3_bucket]
+checks: [{type: protected_bridge}]
+hints:
+  - Read the plan before editing. Which bucket changes identity?
+  - Restore the span's recorded name. Enable prevent_destroy in its lifecycle block; do not hide the name with ignore_changes.
+  - Put depends_on = [aws_s3_bucket.anchor] in the span, outside its lifecycle block.
+tiers: {guided: commented_starter, standard: starter, expert: empty}
+trial: null

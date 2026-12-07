@@ -7,7 +7,7 @@ import yaml
 from fastapi.testclient import TestClient
 
 from validator.api import app
-from validator.inputs import read_submission
+from validator.inputs import read_submission, uses_modules
 from validator.levels import LEVELS, load_level
 
 
@@ -29,8 +29,7 @@ def fixtures(chapter):
 def pair(spec, case, folder, expected):
     with TestClient(app, base_url="http://127.0.0.1:8765") as http:
         route = "/v1/submissions"
-        modules = spec.get("scale_policy") in {"module", "locked_module"}
-        body = {"level_id": spec["id"], "files": read_submission(folder, modules)}
+        body = {"level_id": spec["id"], "files": read_submission(folder, uses_modules(spec))}
         if "boss" in spec:
             route = "/v1/bosses/" + spec["id"]
             token = http.post(route + "/evidence", json={}).json()["receipt"]
@@ -41,6 +40,7 @@ def pair(spec, case, folder, expected):
                 ).json()["receipt"]
             body = {"receipt": token, "files": body["files"]}
             route += "/fix"
+        failures = []
         for run in ("cold", "warm"):
             reply = http.post(route, json=body)
             reply.raise_for_status()
@@ -52,22 +52,31 @@ def pair(spec, case, folder, expected):
                 f"{spec['id']} {case} {run}: {last['name']}/{last['status']}; {grade['elapsed_s']:.3f} s; {grade['peak_job_bytes']} bytes",
                 flush=True,
             )
-            assert (
-                grade["passed"] == (case == "solution")
-                and last["name"] == expected[0]
-                and expected[1] in last["message"]
-            ), last
+            if (
+                grade["passed"] != (case == "solution")
+                or last["name"] != expected[0]
+                or last["status"] != ("pass" if case == "solution" else "fail")
+                or expected[1] not in last["message"]
+            ):
+                failures.append((run, last))
+                print("Unexpected grade:", last["message"], flush=True)
+        if failures:
+            raise AssertionError(failures)
 
 
 if __name__ == "__main__":
     sys.stdout.reconfigure(errors="backslashreplace")
-    chapter = sys.argv[1] if sys.argv[1:2] in (["ch2"], ["ch3"], ["ch4"]) else "ch2"
+    chapter = sys.argv[1] if sys.argv[1:2] in (["ch2"], ["ch3"], ["ch4"], ["ch5"]) else "ch2"
     selected = sys.argv[2:] if sys.argv[1:2] == [chapter] else sys.argv[1:]
+    failed = []
     for spec, case, folder, expected in fixtures(chapter):
         if not selected:
-            subprocess.run(
-                [sys.executable, "-m", "tools.measure_wiring", chapter, spec["id"], case],
-                check=True,
+            result = subprocess.run(
+                [sys.executable, "-m", "tools.measure_wiring", chapter, spec["id"], case]
             )
+            if result.returncode:
+                failed.append((spec["id"], case))
         elif selected == [spec["id"], case]:
             pair(spec, case, folder, expected)
+    if failed:
+        sys.exit(f"Failed fixture pairs: {failed}")

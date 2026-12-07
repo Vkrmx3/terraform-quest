@@ -6,7 +6,7 @@ import time
 from pathlib import Path
 
 from .checks import check_plan, seed_identity, state_contract
-from .inputs import Rejected
+from .inputs import Rejected, uses_modules
 from .safety import scan
 from .sandbox import TERRAFORM, failure
 from .winjob import peak_job_bytes, verify
@@ -134,7 +134,7 @@ def _validate(request: dict) -> dict:
         if policy == "archive":
             steps.extend(STEPS[2:])
     for name, args in steps:
-        if name == "fmt" and request.get("scale_policy") in {"module", "locked_module"}:
+        if name == "fmt" and uses_modules(request):
             args = [*args, "-recursive"]
         if name == "plan" and variables:
             args = [*args, "-var-file=quest.tfvars.json"]

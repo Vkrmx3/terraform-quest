@@ -25,7 +25,7 @@
     "fixtures": {"$ref": "#/$defs/text"},
     "variable_fixture": {"const": "variables.tfvars.json"},
     "scale_policy": {"enum": ["guilds", "module", "locked_module"]},
-    "state_policy": {"enum": ["archive", "backend", "drift"]},
+    "state_policy": {"enum": ["archive", "backend", "drift", "bridge", "hall", "monolith"]},
     "lock_questions": {"$ref": "#/$defs/questions", "maxItems": 1},
     "reference_solution": {"$ref": "#/$defs/text"},
     "allowed_resources": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/awsType"}},
@@ -34,7 +34,7 @@
     "checks": {"type": "array", "minItems": 1, "items": {"oneOf": [
       {
         "type": "object", "additionalProperties": false, "required": ["type"],
-        "properties": {"type": {"const": "seed_noop"}}
+        "properties": {"type": {"enum": ["seed_noop", "protected_bridge", "module_moves"]}}
       },
       {
         "type": "object", "additionalProperties": false, "required": ["type", "bucket", "key", "region", "dynamodb_table"],

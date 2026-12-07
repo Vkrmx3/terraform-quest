@@ -7,7 +7,7 @@ import yaml
 from fastapi.testclient import TestClient
 
 from validator.api import app
-from validator.inputs import Rejected, read_submission
+from validator.inputs import Rejected, read_submission, uses_modules
 from validator.levels import LEVELS, load_level
 
 
@@ -42,7 +42,7 @@ def test_submission(spec, directory, expected, monkeypatch, real_api):
     # Ambient player settings must never reach Terraform.
     monkeypatch.setenv("AWS_PROFILE", "nonexistent-test-profile")
     monkeypatch.setenv("TF_CLI_ARGS_plan", "-invalid-test-option")
-    files = read_submission(directory, spec.get("scale_policy") in {"module", "locked_module"})
+    files = read_submission(directory, uses_modules(spec))
     level = spec["id"]
     if "boss" in spec:
         url = "/v1/bosses/" + level

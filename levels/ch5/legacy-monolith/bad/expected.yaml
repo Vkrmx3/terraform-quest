@@ -1,0 +1,3 @@
+delete-all: [checks, Replace the flat declarations]
+flat-only: [checks, Replace the flat declarations]
+one-missing-move: [checks, Preserve every original bucket]

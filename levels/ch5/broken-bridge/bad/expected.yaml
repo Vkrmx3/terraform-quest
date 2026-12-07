@@ -1,0 +1,4 @@
+guarded-replacement: [plan, Instance cannot be destroyed]
+masked-name: [checks, hiding a wrong name]
+no-order: [checks, explicitly depend]
+unprotected: [checks, prevent_destroy]

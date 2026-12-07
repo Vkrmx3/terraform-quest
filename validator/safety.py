@@ -99,15 +99,16 @@ def calls(expr, name, argument):
     )
 
 
-def state_blocks(body, policy, records):
-    def parts(block):
-        labels = [literal(n) for n in block.children[1:-1] if n.data != "new_line_or_comment"]
-        return (
-            traversal(block.children[0]),
-            labels,
-            [n for n in block.children[-1].children if n.data != "new_line_or_comment"],
-        )
+def parts(block):
+    labels = [literal(n) for n in block.children[1:-1] if n.data != "new_line_or_comment"]
+    return (
+        traversal(block.children[0]),
+        labels,
+        [n for n in block.children[-1].children if n.data != "new_line_or_comment"],
+    )
 
+
+def state_blocks(body, policy, records):
     for block in body.children:
         if block.data == "new_line_or_comment":
             continue
@@ -158,6 +159,114 @@ def state_blocks(body, policy, records):
                     raise Rejected(f"{key} must be a plain literal quest value.")
             values[key] = value
         records.append({"kind": kind, "name": name, "child": False, "instances": 1, **values})
+
+
+def attributes(fields, permitted):
+    values = {}
+    for field in fields:
+        if field.data != "attribute":
+            raise Rejected("This quest does not allow that nested block.")
+        name = traversal(field.children[0])
+        if name not in permitted or name in values:
+            raise Rejected(f"Unexpected or duplicate Production attribute: {name}.")
+        values[name] = field.children[-1]
+    return values
+
+
+def name_list(expr, pattern, field):
+    node = term(expr)
+    if node.data != "tuple":
+        raise Rejected(f"{field} requires a literal list of direct names.")
+    names = [
+        traversal(n) if isinstance(n, Tree) else ""
+        for n in node.children
+        if getattr(n, "data", "") != "new_line_or_comment"
+    ]
+    if any(not re.fullmatch(pattern, n) for n in names) or len(names) != len(set(names)):
+        raise Rejected(f"{field} requires distinct direct names.")
+    return names
+
+
+def production_blocks(body, policy, child, records):
+    ident = r"[a-z][a-z0-9_]*"
+    address = rf"aws_s3_bucket\.{ident}"
+    inputs = {"hall"} if policy == "hall" else {"records", "assets"}
+    for block in body.children:
+        if block.data == "new_line_or_comment":
+            continue
+        if block.data != "block":
+            raise Rejected("Use only quest declarations.")
+        kind, labels, fields = parts(block)
+        if any(not re.fullmatch(ident, label or "") for label in labels):
+            raise Rejected("Use literal resource, variable or module names.")
+        name = labels[-1] if labels else ""
+        row = {"kind": kind, "name": name, "instances": 1, "child": child}
+        if kind == "resource" and len(labels) == 2 and labels[0] == "aws_s3_bucket":
+            row["name"] = "aws_s3_bucket." + name
+            nested = [f for f in fields if f.data == "block"]
+            if nested:
+                if (
+                    policy != "bridge"
+                    or len(nested) != 1
+                    or parts(nested[0])[:2] != ("lifecycle", [])
+                ):
+                    raise Rejected("Only a single Bridge lifecycle block is allowed.")
+                for key, expr in attributes(
+                    parts(nested[0])[2],
+                    {"prevent_destroy", "create_before_destroy", "ignore_changes"},
+                ).items():
+                    if key == "ignore_changes":
+                        row[key] = name_list(expr, "bucket|tags", key)
+                    else:
+                        row[key] = traversal(expr)
+                        if row[key] not in {"true", "false"}:
+                            raise Rejected(f"{key} must be a literal boolean.")
+            attrs = attributes(
+                [f for f in fields if f.data != "block"],
+                {"bucket", "depends_on"} if policy == "bridge" else {"bucket"},
+            )
+            if "depends_on" in attrs:
+                row["depends_on"] = name_list(attrs["depends_on"], address, "depends_on")
+            if "bucket" in attrs:
+                value = literal(attrs["bucket"])
+                if not re.fullmatch(r"[a-z0-9-]{1,63}", value or ""):
+                    value = traversal(attrs["bucket"])
+                    if not child or value not in {"var." + k for k in inputs}:
+                        raise Rejected("Use a literal bucket name or a direct child input.")
+                row["bucket"] = value
+        elif policy != "bridge" and not child and kind == "module" and len(labels) == 1:
+            attrs = attributes(fields, inputs | {"source"})
+            if "source" not in attrs or literal(attrs.pop("source")) != "./" + MODULE_DIR:
+                raise Rejected("Use the literal local source ./modules/bucket.")
+            if sum(r["kind"] == kind for r in records) >= 2:
+                raise Rejected("Use at most two root module calls.")
+            row["inputs"] = {k: literal(expr) for k, expr in attrs.items()}
+            if any(not re.fullmatch(r"[a-z0-9-]{1,63}", v or "") for v in row["inputs"].values()):
+                raise Rejected("Module inputs must be literal quest bucket names.")
+        elif (
+            policy != "bridge"
+            and child
+            and kind == "variable"
+            and labels == [name]
+            and name in inputs
+        ):
+            attrs = attributes(fields, {"type"})
+            if "type" not in attrs or traversal(attrs["type"]) != "string":
+                raise Rejected("Declare a string input in the shared module.")
+        elif policy != "bridge" and not child and kind == "moved" and not labels:
+            attrs = attributes(fields, {"from", "to"})
+            for key, pattern in (("from", address), ("to", rf"module\.{ident}\.{address}")):
+                value = traversal(attrs[key]) if key in attrs else ""
+                if not re.fullmatch(pattern, value):
+                    raise Rejected(
+                        "Move a direct root bucket address to a direct module bucket address."
+                    )
+                row[key] = value
+            if sum(r["kind"] == kind for r in records) >= 2 * len(inputs):
+                raise Rejected("Too many moved declarations for this fixture.")
+        else:
+            raise Rejected(f"The {kind} declaration is not allowed in this Production quest.")
+        records.append(row)
 
 
 def scale_blocks(body, policy, child, variables, records, allowed_calls):
@@ -295,6 +404,8 @@ def check_hcl(
     scale_calls = set()
     if policy in {"archive", "backend", "drift"}:
         state_blocks(body, policy, records)
+    elif policy in {"bridge", "hall", "monolith"}:
+        production_blocks(body, policy, child, records)
     elif policy:
         scale_blocks(body, policy, child, variables, records, scale_calls)
     for item in [] if policy else body.children:
@@ -385,7 +496,7 @@ def scan(
     policy=None,
     caller=None,
 ) -> dict:
-    modules = policy in {"module", "locked_module"}
+    modules = policy in {"module", "locked_module", "hall", "monolith"}
     check_files(files, modules)
     if policy == "locked_module":
         if not caller or any(not name.startswith(MODULE_DIR + "/") for name in files):
@@ -426,7 +537,12 @@ def scan(
     )
     if total > MAX_INSTANCES:
         raise Rejected(f"A quest may plan at most {MAX_INSTANCES} resource and data instances.")
-    if policy in {"archive", "backend", "drift"}:
+    if policy == "bridge":
+        names = {r["name"] for r in records}
+        for r in records:
+            if set(r.get("depends_on", [])) - (names - {r["name"]}):
+                raise Rejected("depends_on must refer to other declared resources in this quest.")
+    if policy in {"archive", "backend", "drift", "bridge", "hall", "monolith"}:
         bindings["state"] = records
     elif policy:
         bindings["scale"] = records

@@ -9,6 +9,13 @@ MAX_GUILDS = 4
 NAME = re.compile(r"[a-z][a-z0-9_-]{0,62}\.(?:tf|txt|tftpl)")
 
 
+def uses_modules(spec):
+    return spec.get("scale_policy") in {"module", "locked_module"} or spec.get("state_policy") in {
+        "hall",
+        "monolith",
+    }
+
+
 class Rejected(ValueError):
     """A submission cannot be safely processed."""
 

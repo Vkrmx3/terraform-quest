@@ -1,0 +1,49 @@
+{
+  "version": 4,
+  "terraform_version": "1.9.8",
+  "serial": 2,
+  "lineage": "7b7cc398-f68c-4bd0-9f35-000000000002",
+  "outputs": {},
+  "resources": [
+    {
+      "mode": "managed",
+      "type": "aws_s3_bucket",
+      "name": "dev_hall",
+      "provider": "provider[\"registry.terraform.io/hashicorp/aws\"]",
+      "instances": [
+        {
+          "schema_version": 0,
+          "attributes": {
+            "id": "quest-hall-dev",
+            "bucket": "quest-hall-dev",
+            "acl": "private",
+            "force_destroy": false,
+            "tags": {},
+            "tags_all": {}
+          },
+          "sensitive_attributes": []
+        }
+      ]
+    },
+    {
+      "mode": "managed",
+      "type": "aws_s3_bucket",
+      "name": "prod_hall",
+      "provider": "provider[\"registry.terraform.io/hashicorp/aws\"]",
+      "instances": [
+        {
+          "schema_version": 0,
+          "attributes": {
+            "id": "quest-hall-prod",
+            "bucket": "quest-hall-prod",
+            "acl": "private",
+            "force_destroy": false,
+            "tags": {},
+            "tags_all": {}
+          },
+          "sensitive_attributes": []
+        }
+      ]
+    }
+  ]
+}

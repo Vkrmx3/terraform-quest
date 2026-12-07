@@ -266,6 +266,67 @@ def state_contract(request, records, files):
     return None
 
 
+def production_error(plan, changes, records, seed, bridge):
+    original = {r["name"]: r["instances"][0]["attributes"]["id"] for r in seed["resources"]}
+    config = plan.get("configuration", {}).get("root_module", {})
+    expected = {}
+    if bridge:
+        by_name = {r["name"]: r for r in records}
+        span = by_name.get("aws_s3_bucket.span", {})
+        if any(
+            by_name.get("aws_s3_bucket." + k, {}).get("bucket") != v for k, v in original.items()
+        ):
+            return "Declare the recorded bucket names; hiding a wrong name is not a repair."
+        if span.get("prevent_destroy") != "true" or "bucket" in span.get("ignore_changes", []):
+            return "Protect the live span with prevent_destroy = true; do not ignore its identity."
+        declared = next(
+            (r for r in config.get("resources", []) if r["address"] == "aws_s3_bucket.span"), {}
+        )
+        if declared.get("depends_on") != ["aws_s3_bucket.anchor"]:
+            return "Make the span explicitly depend on the anchor; a no-op cannot prove ordering."
+        expected = {"aws_s3_bucket." + k: (None, v) for k, v in original.items()}
+    else:
+        calls = {r["name"]: r["inputs"] for r in records if r["kind"] == "module"}
+        cfg_calls = config.get("module_calls", {})
+        if (
+            set(calls) != {"dev", "prod"}
+            or set(cfg_calls) != set(calls)
+            or any(c.get("source") != "./modules/bucket" for c in cfg_calls.values())
+        ):
+            return "Replace the flat declarations with dev and prod calls to one ./modules/bucket blueprint."
+        inputs = {}
+        for old, bucket in original.items():
+            env, kind = old.split("_", 1)
+            inputs.setdefault(env, {})[kind] = bucket
+            expected[f"module.{env}.aws_s3_bucket.{kind}"] = ("aws_s3_bucket." + old, bucket)
+        if calls != inputs:
+            return "Pass each environment its original bucket names as distinct module inputs."
+        kinds = set(inputs["dev"])
+        child = {
+            r["name"]: r.get("bucket") for r in records if r["kind"] == "resource" and r["child"]
+        }
+        if child != {"aws_s3_bucket." + k: "var." + k for k in kinds}:
+            return "Define each bucket once in the shared child and use its corresponding input."
+    if {r["address"] for r in changes} != set(expected) or len(changes) != len(expected):
+        return "Preserve every original bucket. Check the addresses; creates and destroys are not a refactor."
+    for r in changes:
+        old, bucket = expected[r["address"]]
+        change = r["change"]
+        if (
+            r.get("previous_address") != old
+            or change["actions"] != ["no-op"]
+            or any(
+                (change.get(side) or {}).get(key) != bucket
+                for side in ("before", "after")
+                for key in ("id", "bucket")
+            )
+        ):
+            return (
+                f"Keep {bucket} unchanged at {r['address']}; check the move and the plan actions."
+            )
+    return None
+
+
 def check_plan(
     plan: dict, checks: list[dict], bindings=None, variables=None, seed=None
 ) -> list[str]:
@@ -284,7 +345,13 @@ def check_plan(
     if max(len(changes), len(addresses)) > MAX_INSTANCES:
         return [f"A quest may plan at most {MAX_INSTANCES} resource and data instances."]
     for check in checks:
-        if check["type"] == "seed_noop":
+        if check["type"] in {"protected_bridge", "module_moves"}:
+            error = production_error(
+                plan, changes, bindings["state"], seed, check["type"] == "protected_bridge"
+            )
+            if error:
+                failures.append(error)
+        elif check["type"] == "seed_noop":
             address, bucket = seed_identity(seed)
             if not (
                 len(changes) == 1

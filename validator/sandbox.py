@@ -9,7 +9,7 @@ import tomllib
 from contextlib import contextmanager
 from pathlib import Path
 
-from .inputs import Rejected, check_files
+from .inputs import Rejected, check_files, uses_modules
 
 ROOT = Path(__file__).resolve().parents[1]
 POLICY = ROOT / "tools" / "policy"
@@ -190,7 +190,7 @@ def run_worker(request: dict) -> dict:
 def submit(spec: dict, files: dict[str, str]) -> dict:
     policy = spec.get("scale_policy")
     try:
-        check_files(files, policy in {"module", "locked_module"})
+        check_files(files, uses_modules(spec))
     except (Rejected, UnicodeError) as exc:
         return failure("safety", str(exc), "fail")
     request = {

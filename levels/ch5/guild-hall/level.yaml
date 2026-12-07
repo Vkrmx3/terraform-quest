@@ -1,0 +1,20 @@
+schema_version: 1
+id: L10
+chapter: 5
+title: Guild Hall
+goal: Move dev_hall and prod_hall to bucket hall in modules dev and prod. Use ./modules/bucket with input hall (quest-hall-dev or quest-hall-prod). Preserve both IDs.
+story: Two guild halls need separate ledgers but share the same blueprint.
+concept_card: A moved block maps an old address to a new one. The plan can then keep the object instead of destroying and recreating it.
+concepts: [environments, shared modules, moved blocks]
+starter_code: starter/main.tf
+reference_solution: solution
+fixtures: fixtures
+state_policy: hall
+allowed_resources: [aws_s3_bucket]
+checks: [{type: module_moves}]
+hints:
+  - Use the selector for the root orders and the shared child. Keep both original bucket names.
+  - Give the child a string input hall and one aws_s3_bucket.hall using var.hall.
+  - In the root, move aws_s3_bucket.dev_hall to module.dev.aws_s3_bucket.hall. Map prod separately.
+tiers: {guided: commented_starter, standard: starter, expert: empty}
+trial: null

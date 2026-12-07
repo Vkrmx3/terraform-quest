@@ -1,0 +1,47 @@
+schema_version: 1
+id: B05
+chapter: 5
+title: The Legacy Monolith
+goal: Move all four flat buckets to dev/prod calls of ./modules/bucket. Use records and assets as child labels and inputs. Preserve every original ID with a moved block.
+story: One ledger per environment became four copied declarations. The last proposed rewrite would erase their history.
+concept_card: Matching names are not matching Terraform addresses. A refactor must account for every existing binding.
+concepts: [module refactoring, state identity, plan evidence, declarative moves]
+starter_code: starter/main.tf
+reference_solution: solution
+fixtures: fixtures
+state_policy: monolith
+allowed_resources: [aws_s3_bucket]
+checks: [{type: module_moves}]
+hints:
+  - Inventory each old address before touching its declaration. Start with one environment.
+  - One child declares records and assets from string inputs. Both callers use it with their own original names.
+  - Map aws_s3_bucket.prod_records to module.prod.aws_s3_bucket.records. Repeat for the other three identities.
+tiers: {guided: commented_starter, standard: starter, expert: empty}
+trial: null
+boss:
+  symptom: The guild wants two environments, but the refactor plan would discard four working buckets.
+  log: |
+    A. Actual starter structure: four flat buckets (dev_records, dev_assets, prod_records, prod_assets); no module calls. Names repeat the same two roles in each environment.
+
+    B. Actual offline plan for the proposed module rewrite with no moves (not the flat starter):
+    Plan: 4 to add, 0 to change, 4 to destroy.
+    Example: aws_s3_bucket.dev_assets -> delete; module.dev.aws_s3_bucket.assets -> create.
+
+    C. The guild handover is a staged story. The four identities come from a synthetic ledger, not live AWS.
+  evidence:
+    - prompt: What is duplicated in the original root?
+      choices: [A provider per region, Two bucket roles per environment with no module, Only a lock table]
+      answer: 1
+    - prompt: What happens in the rewrite without moves?
+      choices: [Four existing bindings are lost and four creates proposed, Four safe renames, Only tags change]
+      answer: 0
+  causes:
+    - prompt: Why are identical bucket names insufficient?
+      choices: [Names disable locking, Modules disable state, The new addresses lack the old bindings]
+      answer: 2
+    - prompt: What should moved declarations record?
+      choices: [New bucket names, Each old address and its intended new address, The provider version]
+      answer: 1
+    - prompt: How does the older state mv approach differ?
+      choices: [It edits one state immediately; moved records reusable intent, It previews HCL without editing state, It imports a new cloud object]
+      answer: 0

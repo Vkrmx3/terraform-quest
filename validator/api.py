@@ -17,7 +17,7 @@ from pydantic import BaseModel, BeforeValidator, ConfigDict, ValidationError
 from starlette.exceptions import HTTPException
 
 from . import sandbox
-from .inputs import CHILD_FILE, MAX_BYTES, Rejected, TooLarge, check_files
+from .inputs import CHILD_FILE, MAX_BYTES, Rejected, TooLarge, check_files, uses_modules
 from .levels import LEVELS, load_level
 from .placement import Placement
 
@@ -249,6 +249,8 @@ def boss_phase(root, spec, tier, phase):
         view["goal"] = spec["goal"]
         if spec.get("scale_policy") == "locked_module":
             view.update(edit_file=CHILD_FILE, readonly_files={"main.tf": spec["caller_text"]})
+        elif spec.get("state_policy") == "monolith":
+            view["extra_files"] = {CHILD_FILE: starter(root, spec, tier, "starter/" + CHILD_FILE)}
     else:
         questions = spec["boss"]["evidence" if phase == 1 else "causes"]
         view["questions"] = [{k: q[k] for k in ("prompt", "choices")} for q in questions]
@@ -294,7 +296,7 @@ def level(level_id: str, tier: Tier = "standard"):
                 concept_card=spec.get("concept_card", ", ".join(spec["concepts"])),
                 hint=reveal(spec, tier, 0),
             )
-    if spec.get("scale_policy") == "module":
+    if spec.get("scale_policy") == "module" or spec.get("state_policy") == "hall":
         view["extra_files"] = {
             CHILD_FILE: starter(root, spec, tier, "starter/" + CHILD_FILE)
             if tier != "expert"
@@ -375,7 +377,7 @@ def fix(level_id: str, body: Annotated[Repair, Depends(json_body(Repair, MAX_JSO
 
 def grade_files(spec, files):
     try:
-        check_files(files, spec.get("scale_policy") in {"module", "locked_module"})
+        check_files(files, uses_modules(spec))
     except TooLarge as exc:
         raise problem(413, "too_large", str(exc)) from exc
     except Rejected as exc:

@@ -3,7 +3,7 @@ import json
 import sys
 from pathlib import Path
 
-from .inputs import read_submission
+from .inputs import read_submission, uses_modules
 from .levels import find_level
 from .sandbox import failure, submit
 
@@ -27,9 +27,7 @@ def main() -> int:
     try:
         result = submit(
             spec,
-            read_submission(
-                args.directory, spec.get("scale_policy") in {"module", "locked_module"}
-            ),
+            read_submission(args.directory, uses_modules(spec)),
         )
     except (OSError, ValueError) as exc:
         result = failure("safety", str(exc), "fail")

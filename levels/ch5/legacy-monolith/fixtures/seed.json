@@ -1,0 +1,89 @@
+{
+  "version": 4,
+  "terraform_version": "1.9.8",
+  "serial": 3,
+  "lineage": "7b7cc398-f68c-4bd0-9f35-000000000003",
+  "outputs": {},
+  "resources": [
+    {
+      "mode": "managed",
+      "type": "aws_s3_bucket",
+      "name": "dev_records",
+      "provider": "provider[\"registry.terraform.io/hashicorp/aws\"]",
+      "instances": [
+        {
+          "schema_version": 0,
+          "attributes": {
+            "id": "quest-dev-records",
+            "bucket": "quest-dev-records",
+            "acl": "private",
+            "force_destroy": false,
+            "tags": {},
+            "tags_all": {}
+          },
+          "sensitive_attributes": []
+        }
+      ]
+    },
+    {
+      "mode": "managed",
+      "type": "aws_s3_bucket",
+      "name": "dev_assets",
+      "provider": "provider[\"registry.terraform.io/hashicorp/aws\"]",
+      "instances": [
+        {
+          "schema_version": 0,
+          "attributes": {
+            "id": "quest-dev-assets",
+            "bucket": "quest-dev-assets",
+            "acl": "private",
+            "force_destroy": false,
+            "tags": {},
+            "tags_all": {}
+          },
+          "sensitive_attributes": []
+        }
+      ]
+    },
+    {
+      "mode": "managed",
+      "type": "aws_s3_bucket",
+      "name": "prod_records",
+      "provider": "provider[\"registry.terraform.io/hashicorp/aws\"]",
+      "instances": [
+        {
+          "schema_version": 0,
+          "attributes": {
+            "id": "quest-prod-records",
+            "bucket": "quest-prod-records",
+            "acl": "private",
+            "force_destroy": false,
+            "tags": {},
+            "tags_all": {}
+          },
+          "sensitive_attributes": []
+        }
+      ]
+    },
+    {
+      "mode": "managed",
+      "type": "aws_s3_bucket",
+      "name": "prod_assets",
+      "provider": "provider[\"registry.terraform.io/hashicorp/aws\"]",
+      "instances": [
+        {
+          "schema_version": 0,
+          "attributes": {
+            "id": "quest-prod-assets",
+            "bucket": "quest-prod-assets",
+            "acl": "private",
+            "force_destroy": false,
+            "tags": {},
+            "tags_all": {}
+          },
+          "sensitive_attributes": []
+        }
+      ]
+    }
+  ]
+}
