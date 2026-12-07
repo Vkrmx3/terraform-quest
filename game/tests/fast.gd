@@ -1,0 +1,214 @@
+extends SceneTree
+
+const Api := preload("res://quest_api.gd")
+const Save := preload("res://save_store.gd")
+const View := preload("res://grade_view.gd")
+const Village := preload("res://village.tscn")
+var failed := false
+
+
+class CannedApi:
+	extends Node
+	signal release
+	var submissions := 0
+	var sent_cursor := ""
+
+	func fetch_level(tier: String) -> Dictionary:
+		var data := {
+			"id": "L01", "tier": tier, "goal": "Goal", "starter_code": "starter", "hint_count": 3
+		}
+		if tier == "guided":
+			data.starter_code = "# teaching note\nstarter"
+			data.hint = {
+				"hint": "first", "cursor": "receipt-A", "remaining": 2, "layer": 1, "xp_cost": 1
+			}
+		elif tier == "expert":
+			data.starter_code = ""
+			data.hint_count = 0
+		return {"ok": true, "data": data}
+
+	func next_hint(_tier: String, cursor: String) -> Dictionary:
+		sent_cursor = cursor
+		return {
+			"ok": true,
+			"data":
+			{"hint": "second", "cursor": "receipt-B", "remaining": 1, "layer": 2, "xp_cost": 1}
+		}
+
+	func submit(_tier: String, _source: String) -> Dictionary:
+		submissions += 1
+		await release
+		return {
+			"ok": true,
+			"data":
+			{
+				"passed": false,
+				"stages": [{"name": "checks", "status": "fail", "message": "wrong name"}]
+			}
+		}
+
+
+func check(ok: bool, message: String) -> void:
+	if not ok:
+		failed = true
+		printerr("FAIL: ", message)
+
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+
+func _test_save(dir: String) -> void:
+	var store := Save.new(dir)
+	var data := Save.fresh()
+	data.tier = "standard"
+	data.completed = ["test-level"]
+	data.drafts = {"L01": {"standard": "# draft\n"}}
+	data.hints_used = {"L01": 2}
+	check(store.store(data) == OK, "first save")
+	data.drafts.L01.standard = "updated\n"
+	check(store.store(data) == OK and store.load_data() == data, "atomic replacement round trip")
+	var names := DirAccess.get_files_at(dir)
+	check(names.size() == 1, "one published save after replacement")
+	var prior := dir.path_join("save-0000000000000001.json")
+	FileAccess.open(prior, FileAccess.WRITE).store_string(JSON.stringify(Save.fresh()))
+	check(store.load_data() == data, "newest complete save wins after interrupted pruning")
+	DirAccess.remove_absolute(prior)
+	FileAccess.open(dir.path_join("pending-0.tmp"), FileAccess.WRITE).store_string("{")
+	check(store.load_data() == data, "ignore abandoned partial write")
+	var future := data.duplicate(true)
+	future.version = 99
+	for text in ["{bad", JSON.stringify(future), '{"version":1,"tier":"guided","completed":false}']:
+		FileAccess.open(dir.path_join(names[0]), FileAccess.WRITE).store_string(text)
+		check(store.load_data() == Save.fresh(), "ignore corrupt or unsupported save: " + text)
+
+
+func _test_feedback() -> void:
+	var raw := "the real diagnostic"
+	for name_of_stage in ["safety", "fmt", "init", "validate", "plan", "show", "checks", "sandbox"]:
+		var row := {
+			"name": name_of_stage,
+			"status": "error" if name_of_stage == "sandbox" else "fail",
+			"message": "context",
+			"output": raw
+		}
+		var reply := View.present({"passed": false, "stages": [row]}, true)
+		check(
+			(
+				not reply.complete
+				and name_of_stage in reply.text
+				and raw in reply.text
+				and "Keeper:" in reply.text
+			),
+			name_of_stage + " diagnostic"
+		)
+	var rows := [
+		{
+			"name": "plan",
+			"status": "pass",
+			"output":
+			"# aws_s3_bucket.test will be created\nPlan: 1 to add, 0 to change, 0 to destroy."
+		},
+		{"name": "show", "status": "pass"},
+		{"name": "checks", "status": "pass"}
+	]
+	var passed := {"passed": true, "stages": rows}
+	var preview := View.present(passed, false)
+	check(
+		(
+			not preview.complete
+			and "1 to add" in preview.text
+			and "aws_s3_bucket.test" in preview.text
+			and "checks" not in preview.text
+		),
+		"Plan is preview only"
+	)
+	check(View.present(passed, true).complete, "passing Apply permits rebuild")
+	check(
+		not View.present({"passed": true, "stages": []}, true).complete,
+		"invalid pass is not completion"
+	)
+	var busy := Api.decode(HTTPRequest.RESULT_SUCCESS, 409, '{"code":"busy"}'.to_utf8_buffer())
+	check(not busy.ok and "checker is busy" in busy.message, "busy reply")
+	var offline := Api.decode(HTTPRequest.RESULT_CANT_CONNECT, 0, PackedByteArray())
+	check(not offline.ok and "Start the game launcher" in offline.message, "unreachable")
+
+
+func _run() -> void:
+	var dir := OS.get_cmdline_user_args()[0]
+	_test_save(dir.path_join("save"))
+	_test_feedback()
+	var village := Village.instantiate()
+	village.save = Save.new(dir.path_join("ui"))
+	var scroll = village.get_node("HUD/Scroll")
+	var old = scroll.get_node("Api")
+	scroll.remove_child(old)
+	old.free()
+	var api := CannedApi.new()
+	api.name = "Api"
+	scroll.add_child(api)
+	root.add_child(village)
+	var interact := InputEventKey.new()
+	interact.keycode = KEY_E
+	interact.pressed = true
+	village._input(interact)
+	check(not village.talking and not scroll.visible, "keeper is out of range at spawn")
+	Input.action_press("ui_right")
+	village._physics_process(0.55)
+	Input.action_release("ui_right")
+	village._input(interact)
+	village._physics_process(0)
+	check(
+		village.talking and "harvest" in village.get_node("HUD/Prompt").text,
+		"walk to keeper and hear dialogue"
+	)
+	village._input(interact)
+	check(scroll.visible and scroll.loaded, "second interaction opens the Scroll")
+	check(
+		scroll.get_node("%Editor").text.begins_with("#") and scroll.cursor == "receipt-A",
+		"guided starter and receipt"
+	)
+	await scroll.hint()
+	check(
+		(
+			api.sent_cursor == "receipt-A"
+			and scroll.data.hints_used.L01 == 2
+			and "XP quote" in scroll.get_node("%Output").text
+		),
+		"next layer uses server receipt"
+	)
+	await scroll._switch_tier(1)
+	check(
+		scroll.get_node("%Editor").text == "starter" and scroll.cursor == "",
+		"Standard starter and fresh cursor"
+	)
+	scroll.get_node("%Editor").text = "my own draft"
+	scroll._edited()
+	await scroll._switch_tier(2)
+	check(
+		scroll.get_node("%Editor").text == "" and not scroll.get_node("%Hint").visible,
+		"Expert gets an empty file and no hints"
+	)
+	await scroll._switch_tier(1)
+	check(scroll.get_node("%Editor").text == "my own draft", "return to draft for its own tier")
+	scroll.grade(true)
+	check(
+		scroll.get_node("%Plan").disabled and scroll.get_node("%Apply").disabled,
+		"grade locks both buttons"
+	)
+	await scroll.grade(false)
+	check(api.submissions == 1, "second grade never dispatched")
+	api.release.emit()
+	check(
+		(
+			not scroll.busy
+			and not scroll.get_node("%Plan").disabled
+			and village.save.load_data().completed.is_empty()
+		),
+		"failed Apply unlocks buttons without completing"
+	)
+	if not failed:
+		print(
+			"M3 fast: save integrity, stage feedback, tier drafts, hint receipts and single flight passed."
+		)
+	quit(1 if failed else 0)

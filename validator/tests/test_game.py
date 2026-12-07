@@ -1,0 +1,98 @@
+import ctypes
+import json
+import socket
+import subprocess
+import time
+from ctypes.wintypes import DWORD, HANDLE
+
+import pytest
+
+from tools import play
+from validator.inputs import read_submission
+from validator.levels import LEVELS
+
+
+def memory_bytes(process):
+    class Counters(ctypes.Structure):
+        _fields_ = [
+            ("cb", DWORD),
+            ("faults", DWORD),
+            ("peak_ws", ctypes.c_size_t),
+            ("ws", ctypes.c_size_t),
+            ("quotas_and_pagefile", ctypes.c_size_t * 6),
+            ("private", ctypes.c_size_t),
+        ]
+
+    counters = Counters()
+    counters.cb = ctypes.sizeof(counters)
+    if not ctypes.windll.kernel32.K32GetProcessMemoryInfo(
+        HANDLE(int(process._handle)), ctypes.byref(counters), counters.cb
+    ):
+        raise ctypes.WinError()
+    return counters.ws, counters.private
+
+
+def engine(tmp_path, script, marker, timeout):
+    args = [
+        play.executable(),
+        "--headless",
+        "--path",
+        play.GAME,
+        "--script",
+        f"res://tests/{script}.gd",
+        "--",
+        tmp_path,
+    ]
+    log = tmp_path / "engine.log"
+    peak_ws = peak_private = samples = 0
+    with (
+        log.open("wb") as out,
+        subprocess.Popen(args, stdout=out, stderr=subprocess.STDOUT) as proc,
+    ):
+        deadline = time.monotonic() + timeout
+        try:
+            while proc.poll() is None and time.monotonic() < deadline:
+                if (tmp_path / "grading").is_file() and proc.poll() is None:
+                    ws, private = memory_bytes(proc)
+                    peak_ws, peak_private = max(ws, peak_ws), max(private, peak_private)
+                    samples += 1
+                time.sleep(0.1)
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+                proc.wait()
+    text = log.read_text(encoding="utf-8", errors="replace")
+    print(text.strip())
+    assert proc.returncode == 0 and marker in text and "ERROR:" not in text, text[-4000:]
+    return peak_ws, peak_private, samples
+
+
+def test_headless_save_feedback_tiers_hints_and_double_click(tmp_path):
+    engine(tmp_path, "fast", "M3 fast:", 25)
+
+
+def test_launcher_leaves_an_existing_listener_alone(monkeypatch):
+    with socket.socket() as other:
+        other.bind((play.HOST, 0))
+        other.listen()
+        monkeypatch.setattr(play, "PORT", other.getsockname()[1])
+        with pytest.raises(RuntimeError, match="No process was stopped"), play.checker():
+            pytest.fail("Must not use an already-owned listener.")
+        with socket.create_connection(other.getsockname(), timeout=1):
+            pass
+
+
+@pytest.mark.slow
+def test_real_grades_from_headless_godot_scroll(tmp_path):
+    root = LEVELS / "ch1" / "storehouse"
+    cases = {
+        "solution": read_submission(root / "solution")["main.tf"],
+        "misspelled-argument": read_submission(root / "bad" / "misspelled-argument")["main.tf"],
+    }
+    (tmp_path / "cases.json").write_text(json.dumps(cases), encoding="utf-8")
+    with play.checker():
+        ws, private, samples = engine(tmp_path, "real_grades", "M3 E2E:", 95)
+    assert samples and ws and private
+    print(
+        f"Godot during grades: max working set {ws} bytes; private commit {private} bytes ({samples} samples)."
+    )
