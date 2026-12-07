@@ -3,6 +3,8 @@ extends SceneTree
 const Village := preload("res://village.tscn")
 const Save := preload("res://save_store.gd")
 const BossRun := preload("res://tests/boss_run.gd")
+const QuizRun := preload("res://tests/quiz_run.gd")
+const SIZES := [Vector2i(960, 640), Vector2i(971, 692), Vector2i(1152, 648), Vector2i.ZERO]
 var village
 var scroll
 var temp: String
@@ -31,15 +33,38 @@ func _check_layout() -> void:
 		controls.append(scroll.get_node("%" + id))
 	for path in ["Pick", "Pager/Back", "Pager/Next"]:
 		controls.append(scroll.get_node("%Questions").get_node(path))
+	_check_controls(panel, controls)
+	if scroll.phase == 1 and not scroll.case_log.is_empty():
+		var book: RichTextLabel = scroll.get_node("%Brief")
+		var notes: Control = scroll.get_node("%Workspace")
+		_check(book.size.y > notes.size.y, "casebook is smaller than the field notes")
+		print(
+			(
+				"Casebook/notes: %d/%d logical px; %d visible lines"
+				% [book.size.y, notes.size.y, book.get_visible_line_count()]
+			)
+		)
+
+
+func _check_journal() -> void:
+	var panel: Rect2 = village.journal.get_global_rect()
+	_check(root.get_visible_rect().encloses(panel), "journal falls outside viewport")
+	_check(not village.get_node("HUD/Settings").visible, "settings covers journal")
+	var controls: Array = village.journal.find_children("*", "Label", true, false)
+	controls.append_array(village.journal.find_children("*", "Button", true, false))
+	_check_controls(panel, controls)
+
+
+func _check_controls(panel: Rect2, controls: Array) -> void:
 	var seen := {}
 	for item in controls:
 		if not item.is_visible_in_tree():
 			continue
 		var rect: Rect2 = item.get_global_rect()
-		_check(panel.encloses(rect), str(item.name) + " outside Scroll")
+		_check(panel.encloses(rect), str(item.name) + " outside panel")
 		for earlier in seen:
-			_check(not rect.intersects(seen[earlier]), "%s overlaps %s" % [item.name, earlier])
-		seen[item.name] = rect
+			_check(not rect.intersects(seen[earlier]), "%s overlaps %s" % [item.name, earlier.name])
+		seen[item] = rect
 
 
 func _capture(name_of_frame: String, size: Vector2i) -> void:
@@ -60,6 +85,8 @@ func _capture(name_of_frame: String, size: Vector2i) -> void:
 	)
 	if scroll.visible:
 		_check_layout()
+	elif village.journal.visible:
+		_check_journal()
 	# Read only Godot's rendered viewport, never the desktop or other applications.
 	var image := root.get_texture().get_image()
 	if not _check(image != null and not image.is_empty(), "no rendered pixels"):
@@ -81,6 +108,30 @@ func _interact() -> void:
 	interact.keycode = KEY_E
 	interact.pressed = true
 	village._input(interact)
+
+
+func _welcome(key: Dictionary) -> void:
+	var journal = village.journal
+	if not _check(journal.visible and journal.page == "menu", "missing first-run placement"):
+		return
+	await _capture("00a-welcome", SIZES[0])
+	await journal.primary()
+	for i in 6:
+		if i == 0:
+			await _capture("00b-first-question", SIZES[1])
+		if not _check(await QuizRun.answer(journal, key, true), "quiz answer was not recorded"):
+			return
+		if i == 0:
+			await _capture("00c-answer-recorded", SIZES[2])
+		await journal.primary()
+	if not _check(journal.page == "result" and scroll.data.tier == "expert", "missing result"):
+		return
+	await _capture("00d-placement-result", SIZES[0])
+	journal.get_node("%Tier").select(0)
+	journal.leave()
+	_check(
+		scroll.data.placement.intended_chapter == 3 and scroll.data.xp == 0, "override lost result"
+	)
 
 
 func _open_storehouse() -> void:
@@ -157,6 +208,10 @@ func _apply_frames(level: String, reference: String, first: int) -> void:
 	)
 	_check(scroll.data.completed.is_empty(), "completion recorded in memory")
 	_check(village.save.load_data().completed.is_empty(), "completion recorded in temporary save")
+	_check(
+		village.get_node("HUD/Progress").text.begins_with(Save.xp_text(scroll.data.xp) + " XP"),
+		"village header does not show earned XP"
+	)
 	await _capture("%02d-%srebuilt" % [first + 4, prefix], Vector2i(960, 640))
 
 
@@ -185,7 +240,6 @@ func _boss_tier(tier: int, first: int, choices: Array) -> void:
 		scroll.get_node("%Tier").select(tier)
 		await scroll._switch_tier(tier)
 	var name_of_tier: String = Save.TIERS[tier]
-	var sizes := [Vector2i(960, 640), Vector2i(971, 692), Vector2i(1152, 648)]
 	if tier == 2:
 		_check(
 			(
@@ -196,20 +250,26 @@ func _boss_tier(tier: int, first: int, choices: Array) -> void:
 			),
 			"Expert inherited another tier's evidence or hints"
 		)
-		await _capture("%02d-B01-expert-symptom" % first, sizes[0])
+		await _capture("%02d-B01-expert-symptom" % first, SIZES[0])
 		first += 1
 		await scroll.grade(false)
 	_check(scroll.phase == 1 and not scroll.case_log.is_empty(), "missing casebook")
-	await _capture("%02d-B01-%s-evidence" % [first, name_of_tier], sizes[tier])
+	var evidence := "%02d-B01-%s-evidence" % [first, name_of_tier]
+	await _capture(evidence, SIZES[tier])
+	if tier < 2:
+		for i in SIZES.size():
+			if i != tier:
+				var label := ["960x640", "971x692", "1152x648", "maximized"]
+				await _capture(evidence + "-" + label[i], SIZES[i])
 	if not _check(await BossRun.answer(scroll, choices[0]), "evidence choices did not advance"):
 		return
 	await _capture(
 		"%02d-B01-%s-causes" % [first + 1, name_of_tier],
-		Vector2i.ZERO if tier == 2 else sizes[(tier + 1) % 3]
+		Vector2i.ZERO if tier == 2 else SIZES[(tier + 1) % 3]
 	)
 	if not _check(await BossRun.answer(scroll, choices[1]), "cause choices did not advance"):
 		return
-	await _capture("%02d-B01-%s-fix" % [first + 2, name_of_tier], sizes[(tier + 2) % 3])
+	await _capture("%02d-B01-%s-fix" % [first + 2, name_of_tier], SIZES[(tier + 2) % 3])
 
 
 func _boss_failures(boss: Dictionary) -> void:
@@ -240,7 +300,10 @@ func _boss_failures(boss: Dictionary) -> void:
 		return
 	_check(village.boss_defeated and not scroll.visible, "boss never defeated")
 	_check(scroll.data.completed.is_empty(), "boss recorded in memory")
-	_check(village.save.load_data().completed.is_empty(), "boss recorded on disk")
+	_check(not DirAccess.dir_exists_absolute(village.save.folder), "screenshot wrote a save")
+	_check(village.journal.visible and village.journal.page == "ending", "ending did not open")
+	await _capture("36-chapter-ending", SIZES[0])
+	await village.journal.primary()
 	await _capture("35-B01-defeated", Vector2i(960, 640))
 
 
@@ -270,17 +333,10 @@ func _run() -> void:
 		return
 	temp = args[0]
 	var profile := temp.path_join("profile")
-	var reference := FileAccess.get_file_as_string(temp.path_join("reference.tf"))
-	var signpost := FileAccess.get_file_as_string(temp.path_join("signpost.tf"))
-	var boss: Dictionary = JSON.parse_string(
-		FileAccess.get_file_as_string(temp.path_join("boss.json"))
+	var cases: Dictionary = JSON.parse_string(
+		FileAccess.get_file_as_string(temp.path_join("cases.json"))
 	)
-	if (
-		reference.is_empty()
-		or signpost.is_empty()
-		or not boss.has("choices")
-		or DirAccess.dir_exists_absolute(profile)
-	):
+	if not cases.has_all(["L01", "L02", "boss", "quiz"]) or DirAccess.dir_exists_absolute(profile):
 		printerr("Refusing capture without a fresh temporary profile and reference fixture.")
 		quit(1)
 		return
@@ -289,9 +345,11 @@ func _run() -> void:
 	scroll = village.get_node("HUD/Scroll")
 	scroll.record_completion = false
 	root.add_child(village)
-	await _village_route(reference, signpost)
+	await _welcome(cases.quiz)
 	if not failed:
-		await _boss_route(boss)
+		await _village_route(cases.L01, cases.L02)
+	if not failed:
+		await _boss_route(cases.boss)
 	if not failed:
 		print("Window captures complete; no level recorded.")
 	quit(1 if failed else 0)

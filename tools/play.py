@@ -14,6 +14,7 @@ from pathlib import Path
 
 from validator.api import HOST, PORT, local_server
 from validator.levels import LEVELS, load_level
+from validator.placement import Placement
 
 ROOT = Path(__file__).resolve().parents[1]
 GAME = ROOT / "game"
@@ -74,6 +75,15 @@ def boss_cases():
     }
 
 
+def chapter_cases():
+    return {
+        "quiz": {q["id"]: q["choices"][q["answer"]] for q in Placement().by_id.values()},
+        "L01": (LEVELS / "ch1/storehouse/solution/main.tf").read_text(encoding="utf-8"),
+        "L02": (LEVELS / "ch1/signpost-square/solution/main.tf").read_text(encoding="utf-8"),
+        "boss": boss_cases(),
+    }
+
+
 def play(smoke=False, screenshots=None, grade_timing=None):
     godot = executable()
     if not godot.is_file():
@@ -100,13 +110,7 @@ def play(smoke=False, screenshots=None, grade_timing=None):
         elif screenshots is not None:
             frames = Path(temp) / "frames"
             frames.mkdir()
-            shutil.copyfile(
-                ROOT / "levels/ch1/storehouse/solution/main.tf", Path(temp) / "reference.tf"
-            )
-            shutil.copyfile(
-                ROOT / "levels/ch1/signpost-square/solution/main.tf", Path(temp) / "signpost.tf"
-            )
-            (Path(temp) / "boss.json").write_text(json.dumps(boss_cases()), encoding="utf-8")
+            (Path(temp) / "cases.json").write_text(json.dumps(chapter_cases()), encoding="utf-8")
             args += ["--script", "res://tests/screenshots.gd", "--", temp]
             marker, timeout = b"Window captures complete; no level recorded.", 260
         game = subprocess.Popen(
