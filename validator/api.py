@@ -43,6 +43,17 @@ class Hint(Body):
     cursor: str | None = None
 
 
+class Answers(Body):
+    phase: Literal[1, 2]
+    receipt: str
+    answers: list[int]
+
+
+class Repair(Body):
+    receipt: str
+    files: dict[str, str]
+
+
 def problem(status, code, message):
     return HTTPException(status, {"code": code, "message": message})
 
@@ -161,12 +172,15 @@ def level_entry(level_id):
 
 
 def summary(spec):
-    return {k: spec[k] for k in ("id", "chapter", "title")} | {"kind": "level"}
+    return {k: spec[k] for k in ("id", "chapter", "title")} | {
+        "kind": "boss" if "boss" in spec else "level"
+    }
 
 
 @app.get("/v1/levels")
 def levels():
-    return [summary(app.state.catalog[key][1]) for key in sorted(app.state.catalog)]
+    entries = [summary(spec) for _, spec in app.state.catalog.values()]
+    return sorted(entries, key=lambda e: (e["chapter"], e["kind"] == "boss", e["id"]))
 
 
 def receipt(level_id, tier, layer):
@@ -184,6 +198,39 @@ def reveal(spec, tier, index):
     }
 
 
+def boss_entry(level_id):
+    root, spec = level_entry(level_id)
+    if "boss" not in spec:
+        raise problem(404, "not_a_boss", "This quest does not have boss phases.")
+    return root, spec
+
+
+def starter(root, spec, tier):
+    source = (root / spec["starter_code"]).read_text(encoding="utf-8")
+    if tier == "guided":
+        return source
+    return "".join(dropwhile(lambda line: line.startswith("#"), source.splitlines(keepends=True)))
+
+
+def boss_phase(root, spec, tier, phase):
+    view = {"phase": phase, "receipt": receipt("boss/" + spec["id"], tier, phase)}
+    if phase == 3:
+        view["starter_code"] = starter(root, spec, tier)
+        view["goal"] = spec["goal"]
+    else:
+        questions = spec["boss"]["evidence" if phase == 1 else "causes"]
+        view["questions"] = [{k: q[k] for k in ("prompt", "choices")} for q in questions]
+        if phase == 1:
+            view["log"] = spec["boss"]["log"]
+    return view
+
+
+def require_phase(level_id, body, phase):
+    expected = receipt("boss/" + level_id, body.tier, phase)
+    if not body.receipt.isascii() or not hmac.compare_digest(body.receipt, expected):
+        raise problem(403, "phase_locked", "Complete the preceding phase on this tier first.")
+
+
 @app.get("/v1/levels/{level_id}")
 def level(level_id: str, tier: Tier = "standard"):
     root, spec = level_entry(level_id)
@@ -198,18 +245,22 @@ def level(level_id: str, tier: Tier = "standard"):
             if p.is_file() and not p.name.startswith(".")
         ),
     }
+    if "boss" in spec:
+        view.update(goal=spec["boss"]["symptom"], phase=1, fixtures=[])
+        if tier != "expert":
+            view.update(boss_phase(root, spec, tier, 1))
+        if tier == "guided":
+            view.update(
+                story=spec["story"], concept_card=spec["concept_card"], hint=reveal(spec, tier, 0)
+            )
+        return view
     if tier != "expert":
-        starter = (root / spec["starter_code"]).read_text(encoding="utf-8")
+        view["starter_code"] = starter(root, spec, tier)
         if tier == "guided":
             view.update(
                 story=spec["story"],
                 concept_card=spec.get("concept_card", ", ".join(spec["concepts"])),
                 hint=reveal(spec, tier, 0),
-                starter_code=starter,
-            )
-        else:
-            view["starter_code"] = "".join(
-                dropwhile(lambda line: line.startswith("#"), starter.splitlines(keepends=True))
             )
     return view
 
@@ -238,8 +289,37 @@ def hint(level_id: str, body: Annotated[Hint, Depends(json_body(Hint, 1024))]):
 @app.post("/v1/submissions")
 def submission(body: Annotated[Submission, Depends(json_body(Submission, MAX_JSON_BYTES))]):
     _, spec = level_entry(body.level_id)
+    if "boss" in spec:
+        raise problem(403, "phase_locked", "Use the boss repair route after both answer phases.")
+    return grade_files(spec, body.files)
+
+
+@app.post("/v1/bosses/{level_id}/evidence")
+def evidence(level_id: str, body: Annotated[Body, Depends(json_body(Body, 1024))]):
+    root, spec = boss_entry(level_id)
+    return boss_phase(root, spec, body.tier, 1)
+
+
+@app.post("/v1/bosses/{level_id}/answers")
+def answers(level_id: str, body: Annotated[Answers, Depends(json_body(Answers, 1024))]):
+    root, spec = boss_entry(level_id)
+    require_phase(level_id, body, body.phase)
+    questions = spec["boss"]["evidence" if body.phase == 1 else "causes"]
+    if body.answers != [q["answer"] for q in questions]:
+        return {"passed": False, "message": "Recheck the evidence and try your choices again."}
+    return {"passed": True, **boss_phase(root, spec, body.tier, body.phase + 1)}
+
+
+@app.post("/v1/bosses/{level_id}/fix")
+def fix(level_id: str, body: Annotated[Repair, Depends(json_body(Repair, MAX_JSON_BYTES))]):
+    _, spec = boss_entry(level_id)
+    require_phase(level_id, body, 3)
+    return grade_files(spec, body.files)
+
+
+def grade_files(spec, files):
     try:
-        check_files(body.files)
+        check_files(files)
     except TooLarge as exc:
         raise problem(413, "too_large", str(exc)) from exc
     except Rejected as exc:
@@ -250,7 +330,7 @@ def submission(body: Annotated[Submission, Depends(json_body(Submission, MAX_JSO
     if not app.state.grade_lock.acquire(blocking=False):
         raise problem(409, "busy", "Another submission is being graded; retry after it finishes.")
     try:
-        return sandbox.submit(spec, body.files)
+        return sandbox.submit(spec, files)
     finally:
         app.state.grade_lock.release()
 

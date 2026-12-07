@@ -2,6 +2,7 @@ import pytest
 
 from validator.checks import check_plan
 from validator.inputs import Rejected, check_files
+from validator.levels import LEVELS, load_level
 from validator.safety import scan
 from validator.worker import schema_errors
 
@@ -40,10 +41,17 @@ def bucket(expr):
         ('resource "broken" {', "invalid"),
     ],
 )
-@pytest.mark.parametrize("variables", [(), {"bucket_name": "quest"}], ids=["L01", "L02"])
-def test_unsafe_or_unsupported_hcl_stops_at_scan(text, reason, variables):
+@pytest.mark.parametrize(
+    "quest", ["storehouse", "signpost-square", "phantom-bucket"], ids=["L01", "L02", "B01"]
+)
+def test_unsafe_or_unsupported_hcl_stops_at_scan(text, reason, quest):
+    spec = load_level(LEVELS / "ch1" / quest / "level.yaml")
     with pytest.raises(Rejected, match=reason):
-        scan({"main.tf": text, "note.tftpl": "${upper(name)}"}, ALLOWED, variables)
+        scan(
+            {"main.tf": text, "note.tftpl": "${upper(name)}"},
+            spec["allowed_resources"],
+            spec.get("variable_values", ()),
+        )
 
 
 @pytest.mark.parametrize(

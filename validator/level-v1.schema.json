@@ -6,7 +6,15 @@
   "required": ["schema_version", "id", "title", "chapter", "story", "concepts", "starter_code", "fixtures", "allowed_resources", "checks", "hints", "tiers", "reference_solution"],
   "properties": {
     "schema_version": {"const": 1},
-    "id": {"type": "string", "pattern": "^L[0-9]{2}$"},
+    "id": {"type": "string", "pattern": "^[LB][0-9]{2}$"},
+    "boss": {
+      "type": "object", "additionalProperties": false,
+      "required": ["symptom", "log", "evidence", "causes"],
+      "properties": {
+        "symptom": {"$ref": "#/$defs/text"}, "log": {"$ref": "#/$defs/text"},
+        "evidence": {"$ref": "#/$defs/questions"}, "causes": {"$ref": "#/$defs/questions"}
+      }
+    },
     "chapter": {"type": "integer", "minimum": 1},
     "title": {"$ref": "#/$defs/text"},
     "story": {"$ref": "#/$defs/text"},
@@ -53,7 +61,21 @@
     },
     "trial": {"type": ["string", "null"]}
   },
+  "if": {"properties": {"id": {"pattern": "^B"}}},
+  "then": {"required": ["boss", "goal"]},
+  "else": {"not": {"required": ["boss"]}},
   "$defs": {
+    "questions": {
+      "type": "array", "minItems": 1, "maxItems": 8,
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["prompt", "choices", "answer"],
+        "properties": {
+          "prompt": {"$ref": "#/$defs/text"},
+          "choices": {"type": "array", "minItems": 2, "maxItems": 5, "uniqueItems": true, "items": {"$ref": "#/$defs/text"}},
+          "answer": {"type": "integer", "minimum": 0}
+        }
+      }
+    },
     "text": {"type": "string", "minLength": 1},
     "awsType": {"type": "string", "pattern": "^aws_[a-z0-9_]+$"}
   }

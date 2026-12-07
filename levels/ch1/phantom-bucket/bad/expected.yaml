@@ -1,0 +1,6 @@
+argument: [safety, "attribute 'buckte' is not needed"]
+tag-type: [plan, "Incorrect attribute value type"]
+output-value: [init, "Missing required argument"]
+reference: [plan, "Reference to undeclared input variable"]
+provider: [safety, "locked to the quest AWS provider"]
+incomplete-repair: [checks, "tags must be"]

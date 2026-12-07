@@ -16,6 +16,10 @@ ROOT = LEVELS / "ch1" / "storehouse"
 SPEC = load_level(ROOT / "level.yaml")
 BAD = yaml.safe_load((ROOT / "bad" / "expected.yaml").read_text())
 SUBMISSION = {"level_id": "L01", "files": {"main.tf": ""}}
+BOSS_ROOT = LEVELS / "ch1" / "phantom-bucket"
+BOSS = load_level(BOSS_ROOT / "level.yaml")
+BOSS_BAD = yaml.safe_load((BOSS_ROOT / "bad/expected.yaml").read_text())
+BOSS_URL = "/v1/bosses/B01"
 
 
 @pytest.fixture
@@ -88,6 +92,86 @@ def test_signpost_content_and_hint_receipts_are_scoped_to_the_second_level(clien
     body = {"tier": "guided", "cursor": guided["hint"]["cursor"]}
     assert client.post("/v1/hints/L01", json=body).json()["code"] == "invalid_cursor"
     assert client.post("/v1/hints/L02", json=body).json()["layer"] == 2
+
+
+def boss_questions(phase):
+    return [q["answer"] for q in BOSS["boss"]["evidence" if phase == 1 else "causes"]]
+
+
+def boss_step(client, view, tier="standard", choices=None):
+    phase = view["phase"]
+    body = {
+        "tier": tier,
+        "phase": phase,
+        "receipt": view["receipt"],
+        "answers": boss_questions(phase) if choices is None else choices,
+    }
+    return client.post(BOSS_URL + "/answers", json=body)
+
+
+@pytest.mark.parametrize("tier", ["guided", "standard", "expert"])
+def test_boss_tiers_and_each_wrong_choice_stays_in_its_phase(client, tier):
+    catalog = client.get("/v1/levels").json()
+    assert [row["id"] for row in catalog] == ["L01", "L02", "B01"] and catalog[-1]["kind"] == "boss"
+    view = client.get("/v1/levels/B01", params={"tier": tier}).json()
+    assert view["phase"] == 1 and not view["starter_code"] and not view["fixtures"]
+    assert ("concept_card" in view) == ("hint" in view) == ("story" in view) == (tier == "guided")
+    if tier == "expert":
+        assert not {"questions", "receipt", "log"} & view.keys() and view["hint_count"] == 0
+        assert client.post("/v1/hints/B01", json={"tier": tier}).status_code == 403
+        view = client.post(BOSS_URL + "/evidence", json={"tier": tier}).json()
+    assert view["log"] == BOSS["boss"]["log"]
+    for phase in (1, 2):
+        assert view["phase"] == phase
+        expected = boss_questions(phase)
+        assert len(view["questions"]) == len(expected)
+        for i, question in enumerate(view["questions"]):
+            assert set(question) == {"prompt", "choices"}
+            wrong = expected.copy()
+            wrong[i] = (wrong[i] + 1) % len(question["choices"])
+            retry = boss_step(client, view, tier, wrong).json()
+            assert set(retry) == {"passed", "message"} and not retry["passed"]
+        view = boss_step(client, view, tier).json()
+        assert view["passed"]
+    assert view["phase"] == 3 and "buckte =" in view["starter_code"]
+    assert view["starter_code"].startswith("#") == (tier == "guided")
+    assert view["starter_code"] != read_submission(BOSS_ROOT / "solution")["main.tf"]
+
+
+def test_boss_receipts_do_not_cross_phases_routes_or_tiers(client):
+    start = client.get("/v1/levels/B01").json()
+    hint = client.post("/v1/hints/B01", json={}).json()["cursor"]
+    repair = {"files": {"main.tf": ""}}
+    assert client.post("/v1/submissions", json=repair | {"level_id": "B01"}).status_code == 403
+    for bad in ("", "invented", hint):
+        assert boss_step(client, start | {"receipt": bad}).status_code == 403
+    assert boss_step(client, start | {"phase": 2}).status_code == 403
+    assert boss_step(client, start, "expert").status_code == 403
+    second = boss_step(client, start).json()
+    fix_url = BOSS_URL + "/fix"
+    for token in ("", hint, start["receipt"], second["receipt"]):
+        assert client.post(fix_url, json=repair | {"receipt": token}).status_code == 403
+    repair["receipt"] = boss_step(client, second).json()["receipt"]
+    assert client.post(fix_url, json=repair | {"tier": "guided"}).status_code == 403
+    assert (
+        client.post(fix_url, json=repair | {"files": {"main.tf": "x" * MAX_BYTES}}).status_code
+        == 413
+    )
+    assert (
+        client.post(
+            BOSS_URL + "/answers", content=b"x" * 1025, headers={"Content-Type": "application/json"}
+        ).status_code
+        == 413
+    )
+    assert (
+        client.post(
+            BOSS_URL + "/evidence", json={}, headers={"Host": "outside.invalid"}
+        ).status_code
+        == 400
+    )
+    with app.state.grade_lock:
+        assert client.post(fix_url, json=repair).json()["code"] == "busy"
+    assert client.post("/v1/bosses/L02/evidence", json={}).status_code == 404
 
 
 @pytest.mark.parametrize(
@@ -253,3 +337,23 @@ def test_real_l02_reference_uses_fixture_instead_of_player_default(real_api):
     assert result["passed"] and result["stages"][-1]["name"] == "checks", result["stages"][-1]
     plan = next(s["output"] for s in result["stages"] if s["name"] == "plan")
     assert "village-signposts" in plan and "fallback-signpost" not in plan
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("case", ["solution", *sorted(BOSS_BAD)])
+def test_real_boss_phase_three_through_api(real_api, case):
+    start = real_api.get("/v1/levels/B01").json()
+    fix = boss_step(real_api, boss_step(real_api, start).json()).json()
+    folder = BOSS_ROOT / "solution" if case == "solution" else BOSS_ROOT / "bad" / case
+    response = real_api.post(
+        BOSS_URL + "/fix", json={"receipt": fix["receipt"], "files": read_submission(folder)}
+    )
+    assert response.status_code == 200
+    result = response.json()
+    last = result["stages"][-1]
+    if case == "solution":
+        assert result["passed"] and (last["name"], last["status"]) == ("checks", "pass")
+    else:
+        stage, message = BOSS_BAD[case]
+        assert not result["passed"] and (last["name"], last["status"]) == (stage, "fail")
+        assert message in last["message"]

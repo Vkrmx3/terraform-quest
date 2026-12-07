@@ -1,0 +1,70 @@
+schema_version: 1
+id: B01
+title: The Phantom Bucket
+chapter: 1
+story: A bucket rattles in the dry well, but nothing comes up. The well keeper saved five pages from the last repair crew.
+goal: Repair one S3 bucket using var.bucket_name. Give it the Ward = Well tag from a local map. Return its .bucket attribute as output bucket_name. Keep the existing provider and destroy nothing.
+concept_card: Read the diagnostic heading, then its detail. An argument name, a value's shape, and a reference to a name are three different clues.
+concepts: [reading diagnostics, provider ownership, plan-only repair]
+starter_code: starter/main.tf
+fixtures: fixtures
+variable_fixture: variables.tfvars.json
+reference_solution: solution
+allowed_resources: [aws_s3_bucket]
+checks:
+  - type: plan_resource
+    resource_type: aws_s3_bucket
+    count: 1
+    bindings: {bucket: var.bucket_name, tags: "local.*"}
+    attributes: {tags: {Ward: Well}}
+  - {type: plan_output, name: bucket_name, resource_type: aws_s3_bucket, attribute: bucket}
+  - {type: plan_forbid_actions, actions: [delete, replace]}
+hints:
+  - The five pages come from separate attempts. Compare the quoted name in each message with the part of the Scroll it describes.
+  - A list has items. A tags map has a key and a string value for each label. An output needs an expression of its own.
+  - Keep the keeper's provider. Trace the supplied name into the bucket, then trace the bucket attribute back out.
+tiers: {guided: commented_starter, standard: starter, expert: empty}
+trial: null
+boss:
+  symptom: The plan will not build.
+  log: |
+    A. Unsupported argument
+    An argument named "buckte" is not expected here. Did you mean "bucket"?
+
+    B. Incorrect attribute value type
+    Inappropriate value for attribute "tags": map of string required.
+
+    C. Missing required argument
+    The argument "value" is required, but no definition was found.
+
+    D. Reference to undeclared input variable
+    An input variable with the name "bucket_nam" has not been declared. Did you mean "bucket_name"?
+
+    E. Duplicate provider configuration
+    A default (non-aliased) provider configuration for "aws" was already given at main.tf:1,1-15. If multiple configurations are required, set the "alias" argument for alternative configurations.
+  evidence:
+    - prompt: "Page A: what part of the bucket declaration was rejected?"
+      choices: [The bucket's tag value, The argument spelling, The output label]
+      answer: 1
+    - prompt: "Page B: which shape did tags receive instead of key/value pairs?"
+      choices: [A list of labels, A map of labels, An output block]
+      answer: 0
+    - prompt: "Page C: which declaration has a description but no result?"
+      choices: [The AWS provider, The input variable, The bucket_name output]
+      answer: 2
+    - prompt: "Page D: where is Terraform looking for a name it cannot find?"
+      choices: [In the bucket tags, In the input declarations, In the installed providers]
+      answer: 1
+    - prompt: "Page E: which two declarations conflict?"
+      choices: [Two different tag keys, A variable and an output, Two default AWS providers]
+      answer: 2
+  causes:
+    - prompt: Why can't a list containing "Well" stand in for the bucket's tags?
+      choices: [Lists cannot contain text, Each tag needs a key and value, Tags belong to the output]
+      answer: 1
+    - prompt: Why won't declaring an input fix every reference to it automatically?
+      choices: [The reference must use its name, Inputs only exist after Apply, Locals erase input names]
+      answer: 0
+    - prompt: Terraform mentions aliases on page E. Why is adding a provider the wrong repair here?
+      choices: [S3 works without a provider, Each bucket needs its own, The quest owns the offline provider]
+      answer: 2

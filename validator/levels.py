@@ -16,6 +16,10 @@ def load_level(path: Path) -> dict:
     error = next(SCHEMA.iter_errors(spec), None)
     if error:
         raise ValueError(f"{path}: {error.json_path}: {error.message}")
+    if "boss" in spec:
+        for question in spec["boss"]["evidence"] + spec["boss"]["causes"]:
+            if question["answer"] >= len(question["choices"]):
+                raise ValueError(f"{path}: boss answer must identify one of its choices.")
     for key in ("starter_code", "fixtures", "reference_solution"):
         relative = Path(spec[key])
         target = (path.parent / relative).resolve()
