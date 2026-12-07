@@ -10,3 +10,4 @@ __pycache__/
 *.tfplan
 plan.bin
 .godot/
+docs/captures/full/

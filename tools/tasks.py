@@ -24,13 +24,17 @@ def main() -> None:
     )
     tasks.add_parser("lint")
     tasks.add_parser("serve")
-    mode = tasks.add_parser("play").add_mutually_exclusive_group()
+    play_task = tasks.add_parser("play")
+    mode = play_task.add_mutually_exclusive_group()
     mode.add_argument("--headless-smoke", action="store_true")
     mode.add_argument(
         "--screenshots", type=Path, metavar="FOLDER", help="capture a disposable game"
     )
     mode.add_argument(
         "--grade-timing", choices=("L02", "B01"), help="measure three real previews in a fresh game"
+    )
+    play_task.add_argument(
+        "--chapter", type=int, choices=(1, 2), default=1, help="district for --screenshots"
     )
     args = parser.parse_args()
     if sys.platform != "win32" or platform.machine().lower() not in {"amd64", "x86_64"}:
@@ -54,7 +58,7 @@ def main() -> None:
         from tools.play import play
 
         try:
-            play(args.headless_smoke, args.screenshots, args.grade_timing)
+            play(args.headless_smoke, args.screenshots, args.grade_timing, args.chapter)
         except (RuntimeError, OSError) as exc:
             parser.exit(1, f"{exc}\n")
     else:

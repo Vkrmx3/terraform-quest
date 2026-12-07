@@ -6,6 +6,7 @@ signal summary_requested
 const Save := preload("res://save_store.gd")
 var profile: Dictionary
 var finished := false
+var chapter := 1
 var page := ""
 var busy := false
 var question: Dictionary
@@ -36,22 +37,25 @@ func _buttons() -> void:
 		choice.disabled = busy or page != "question"
 
 
-func menu(data: Dictionary, chapter_done: bool) -> void:
+func menu(data: Dictionary, chapter_done: bool, district := 1) -> void:
 	profile = data
 	finished = chapter_done
+	chapter = district
 	page = "menu"
 	question = {}
 	following = {}
 	selected = -1
-	%Kicker.text = "HARVEST VILLAGE  /  FIELD JOURNAL"
+	%Kicker.text = "CHAPTER %d  /  FIELD JOURNAL" % chapter
 	var first: bool = profile.placement.is_empty()
 	%Heading.text = "Welcome to Terraform Quest" if first else "Village settings"
 	%Intro.text = "Find your tier in six questions, or pick one below. The quiz never changes XP."
 	%Tier.select(Save.TIERS.find(profile.tier))
-	%Note.text = "Only Chapter 1 is playable. You can retake placement at any time."
+	%Note.text = "Defeat the Phantom Bucket or qualify in placement to unlock Chapter 2: Wiring."
+	if 2 in profile.unlocked_chapters:
+		%Note.text = "Both districts are open. Use Travel in the village to switch chapters."
 	if not first and profile.placement.source == "quiz":
-		%Note.text = (
-			"Last recommendation: %s, Chapter %d. You are playing Chapter 1."
+		%Note.text += (
+			"\nLast recommendation: %s, Chapter %d."
 			% [
 				str(profile.placement.recommended_tier).capitalize(),
 				int(profile.placement.intended_chapter)
@@ -66,7 +70,7 @@ func leave() -> void:
 	if busy:
 		return
 	if page in ["question", "answered"]:
-		menu(profile, finished)
+		menu(profile, finished, chapter)
 		return
 	if page in ["menu", "result"]:
 		var tier: String = Save.TIERS[%Tier.selected]
@@ -98,7 +102,7 @@ func _request(action: String, body: Dictionary) -> void:
 	var response: Dictionary = await $Api.placement(action, body)
 	busy = false
 	if not response.ok:
-		menu(profile, finished)
+		menu(profile, finished, chapter)
 		%Note.text = response.message
 	elif action == "start":
 		_present(response.data)
@@ -120,14 +124,11 @@ func _present(view: Dictionary) -> void:
 		page = "result"
 		%Kicker.text = "PLACEMENT  /  SIX ANSWERS RECORDED"
 		%Heading.text = "%s recommended" % str(result.recommended_tier).capitalize()
-		%Intro.text = (
-			(
-				"Chapter %d is not built yet. Start in Chapter 1 on %s. Your intended chapter is saved."
-				% [int(result.intended_chapter), str(result.recommended_tier).capitalize()]
-			)
-			if int(result.intended_chapter) > 1
-			else "Start in Chapter 1 on the recommended tier."
-		)
+		%Intro.text = "Chapter 1: Foundations is the recommended starting point."
+		if result.intended_chapter >= 2:
+			%Intro.text = "Chapter 2 is unlocked. Use Travel: Wiring in Foundations to skip ahead."
+			if result.intended_chapter > 2:
+				%Intro.text = "Chapter 3 is not built yet. " + %Intro.text
 		%Note.text = "You can override the tier here or retake the quiz in Settings."
 		%Tier.select(Save.TIERS.find(result.recommended_tier))
 		preferences.emit(result.recommended_tier, result)
@@ -161,17 +162,25 @@ func _pick(index: int) -> void:
 		_buttons()
 
 
-func ending(data: Dictionary) -> void:
+func ending(data: Dictionary, district: int) -> void:
 	page = "ending"
-	%Kicker.text = "HARVEST VILLAGE  /  CHAPTER 1 COMPLETE"
+	%Kicker.text = "FIELD JOURNAL  /  CHAPTER %d COMPLETE" % district
 	%Heading.text = "The village holds water again"
 	%Intro.text = (
 		"You planned an S3 storehouse, wired a signpost with variables, locals, tags and an output, "
 		+ "then diagnosed and repaired the Phantom Bucket without deploying anything."
 	)
+	var next := "Chapter 2 is open. Return to the village and choose Travel: Wiring."
+	if district == 2:
+		%Heading.text = "The gates open in both directions"
+		%Intro.text = (
+			"You linked a subnet and route table by reference, limited access to one manifest, "
+			+ "and replaced a dependency cycle with two independent rules. Nothing was deployed."
+		)
+		next = "You can travel back to Foundations or revisit any restored landmark here."
 	%Note.text = (
-		"XP: %s   |   Hints requested: %d\n\nChapter 2 is coming. You can revisit all three keepers."
-		% [Save.xp_text(data.xp), int(data.hint_requests)]
+		"XP: %s   |   Hints requested: %d\n\n%s"
+		% [Save.xp_text(data.xp), int(data.hint_requests), next]
 	)
 	%Primary.text = "Return to village"
 	_buttons()

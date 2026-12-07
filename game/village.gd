@@ -12,7 +12,18 @@ const TREES := [65, 110, 150, 195, 735, 785, 840]
 const WALL := Rect2(426, 190, 132, 72)
 const ROOF := [Vector2(411, 194), Vector2(492, 143), Vector2(573, 194)]
 const RUIN := [Vector2(417, 196), Vector2(466, 162), Vector2(493, 200)]
+const QUESTS := {1: ["L01", "L02", "B01"], 2: ["L03", "L04", "B02"]}
+const KEEPER_NAMES := {
+	"L01": "Storehouse keeper",
+	"L02": "Signpost Square keeper",
+	"B01": "Phantom Well keeper",
+	"L03": "Roadwright",
+	"L04": "Gatekeeper",
+	"B02": "West warden"
+}
 var save := Save.new()
+var chapter := 1
+var landmarks: Array = []
 var restored := false
 var sign_rebuilt := false
 var boss_defeated := false
@@ -27,35 +38,62 @@ var roof := ConvexPolygonShape2D.new()
 func _ready() -> void:
 	scroll.store = save
 	scroll.data = save.load_data()
-	restored = "L01" in scroll.data.completed
-	sign_rebuilt = restored and "L02" in scroll.data.completed
-	boss_defeated = sign_rebuilt and "B01" in scroll.data.completed
-	_build_solids()
-	_update_progress()
+	landmarks = scroll.data.completed.duplicate()
+	_add_rect(player, PERSON)
+	_load_district()
 	scroll.visibility_changed.connect(_scroll_visibility_changed)
 	journal.visibility_changed.connect(_scroll_visibility_changed)
 	journal.preferences.connect(_preferences)
-	journal.summary_requested.connect(func(): journal.ending(scroll.data))
-	$HUD/Settings.pressed.connect(func(): journal.menu(scroll.data, boss_defeated))
+	journal.summary_requested.connect(func(): journal.ending(scroll.data, chapter))
+	$HUD/Settings.pressed.connect(func(): journal.menu(scroll.data, boss_defeated, chapter))
+	$HUD/Travel.pressed.connect(_travel)
 	scroll.rebuilt.connect(_rebuilt)
 	scroll.save_warning.connect(func(message): notice = message)
 	get_tree().auto_accept_quit = false
 	if scroll.data.placement.is_empty():
-		journal.menu(scroll.data, boss_defeated)
+		journal.menu(scroll.data, boss_defeated, chapter)
 
 
 func _preferences(tier: String, placement: Dictionary) -> void:
 	if scroll.data.tier != tier or scroll.data.placement != placement:
 		scroll.data.tier = tier
 		scroll.data.placement = placement
+		Save.unlock_earned_chapters(scroll.data)
 		scroll.dirty = true
 		scroll.flush()
+
+
+func _load_district() -> void:
+	chapter = scroll.data.active_chapter
+	var quests: Array = QUESTS[chapter]
+	restored = quests[0] in landmarks
+	sign_rebuilt = restored and quests[1] in landmarks
+	boss_defeated = sign_rebuilt and quests[2] in landmarks
+	for shape in $Solids.get_children():
+		$Solids.remove_child(shape)
+		shape.queue_free()
+	_build_solids()
+	_update_progress()
+	queue_redraw()
+
+
+func _travel() -> void:
+	if scroll.visible or journal.visible or 2 not in scroll.data.unlocked_chapters:
+		return
+	scroll.data.active_chapter = 3 - chapter
+	scroll.dirty = true
+	scroll.flush()
+	talking = false
+	notice = "" if not scroll.dirty else "Could not save your travel."
+	player.position = Vector2(350, 370)
+	player.velocity = Vector2.ZERO
+	_load_district()
 
 
 func _scroll_visibility_changed() -> void:
 	var modal: bool = scroll.visible or journal.visible
 	$HUD/Dimmer.visible = modal
-	for control in [$HUD/Title, $HUD/Progress, $HUD/Prompt, $HUD/Settings]:
+	for control in [$HUD/Title, $HUD/Progress, $HUD/Prompt, $HUD/Settings, $HUD/Travel]:
 		control.visible = not modal
 	if not modal:
 		_update_progress()
@@ -75,11 +113,11 @@ func _add_rect(body: PhysicsBody2D, bounds: Rect2) -> void:
 
 
 func _build_solids() -> void:
-	_add_rect(player, PERSON)
 	_add_rect($Solids, Rect2(KEEPER + PERSON.position, PERSON.size))
 	_add_rect($Solids, WALL)
-	roof.points = PackedVector2Array(ROOF if restored else RUIN)
-	_add_shape($Solids, roof, Vector2.ZERO)
+	if chapter == 1:
+		roof.points = PackedVector2Array(ROOF if restored else RUIN)
+		_add_shape($Solids, roof, Vector2.ZERO)
 	var crown := CircleShape2D.new()
 	crown.radius = 24
 	for x in TREES:
@@ -102,28 +140,61 @@ func _open_well() -> void:
 
 
 func _update_progress() -> void:
+	var wiring := chapter == 2
+	$HUD/Title.text = (
+		"Terraform Quest  /  Chapter %d: %s" % [chapter, "Wiring" if wiring else "Foundations"]
+	)
+	$HUD/Travel.text = "Travel: Foundations" if wiring else "Travel: Wiring"
+	$HUD/Travel.disabled = 2 not in scroll.data.unlocked_chapters
+	$HUD/Travel.tooltip_text = (
+		"Defeat the Phantom Bucket or qualify in placement."
+		if $HUD/Travel.disabled
+		else "Visit the other district. Your progress stays here."
+	)
 	if boss_defeated:
-		$HUD/Progress.text = "2/2 rebuilt  |  Phantom Bucket defeated"
+		$HUD/Progress.text = (
+			"2/2 rebuilt  |  %s defeated" % ("Circular Gate" if wiring else "Phantom Bucket")
+		)
 	elif sign_rebuilt:
-		$HUD/Progress.text = "2/2 rebuilt  |  Boss: the well (west)"
+		$HUD/Progress.text = (
+			"2/2 rebuilt  |  Boss: %s (west)" % ("Circular Gate" if wiring else "the well")
+		)
 	elif restored:
-		$HUD/Progress.text = "1/2 rebuilt  |  Next: Signpost Square (east)"
+		$HUD/Progress.text = (
+			"1/2 rebuilt  |  Next: %s (east)" % ("Gatehouse" if wiring else "Signpost Square")
+		)
 	else:
-		$HUD/Progress.text = "0/2 rebuilt  |  Next: Storehouse"
+		$HUD/Progress.text = (
+			"0/2 rebuilt  |  Next: %s" % ("Road Network" if wiring else "Storehouse")
+		)
 	$HUD/Progress.text = "%s XP   |   %s" % [Save.xp_text(scroll.data.xp), $HUD/Progress.text]
 
 
 func nearby_level() -> String:
 	if player.position.distance_to(KEEPER) < 90:
-		return "L01"
+		return QUESTS[chapter][0]
 	if restored and player.position.distance_to(ROAD_KEEPER) < 90:
-		return "L02"
+		return QUESTS[chapter][1]
 	if sign_rebuilt and player.position.distance_to(WELL_KEEPER) < 90:
-		return "B01"
+		return QUESTS[chapter][2]
 	return ""
 
 
-func _dialogue(level: String) -> String:
+func _wiring_dialogue(level: String) -> String:
+	if level == "L03":
+		if restored:
+			return "Roadwright: The junction is mapped. Follow the road east to the Gatehouse."
+		return "Roadwright: A painted ID cannot join two roads. Can you wire the junction?"
+	if level == "L04":
+		if sign_rebuilt:
+			return "Gatekeeper: Our manifest is safe. The wardens still need you out west."
+		return "Gatekeeper: Just one entrance and one manifest. Nothing else should be open."
+	if boss_defeated:
+		return "West warden: Each gate stands on its own. Both wards are linked again."
+	return "West warden: Neither gate will open first. Read the old crew's repair notes."
+
+
+func _foundations_dialogue(level: String) -> String:
 	if level == "B01":
 		if boss_defeated:
 			return "Well keeper: The bucket brings up water again. Your repair held."
@@ -157,22 +228,30 @@ func _physics_process(_delta: float) -> void:
 	if level.is_empty():
 		talking = false
 	if talking:
-		$HUD/Prompt.text = _dialogue(level) + "\nE: Open your Scroll."
+		var line := _wiring_dialogue(level) if chapter == 2 else _foundations_dialogue(level)
+		$HUD/Prompt.text = line + "\nE: Open your Scroll."
 		queue_redraw()
 		return
-	var prompt := "Walk with arrow keys or WASD. Find the keeper by the storehouse."
-	if level == "L01":
-		prompt = "E: Talk to the Storehouse keeper."
-	elif level == "L02":
-		prompt = "E: Talk to the Signpost Square keeper."
-	elif level == "B01":
-		prompt = "E: Talk to the Phantom Well keeper."
-	elif sign_rebuilt and not boss_defeated:
-		prompt = "Follow the road west to the well keeper."
-	elif restored:
-		prompt = "The road keeper is east of the storehouse, beside the signpost."
-	$HUD/Prompt.text = notice + ("\n" if notice else "") + prompt
+	$HUD/Prompt.text = notice + ("\n" if notice else "") + _directions(level)
 	queue_redraw()
+
+
+func _directions(level: String) -> String:
+	if level in KEEPER_NAMES:
+		return "E: Talk to the %s." % KEEPER_NAMES[level]
+	if chapter == 2:
+		if sign_rebuilt:
+			return "Find the paired stone gates to the west."
+		return (
+			"Follow the road east to the Gatehouse."
+			if restored
+			else "Find the Roadwright by the junction map."
+		)
+	if sign_rebuilt and not boss_defeated:
+		return "Follow the road west to the well keeper."
+	if restored:
+		return "The road keeper is east of the storehouse, beside the signpost."
+	return "Walk with arrow keys or WASD. Find the keeper by the storehouse."
 
 
 func _input(event: InputEvent) -> void:
@@ -201,30 +280,23 @@ func _notification(what: int) -> void:
 
 
 func _rebuilt(level: String, message: String) -> void:
-	var first := true
-	if level == "L01" and not restored:
-		restored = true
-		roof.points = PackedVector2Array(ROOF)
-		_open_square()
-	elif level == "L02" and restored and not sign_rebuilt:
-		sign_rebuilt = true
-		_open_well()
-	elif level == "B01" and sign_rebuilt and not boss_defeated:
-		boss_defeated = true
-	else:
-		first = false
-	if first and level not in scroll.data.completed:
+	var quests: Array = QUESTS[chapter]
+	var next: String = quests[2] if sign_rebuilt else (quests[1] if restored else quests[0])
+	var first := level == next and level not in landmarks
+	if first:
 		var multiplier: float = {"guided": 1.0, "standard": 1.5, "expert": 2.0}[scroll.data.tier]
-		scroll.data.xp += (25 if level == "B01" else 10) * multiplier
+		scroll.data.xp += (25 if level == quests[2] else 10) * multiplier
+		landmarks.append(level)
 		if scroll.record_completion:
 			scroll.data.completed.append(level)
+			Save.unlock_earned_chapters(scroll.data)
 		scroll.dirty = true
 		scroll.flush()
-	_update_progress()
+		_load_district()
 	notice = message if not scroll.dirty else message + " (Could not save progress.)"
 	queue_redraw()
 	if first and boss_defeated:
-		journal.ending(scroll.data)
+		journal.ending(scroll.data, chapter)
 
 
 func _person(at: Vector2, coat: Color) -> void:
@@ -271,12 +343,16 @@ func _draw_well() -> void:
 
 
 func _draw() -> void:
-	draw_rect(GRASS, Color("#638666"))
+	draw_rect(GRASS, Color("#526e73") if chapter == 2 else Color("#638666"))
 	draw_rect(Rect2(0, 330, 960, 65), Color("#c4ab80"))
 	draw_rect(Rect2(465, 210, 54, 140), Color("#c4ab80"))
 	for x in TREES:
 		draw_rect(Rect2(x, 227, 8, 24), Color("#745642"))
 		draw_circle(Vector2(x + 4, 215), 24, Color("#35654e"))
+	if chapter == 2:
+		_draw_wiring()
+		_person(player.position, Color("#78cbe7"))
+		return
 	draw_rect(WALL, Color("#bd9064") if restored else Color("#675f54"))
 	if restored:
 		draw_colored_polygon(PackedVector2Array(ROOF), Color("#bc6449"))
@@ -298,3 +374,37 @@ func _draw() -> void:
 	if sign_rebuilt:
 		_draw_well()
 	_person(player.position, Color("#78cbe7"))
+
+
+func _draw_wiring() -> void:
+	var ink := Color("#263b43")
+	var brass := Color("#e5b767")
+	var lit := Color("#8be1cc")
+	draw_rect(WALL, ink)
+	draw_rect(WALL.grow(-5), Color("#586961"))
+	draw_line(Vector2(442, 227), Vector2(482, 227), brass, 5)
+	if restored:
+		draw_line(Vector2(482, 227), Vector2(542, 209), lit, 5)
+		draw_line(Vector2(482, 227), Vector2(542, 246), lit, 5)
+	for dot in [Vector2(442, 227), Vector2(542, 209), Vector2(542, 246)]:
+		draw_circle(dot, 6, brass)
+	draw_string(ThemeDB.fallback_font, Vector2(426, 288), "Road Network")
+	_person(KEEPER, brass)
+	draw_string(ThemeDB.fallback_font, KEEPER + Vector2(20, -12), "Roadwright")
+	if restored:
+		draw_string(ThemeDB.fallback_font, SIGN.position + Vector2(-2, -10), "Gatehouse")
+		draw_rect(SIGN, Color("#655d53"))
+		draw_rect(SIGN.grow(-5), ink)
+		for x in [782, 805, 828]:
+			draw_line(Vector2(x, 285), Vector2(x, 316), brass, 4)
+		draw_circle(Vector2(809, 300), 8, lit if sign_rebuilt else Color("#be816e"))
+		_person(ROAD_KEEPER, Color("#e18e6b"))
+		draw_string(ThemeDB.fallback_font, ROAD_KEEPER + Vector2(18, -12), "Gatekeeper")
+	if sign_rebuilt:
+		draw_string(ThemeDB.fallback_font, WELL.position + Vector2(-12, -10), "Circular Gate")
+		draw_rect(WELL, ink)
+		for center in [Vector2(202, 291), Vector2(239, 291)]:
+			draw_circle(center, 16, brass)
+			draw_circle(center, 11, lit if boss_defeated else Color("#665473"))
+		_person(WELL_KEEPER, Color("#bc9bde"))
+		draw_string(ThemeDB.fallback_font, WELL_KEEPER + Vector2(18, -12), "West warden")

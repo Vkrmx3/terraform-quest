@@ -74,17 +74,17 @@ def test_headless_save_feedback_tiers_hints_and_double_click(tmp_path):
     engine(tmp_path, "fast", "M3 fast:", 25)
 
 
-def test_v1_save_migrates_on_disk_and_recovers_exact_half_xp(tmp_path):
-    engine(tmp_path, "migration", "Saved v1 migrated to v2", 25)
+def test_v1_v2_migrate_on_disk_and_recover_exact_half_xp(tmp_path):
+    engine(tmp_path, "migration", "Saved v1 and v2 migrated to v3", 25)
 
 
 @pytest.mark.slow
 @pytest.mark.parametrize("tier", ("guided", "standard", "expert"))
-def test_fresh_profile_completes_chapter_one(tmp_path, tier):
+def test_fresh_profile_completes_both_chapters(tmp_path, tier):
     with tempfile.TemporaryDirectory(dir=tmp_path) as temp, play.checker():
         profile = Path(temp)
         (profile / "cases.json").write_text(json.dumps(play.chapter_cases()), encoding="utf-8")
-        engine(profile, "chapter_run", "Disposable chapter run complete.", 155, tier)
+        engine(profile, "chapter_run", "Disposable chapter run complete.", 280, tier)
 
 
 def test_launcher_leaves_an_existing_listener_alone(monkeypatch):

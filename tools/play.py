@@ -66,8 +66,8 @@ def checker():
                 raise RuntimeError("The checker did not finish its shutdown before the deadline.")
 
 
-def boss_cases():
-    root = LEVELS / "ch1/phantom-bucket"
+def boss_cases(district="ch1/phantom-bucket"):
+    root = LEVELS / district
     spec = load_level(root / "level.yaml")
     return {
         "choices": [[q["answer"] for q in spec["boss"][key]] for key in ("evidence", "causes")],
@@ -80,14 +80,19 @@ def chapter_cases():
         "quiz": {q["id"]: q["choices"][q["answer"]] for q in Placement().by_id.values()},
         "L01": (LEVELS / "ch1/storehouse/solution/main.tf").read_text(encoding="utf-8"),
         "L02": (LEVELS / "ch1/signpost-square/solution/main.tf").read_text(encoding="utf-8"),
+        "L03": (LEVELS / "ch2/road-network/solution/main.tf").read_text(encoding="utf-8"),
+        "L04": (LEVELS / "ch2/gatehouse/solution/main.tf").read_text(encoding="utf-8"),
         "boss": boss_cases(),
+        "B02": boss_cases("ch2/circular-gate"),
     }
 
 
-def play(smoke=False, screenshots=None, grade_timing=None):
+def play(smoke=False, screenshots=None, grade_timing=None, chapter=1):
     godot = executable()
     if not godot.is_file():
         raise RuntimeError("Portable Godot is missing. Run tools\\tasks.cmd setup.")
+    if chapter != 1 and screenshots is None:
+        raise RuntimeError("--chapter selects the district for --screenshots.")
     if screenshots is not None:
         screenshots = Path(screenshots).resolve()
         if screenshots.exists() and (not screenshots.is_dir() or any(screenshots.iterdir())):
@@ -111,7 +116,7 @@ def play(smoke=False, screenshots=None, grade_timing=None):
             frames = Path(temp) / "frames"
             frames.mkdir()
             (Path(temp) / "cases.json").write_text(json.dumps(chapter_cases()), encoding="utf-8")
-            args += ["--script", "res://tests/screenshots.gd", "--", temp]
+            args += ["--script", "res://tests/screenshots.gd", "--", temp, str(chapter)]
             marker, timeout = b"Window captures complete; no level recorded.", 260
         game = subprocess.Popen(
             args,
@@ -153,8 +158,9 @@ if __name__ == "__main__":
     mode.add_argument("--headless-smoke", action="store_true")
     mode.add_argument("--screenshots", type=Path, metavar="FOLDER")
     mode.add_argument("--grade-timing", choices=("L02", "B01"))
+    parser.add_argument("--chapter", type=int, choices=(1, 2), default=1)
     args = parser.parse_args()
     try:
-        play(args.headless_smoke, args.screenshots, args.grade_timing)
+        play(args.headless_smoke, args.screenshots, args.grade_timing, args.chapter)
     except (OSError, RuntimeError) as exc:
         parser.exit(1, f"{exc}\n")

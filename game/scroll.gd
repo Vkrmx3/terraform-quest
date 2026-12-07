@@ -19,6 +19,7 @@ var phase := 0
 var phase_receipt := ""
 var case_log := ""
 var case_intro := ""
+var case_title := ""
 
 
 func _ready() -> void:
@@ -87,7 +88,7 @@ func _controls() -> void:
 	%Plan.disabled = busy or not loaded
 	%Apply.visible = not sealed
 	%Apply.disabled = busy or not loaded or (quiz and not %Questions.complete())
-	%Apply.text = ["Apply to village", "Check matches", "Check causes", "Repair the well"][phase]
+	%Apply.text = ["Apply to village", "Check matches", "Check causes", _repair_label()][phase]
 	%Reset.visible = not quiz
 	%Reset.disabled = busy or not loaded
 	%HintSection.visible = data.tier != "expert"
@@ -158,9 +159,14 @@ func display_level(content: Dictionary) -> void:
 	if content.has("hint") and data.tier == "guided":
 		display_hint(content.hint)
 	if content.get("kind") == "boss":
+		case_title = content.title
 		case_intro = "\n".join(lines)
 		_display_phase(content)
 	loaded = true
+
+
+func _repair_label() -> String:
+	return "Repair the gate" if level_id == "B02" else "Repair the well"
 
 
 func _display_phase(view: Dictionary) -> void:
@@ -168,8 +174,8 @@ func _display_phase(view: Dictionary) -> void:
 	phase_receipt = view.get("receipt", "")
 	if view.has("log"):
 		case_log = view.log
-	var headings := ["", "Match the evidence", "Name the causes", "Repair the well"]
-	%Title.text = "The Phantom Bucket  /  %d of 3" % phase
+	var headings := ["", "Match the evidence", "Name the causes", _repair_label()]
+	%Title.text = "%s  /  %d of 3" % [case_title, phase]
 	%BriefTitle.text = headings[phase]
 	if phase < 3:
 		%Editor.text = ""
@@ -177,7 +183,7 @@ func _display_phase(view: Dictionary) -> void:
 		%File.text = "Field notes" if phase == 1 else "Keeper's questions"
 		%Brief.text = case_intro
 		if not case_log.is_empty():
-			%BriefTitle.text += "  |  Casebook A-E (scroll to read)"
+			%BriefTitle.text += "  |  Casebook (scroll to read)"
 			%Brief.text += "\n\n" + case_log
 		%Brief.custom_minimum_size.y = 165 if not case_log.is_empty() else 60
 		%Output.text = (

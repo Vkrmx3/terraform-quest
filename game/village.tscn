@@ -23,9 +23,16 @@ text = "Terraform Quest   /   Harvest Village"
 
 [node name="Progress" type="Label" parent="HUD"]
 offset_left = 26.0
-offset_top = 44.0
+offset_top = 47.0
 offset_right = 934.0
 theme_override_colors/font_color = Color(1, 0.90, 0.69, 1)
+
+[node name="Travel" type="Button" parent="HUD"]
+offset_left = 639.0
+offset_top = 10.0
+offset_right = 824.0
+offset_bottom = 45.0
+text = "Travel: Wiring"
 
 [node name="Settings" type="Button" parent="HUD"]
 offset_left = 836.0

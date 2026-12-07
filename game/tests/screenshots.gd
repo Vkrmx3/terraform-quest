@@ -70,7 +70,7 @@ func _check_controls(panel: Rect2, controls: Array) -> void:
 		seen[item] = rect
 
 
-func _capture(name_of_frame: String, size: Vector2i) -> void:
+func _layout_at(size: Vector2i) -> void:
 	if size == Vector2i.ZERO:
 		root.mode = Window.MODE_MAXIMIZED
 	else:
@@ -84,19 +84,34 @@ func _capture(name_of_frame: String, size: Vector2i) -> void:
 	var window := DisplayServer.window_get_size()
 	_check(
 		root.mode == Window.MODE_MAXIMIZED if size == Vector2i.ZERO else window == size,
-		"window size/mode not honored: %s (%s)" % [name_of_frame, window]
+		"window size/mode not honored: %s (%s)" % [size, window]
 	)
 	if scroll.visible:
 		_check_layout()
 	elif village.journal.visible:
 		_check_journal()
+	else:
+		var hud := []
+		for control in ["Title", "Progress", "Travel", "Settings", "Prompt"]:
+			hud.append(village.get_node("HUD/" + control))
+		_check_controls(root.get_visible_rect(), hud)
+
+
+func _capture(name_of_frame: String, size: Vector2i) -> void:
+	if village.chapter == 2:
+		for other in SIZES:
+			if other != size:
+				await _layout_at(other)
+	await _layout_at(size)
 	# Read only Godot's rendered viewport, never the desktop or other applications.
 	var image := root.get_texture().get_image()
 	if not _check(image != null and not image.is_empty(), "no rendered pixels"):
 		return
 	var file := temp.path_join("frames").path_join(name_of_frame + ".png")
 	_check(image.save_png(file) == OK, "could not write " + name_of_frame)
-	print("%s: window %s; PNG %s" % [name_of_frame, window, image.get_size()])
+	print(
+		"%s: window %s; PNG %s" % [name_of_frame, DisplayServer.window_get_size(), image.get_size()]
+	)
 
 
 func _walk(action: String, ticks: int) -> void:
@@ -158,7 +173,7 @@ func _open_tiers(level: String, first: int) -> void:
 		),
 		level + " Guided did not open"
 	)
-	var prefix := "L02-" if level == "L02" else ""
+	var prefix := "" if level == "L01" else level + "-"
 	await _capture("%02d-%sguided" % [first, prefix], Vector2i(960, 640))
 	for tier in [1, 2, 0]:
 		scroll.get_node("%Tier").select(tier)
@@ -196,7 +211,7 @@ func _apply_frames(level: String, reference: String, first: int) -> void:
 		return
 	await scroll.hint()
 	_check("Failed stage: checks" in scroll.get_node("%Output").text, "hint replaced failed result")
-	var prefix := "L02-" if level == "L02" else ""
+	var prefix := "" if level == "L01" else level + "-"
 	await _capture("%02d-%sfailed-971x692" % [first, prefix], Vector2i(971, 692))
 	await _capture("%02d-%sfailed-960x640" % [first + 1, prefix], Vector2i(960, 640))
 	await _capture("%02d-%sfailed-1152x648" % [first + 2, prefix], Vector2i(1152, 648))
@@ -206,7 +221,11 @@ func _apply_frames(level: String, reference: String, first: int) -> void:
 	if not await _grade(level + " Apply reference (display only)", true, true):
 		return
 	_check(
-		village.restored and (level != "L02" or village.sign_rebuilt) and not scroll.visible,
+		(
+			village.restored
+			and (level not in ["L02", "L04"] or village.sign_rebuilt)
+			and not scroll.visible
+		),
 		"passing Apply did not return to rebuilt village"
 	)
 	_check(scroll.data.completed.is_empty(), "completion recorded in memory")
@@ -227,15 +246,39 @@ func _village_route(reference: String, signpost: String) -> void:
 	await _apply_frames("L01", reference, 6)
 	if failed:
 		return
+	await _east_route("L02", signpost)
+
+
+func _east_route(level: String, reference: String) -> void:
 	await _walk("ui_down", 22)
 	await _walk("ui_right", 85)
 	await _walk("ui_up", 19)
 	_interact()
-	if not _check(village.talking and village.nearby_level() == "L02", "road keeper not reached"):
+	if not _check(village.talking and village.nearby_level() == level, "east keeper not reached"):
 		return
-	await _open_tiers("L02", 11)
+	await _open_tiers(level, 11)
 	if not failed:
-		await _apply_frames("L02", signpost, 14)
+		await _apply_frames(level, reference, 14)
+
+
+func _wiring_route(cases: Dictionary) -> void:
+	if not _check(await QuizRun.finish(village.journal, cases.quiz, "expert"), "placement failed"):
+		return
+	village.journal.get_node("%Tier").select(0)
+	village.journal.leave()
+	village.get_node("HUD/Travel").pressed.emit()
+	if not _check(village.chapter == 2 and not village.restored, "placement did not unlock Wiring"):
+		return
+	await _walk("ui_right", 34)
+	_interact()
+	await _capture("01-wiring-header", SIZES[0])
+	await _open_tiers("L03", 2)
+	if not failed:
+		await _apply_frames("L03", cases.L03, 6)
+	if not failed:
+		await _east_route("L04", cases.L04)
+	if not failed:
+		await _boss_route("B02", cases.B02)
 
 
 func _boss_tier(tier: int, first: int, choices: Array) -> void:
@@ -243,6 +286,7 @@ func _boss_tier(tier: int, first: int, choices: Array) -> void:
 		scroll.get_node("%Tier").select(tier)
 		await scroll._switch_tier(tier)
 	var name_of_tier: String = Save.TIERS[tier]
+	var level: String = scroll.level_id
 	if tier == 2:
 		_check(
 			(
@@ -253,13 +297,13 @@ func _boss_tier(tier: int, first: int, choices: Array) -> void:
 			),
 			"Expert inherited another tier's evidence or hints"
 		)
-		await _capture("%02d-B01-expert-symptom" % first, SIZES[0])
+		await _capture("%02d-%s-expert-symptom" % [first, level], SIZES[0])
 		first += 1
 		await scroll.grade(false)
 	_check(scroll.phase == 1 and not scroll.case_log.is_empty(), "missing casebook")
-	var evidence := "%02d-B01-%s-evidence" % [first, name_of_tier]
+	var evidence := "%02d-%s-%s-evidence" % [first, level, name_of_tier]
 	await _capture(evidence, SIZES[tier])
-	if tier < 2:
+	if tier < 2 and level == "B01":
 		for i in SIZES.size():
 			if i != tier:
 				var label := ["960x640", "971x692", "1152x648", "maximized"]
@@ -267,15 +311,16 @@ func _boss_tier(tier: int, first: int, choices: Array) -> void:
 	if not _check(await BossRun.answer(scroll, choices[0]), "evidence choices did not advance"):
 		return
 	await _capture(
-		"%02d-B01-%s-causes" % [first + 1, name_of_tier],
+		"%02d-%s-%s-causes" % [first + 1, level, name_of_tier],
 		Vector2i.ZERO if tier == 2 else SIZES[(tier + 1) % 3]
 	)
 	if not _check(await BossRun.answer(scroll, choices[1]), "cause choices did not advance"):
 		return
-	await _capture("%02d-B01-%s-fix" % [first + 2, name_of_tier], SIZES[(tier + 2) % 3])
+	await _capture("%02d-%s-%s-fix" % [first + 2, level, name_of_tier], SIZES[(tier + 2) % 3])
 
 
 func _boss_failures(boss: Dictionary) -> void:
+	var level: String = scroll.level_id
 	scroll.get_node("%Tier").select(0)
 	await scroll._switch_tier(0)
 	var wrong: Array = boss.choices[0].duplicate()
@@ -286,20 +331,25 @@ func _boss_failures(boss: Dictionary) -> void:
 		return
 	var log_bar: VScrollBar = scroll.get_node("%Brief").get_v_scroll_bar()
 	log_bar.value = log_bar.max_value
-	await _capture("30-B01-incorrect-match", Vector2i(960, 640))
+	await _capture("30-%s-incorrect-match" % level, Vector2i(960, 640))
 	for choices in boss.choices:
 		if not _check(await BossRun.answer(scroll, choices), "retry did not advance"):
 			return
-	if not await _grade("B01 Apply starter", true, false, "safety"):
+	if not await _grade(level + " Apply starter", true, false, "safety"):
 		return
+	if level == "B02":
+		_check(
+			"Remove the AWS credential-shaped string" in scroll.get_node("%Output").text,
+			"casebook credential diagnostic not reproduced"
+		)
 	await scroll.hint()
-	await _capture("31-B01-failed-971x692", Vector2i(971, 692))
-	await _capture("32-B01-failed-960x640", Vector2i(960, 640))
-	await _capture("33-B01-failed-1152x648", Vector2i(1152, 648))
-	await _capture("34-B01-failed-maximized", Vector2i.ZERO)
+	await _capture("31-%s-failed-971x692" % level, Vector2i(971, 692))
+	await _capture("32-%s-failed-960x640" % level, Vector2i(960, 640))
+	await _capture("33-%s-failed-1152x648" % level, Vector2i(1152, 648))
+	await _capture("34-%s-failed-maximized" % level, Vector2i.ZERO)
 	scroll.get_node("%Editor").text = boss.reference
 	scroll._edited()
-	if not await _grade("B01 Apply reference (display only)", true, true):
+	if not await _grade(level + " Apply reference (display only)", true, true):
 		return
 	_check(village.boss_defeated and not scroll.visible, "boss never defeated")
 	_check(scroll.data.completed.is_empty(), "boss recorded in memory")
@@ -307,17 +357,17 @@ func _boss_failures(boss: Dictionary) -> void:
 	_check(village.journal.visible and village.journal.page == "ending", "ending did not open")
 	await _capture("36-chapter-ending", SIZES[0])
 	await village.journal.primary()
-	await _capture("35-B01-defeated", Vector2i(960, 640))
+	await _capture("35-%s-defeated" % level, Vector2i(960, 640))
 
 
-func _boss_route(boss: Dictionary) -> void:
+func _boss_route(level: String, boss: Dictionary) -> void:
 	await _walk("ui_down", 23)
 	await _walk("ui_left", roundi((village.player.position.x - 250) * 60 / 205.0))
 	await _walk("ui_up", 18)
 	_interact()
-	if not _check(village.talking and village.nearby_level() == "B01", "well keeper not reached"):
+	if not _check(village.talking and village.nearby_level() == level, "west keeper not reached"):
 		return
-	await _capture("19-B01-well", Vector2i(960, 640))
+	await _capture("19-B01-well" if level == "B01" else "19-B02-circular-gate", SIZES[0])
 	_interact()
 	while scroll.busy:
 		await process_frame
@@ -330,7 +380,11 @@ func _boss_route(boss: Dictionary) -> void:
 
 func _run() -> void:
 	var args := OS.get_cmdline_user_args()
-	if args.size() != 1 or DisplayServer.get_name().to_lower() == "headless":
+	if (
+		args.size() != 2
+		or args[1] not in ["1", "2"]
+		or DisplayServer.get_name().to_lower() == "headless"
+	):
 		printerr("Use the windowed play --screenshots launcher with a temporary profile.")
 		quit(1)
 		return
@@ -348,11 +402,14 @@ func _run() -> void:
 	scroll = village.get_node("HUD/Scroll")
 	scroll.record_completion = false
 	root.add_child(village)
-	await _welcome(cases.quiz)
-	if not failed:
-		await _village_route(cases.L01, cases.L02)
-	if not failed:
-		await _boss_route(cases.boss)
+	if args[1] == "2":
+		await _wiring_route(cases)
+	else:
+		await _welcome(cases.quiz)
+		if not failed:
+			await _village_route(cases.L01, cases.L02)
+		if not failed:
+			await _boss_route("B01", cases.boss)
 	if not failed:
 		print("Window captures complete; no level recorded.")
 	quit(1 if failed else 0)

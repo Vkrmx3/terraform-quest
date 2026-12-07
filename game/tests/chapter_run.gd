@@ -57,8 +57,8 @@ func _level(keeper: Vector2, level: String) -> bool:
 	return await _submit(cases[level])
 
 
-func _boss() -> bool:
-	if not await _open(village.WELL_KEEPER, "B01"):
+func _boss(level: String, boss: Dictionary) -> bool:
+	if not await _open(village.WELL_KEEPER, level):
 		return false
 	if tier == "expert":
 		if not scroll.case_log.is_empty() or not scroll.phase_receipt.is_empty():
@@ -66,25 +66,31 @@ func _boss() -> bool:
 		await scroll.grade(false)
 	if scroll.case_log.is_empty() or scroll.phase != 1:
 		return false
-	for choices in cases.boss.choices:
+	for choices in boss.choices:
 		if not await BossRun.answer(scroll, choices):
 			return false
-	return await _submit(cases.boss.reference)
+	return await _submit(boss.reference)
 
 
-func _ending() -> bool:
+func _ending(district: int) -> bool:
 	var expected: float = {"guided": 44.0, "standard": 66.5, "expert": 90.0}[tier]
-	var hints := 0 if tier == "expert" else 2
+	var completed := ["L01", "L02", "B01"]
+	if district == 2:
+		expected = {"guided": 87.0, "standard": 132.0, "expert": 180.0}[tier]
+		completed.append_array(["L03", "L04", "B02"])
+	var hints := 0 if tier == "expert" else 2 * district
 	var disk: Dictionary = village.save.load_data()
 	var summary_text: String = journal.get_node("%Note").text
 	if (
 		not village.boss_defeated
-		or disk.completed != ["L01", "L02", "B01"]
+		or disk.completed != completed
+		or disk.unlocked_chapters != [1, 2]
+		or disk.active_chapter != district
 		or disk.xp != expected
 		or disk.hint_requests != hints
 		or not journal.visible
 		or journal.page != "ending"
-		or "Chapter 2 is coming" not in summary_text
+		or ("CHAPTER %d COMPLETE" % district) not in journal.get_node("%Kicker").text
 		or (
 			("XP: %s   |   Hints requested: %d" % [Save.xp_text(expected), hints])
 			not in summary_text
@@ -96,17 +102,17 @@ func _ending() -> bool:
 		return false
 	print(
 		(
-			"Chapter 1 %s: %s XP; %d hints; %.3f total grading s"
-			% [tier, Save.xp_text(expected), hints, elapsed]
+			"Through Chapter %d %s: %s XP; %d hints; %.3f total grading s"
+			% [district, tier, Save.xp_text(expected), hints, elapsed]
 		)
 	)
 	return true
 
 
-func _retake() -> bool:
+func _retake(target: String) -> bool:
 	var before: Dictionary = village.save.load_data()
 	village.get_node("HUD/Settings").pressed.emit()
-	if not await QuizRun.finish(journal, cases.quiz, "expert"):
+	if not await QuizRun.finish(journal, cases.quiz, target):
 		return false
 	journal.get_node("%Tier").select(Save.TIERS.find(tier))
 	journal.leave()
@@ -114,17 +120,35 @@ func _retake() -> bool:
 	return (
 		data.tier == tier
 		and data.placement.source == "quiz"
-		and data.placement.recommended_tier == "expert"
-		and data.placement.intended_chapter == 3
+		and data.placement.recommended_tier == target
+		and data.placement.intended_chapter == (3 if target == "expert" else 1)
 		and data.placement.starting_chapter == 1
 		and data.xp == before.xp
 		and data.hint_requests == before.hint_requests
 		and data.drafts == before.drafts
 		and data.completed == before.completed
+		and data.unlocked_chapters == before.unlocked_chapters
 	)
 
 
-func _chapter() -> bool:
+func _travel(to: int) -> bool:
+	village.get_node("HUD/Travel").pressed.emit()
+	return (
+		village.chapter == to
+		and village.save.load_data().active_chapter == to
+		and ("Chapter %d:" % to) in village.get_node("HUD/Title").text
+	)
+
+
+func _locked_keepers() -> bool:
+	for keeper in [village.ROAD_KEEPER, village.WELL_KEEPER]:
+		village.player.position = keeper + Vector2(40, 35)
+		if not village.nearby_level().is_empty():
+			return false
+	return true
+
+
+func _placement() -> bool:
 	if not journal.visible or not await QuizRun.finish(journal, cases.quiz, tier):
 		return false
 	var disk: Dictionary = village.save.load_data()
@@ -137,11 +161,37 @@ func _chapter() -> bool:
 	):
 		return false
 	journal.leave()
+	if tier == "expert":
+		if not _travel(2) or not _locked_keepers() or not _travel(1):
+			return false
+		if not await _retake("guided") or not _travel(2) or not _travel(1):
+			return false
+		return true
+	return village.get_node("HUD/Travel").disabled and _travel(1)
+
+
+func _foundations() -> bool:
 	if not await _level(village.KEEPER, "L01") or not await _level(village.ROAD_KEEPER, "L02"):
 		return false
-	if not await _boss() or not await _ending():
+	if not await _boss("B01", cases.boss) or not await _ending(1):
 		return false
-	return tier != "standard" or await _retake()
+	return tier != "standard" or await _retake("expert")
+
+
+func _wiring() -> bool:
+	if not _travel(2) or not _locked_keepers():
+		return false
+	if not await _level(village.KEEPER, "L03") or not await _level(village.ROAD_KEEPER, "L04"):
+		return false
+	if not await _boss("B02", cases.B02) or not await _ending(2):
+		return false
+	var reward: float = scroll.data.xp
+	if not _travel(1) or not village.boss_defeated or not _travel(2) or not village.boss_defeated:
+		return false
+	if tier == "standard":
+		if not await _open(village.KEEPER, "L03") or not await _submit(cases.L03):
+			return false
+	return village.save.load_data().xp == reward
 
 
 func _run() -> void:
@@ -161,7 +211,7 @@ func _run() -> void:
 	root.add_child(village)
 	scroll = village.scroll
 	journal = village.journal
-	if not await _chapter():
+	if not await _placement() or not await _foundations() or not await _wiring():
 		printerr("Chapter run failed: ", tier, ", ", scroll.level_id, ", journal ", journal.page)
 		quit(1)
 		return

@@ -15,6 +15,9 @@ const REBUILT := {
 	"L01": "Keeper: The storehouse is rebuilt! The harvest has a home.",
 	"L02": "Road keeper: The signpost is rebuilt! The wayfinders can read their destination.",
 	"B01": "Well keeper: The phantom is gone! Clear water fills the village well.",
+	"L03": "Roadwright: The junction is wired! Follow the road east to the Gatehouse.",
+	"L04": "Gatekeeper: One entrance, one manifest. The gate is secure.",
+	"B02": "West warden: Both gates stand. The crew's credential is gone.",
 }
 
 
