@@ -105,6 +105,25 @@ def install_locked(requirements: Path, bundle: Path | None, target: Path | None 
         "--no-cache-dir",
     ]
     locked = ["--only-binary=:all:", "--no-deps", "--require-hashes", "-r", str(requirements)]
+    if bundle is None and any(CACHE.glob("*.whl")):
+        # Ask pip to verify the whole platform-specific lock, not the installed environment.
+        cached = subprocess.run(
+            [
+                *pip,
+                "install",
+                "-q",
+                "--dry-run",
+                "--ignore-installed",
+                "--no-index",
+                "--find-links",
+                str(CACHE),
+                *locked,
+            ],
+            env=env,
+            capture_output=True,
+        )
+        if cached.returncode == 0:
+            bundle = CACHE
     source = (
         ["--no-index", "--find-links", str(bundle)]
         if bundle

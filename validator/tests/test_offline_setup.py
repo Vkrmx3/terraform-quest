@@ -1,9 +1,33 @@
 import hashlib
+import shutil
+import subprocess
 import zipfile
 
 import pytest
 
 from tools import setup
+
+
+def test_plain_setup_with_complete_wheel_cache_never_contacts_an_index(tmp_path, monkeypatch):
+    wheel = next(setup.CACHE.glob("colorama-0.4.6-*.whl"))
+    cache = tmp_path / "cache"
+    cache.mkdir()
+    shutil.copyfile(wheel, cache / wheel.name)
+    monkeypatch.setattr(setup, "CACHE", cache)
+    lock = tmp_path / "requirements.txt"
+    lock.write_text(
+        f"colorama==0.4.6 --hash=sha256:{hashlib.sha256(wheel.read_bytes()).hexdigest()}\n"
+    )
+    installed = tmp_path / "isolated"
+    run = subprocess.run
+
+    def offline_command(args, **kwargs):
+        assert "--no-index" in args, "plain setup tried to use the network despite a complete cache"
+        return run(args, **kwargs)
+
+    monkeypatch.setattr(setup.subprocess, "run", offline_command)
+    setup.install_locked(lock, None, installed)
+    assert (installed / "colorama/__init__.py").is_file()
 
 
 @pytest.mark.parametrize("algorithm", ["sha256", "sha512"])
