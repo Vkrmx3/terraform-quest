@@ -72,7 +72,9 @@ def boss_cases(district="ch1/phantom-bucket"):
     spec = load_level(root / "level.yaml")
     return {
         "choices": [[q["answer"] for q in spec["boss"][key]] for key in ("evidence", "causes")],
-        "reference": (
+        "reference": read_submission(root / spec["reference_solution"], True)
+        if spec.get("state_policy") == "monolith"
+        else (
             root
             / spec["reference_solution"]
             / (CHILD_FILE if spec.get("scale_policy") == "locked_module" else "main.tf")
@@ -95,6 +97,9 @@ def chapter_cases():
         "L07": (LEVELS / "ch4/archives/solution/main.tf").read_text(encoding="utf-8"),
         "L08": read_submission(LEVELS / "ch4/vault/solution"),
         "B04": boss_cases("ch4/drifted-vault"),
+        "L09": (LEVELS / "ch5/broken-bridge/solution/main.tf").read_text(encoding="utf-8"),
+        "L10": read_submission(LEVELS / "ch5/guild-hall/solution", True),
+        "B05": boss_cases("ch5/legacy-monolith"),
     }
 
 
@@ -128,7 +133,7 @@ def play(smoke=False, screenshots=None, grade_timing=None, chapter=1):
             frames.mkdir()
             (Path(temp) / "cases.json").write_text(json.dumps(chapter_cases()), encoding="utf-8")
             args += ["--script", "res://tests/screenshots.gd", "--", temp, str(chapter)]
-            marker, timeout = b"Window captures complete; no level recorded.", 260
+            marker, timeout = b"Window captures complete; disposable profile only.", 300
         game = subprocess.Popen(
             args,
             cwd=GAME,
@@ -169,7 +174,7 @@ if __name__ == "__main__":
     mode.add_argument("--headless-smoke", action="store_true")
     mode.add_argument("--screenshots", type=Path, metavar="FOLDER")
     mode.add_argument("--grade-timing", choices=("L02", "B01"))
-    parser.add_argument("--chapter", type=int, choices=(1, 2, 3, 4), default=1)
+    parser.add_argument("--chapter", type=int, choices=range(1, 6), default=1)
     args = parser.parse_args()
     try:
         play(args.headless_smoke, args.screenshots, args.grade_timing, args.chapter)

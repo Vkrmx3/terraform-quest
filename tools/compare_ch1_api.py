@@ -12,7 +12,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 
-def responses(root, placement=False, wiring=False, scale=False):
+def responses(root, placement=False, wiring=False, scale=False, state=False):
     sys.path.insert(0, str(root))
     from fastapi.testclient import TestClient
 
@@ -21,7 +21,20 @@ def responses(root, placement=False, wiring=False, scale=False):
     assert Path(api.__file__).resolve().parents[1] == Path(root).resolve()
     rows = []
     with (
-        patch.object(api.sandbox, "run_worker", return_value={"passed": True}),
+        patch.object(
+            api.sandbox,
+            "run_worker",
+            side_effect=lambda request: {
+                "passed": True,
+                "view": {
+                    "address": "aws_s3_bucket.records",
+                    "list": "fixture list",
+                    "show": "fixture show",
+                },
+            }
+            if "view_seed" in request
+            else {"passed": True},
+        ),
         patch.object(api.sandbox, "submit", return_value={"passed": True, "stages": []}),
         TestClient(api.app, base_url="http://127.0.0.1:8765") as client,
     ):
@@ -55,6 +68,12 @@ def responses(root, placement=False, wiring=False, scale=False):
         if scale:
             ids.extend(["L05", "L06", "B03"])
             record("GET", "/v1/levels?chapter=3")
+        if state:
+            ids.extend(["L07", "L08", "B04"])
+            record("GET", "/v1/levels?chapter=4")
+            record("GET", "/v1/levels/L07/state")
+            record("GET", "/v1/levels/L07/state?command=show", 422)
+            record("GET", "/v1/levels/B04/state", 404)
         for level in ids:
             url = f"/v1/levels/{level}"
             hint = f"/v1/hints/{level}"
@@ -79,6 +98,9 @@ def responses(root, placement=False, wiring=False, scale=False):
             post(
                 submit, {"level_id": "L06", "files": files | {"modules/bucket/main.tf": "# child"}}
             )
+        if state:
+            post(submit, {"level_id": "L08", "files": files | {"lock-answer.txt": "0"}})
+            post(submit, {"level_id": "L07", "files": files | {"terraform.tfstate": "{}"}}, 422)
         busy_fixes = []
         for level in (i for i in ids if i.startswith("B")):
             base = "/v1/bosses/" + level
@@ -109,6 +131,8 @@ def responses(root, placement=False, wiring=False, scale=False):
         request = {"level_id": "L01", "files": files}
         with api.app.state.grade_lock:
             post(submit, request, 409)
+            if state:
+                record("GET", "/v1/levels/L07/state", 409)
             for url, repair in busy_fixes:
                 post(url, repair, 409)
         if placement:
@@ -164,9 +188,15 @@ def snapshot(revision, flags):
 
 if __name__ == "__main__":
     flags = sys.argv[3:]
-    if len(sys.argv) < 3 or flags not in ([], ["--placement"], ["--wiring"], ["--scale"]):
+    if len(sys.argv) < 3 or flags not in (
+        [],
+        ["--placement"],
+        ["--wiring"],
+        ["--scale"],
+        ["--state"],
+    ):
         sys.exit(
-            "Usage: python -m tools.compare_ch1_api BASE_COMMIT TESTED_COMMIT [--placement|--wiring|--scale]"
+            "Usage: python -m tools.compare_ch1_api BASE_COMMIT TESTED_COMMIT [--placement|--wiring|--scale|--state]"
         )
     if sys.argv[1] == "--snapshot":
         print(
@@ -174,8 +204,9 @@ if __name__ == "__main__":
                 responses(
                     sys.argv[2],
                     bool(flags),
-                    flags in (["--wiring"], ["--scale"]),
-                    flags == ["--scale"],
+                    flags in (["--wiring"], ["--scale"], ["--state"]),
+                    flags in (["--scale"], ["--state"]),
+                    flags == ["--state"],
                 )
             )
         )

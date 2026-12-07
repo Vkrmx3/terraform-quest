@@ -26,12 +26,18 @@ const REBUILT := {
 	"L08":
 	"Vault keeper: The backend settings and lock answer are correct. No remote backend was opened.",
 	"B04": "Custodian: The original vault stands. The fixture plan changes nothing.",
+	"L09": "Bridgewright: The live span stays put. Its guard and anchor dependency are in place.",
+	"L10": "Guild steward: Both halls kept their IDs under the shared blueprint.",
+	"B05": "Ledger keeper: Four addresses moved. All four original buckets remain.",
 }
 
 const STATE_CHECK_ADVICE := {
 	"L07": "Compare the import instructions and bucket with the fixture ledger.",
 	"L08": "Check the backend settings and lock answer.",
-	"B04": "Preserve the recorded bucket; compare the old blueprint with the casebook."
+	"B04": "Preserve the recorded bucket; compare the old blueprint with the casebook.",
+	"L09": "Check the live name, its destruction guard and its dependency on the anchor.",
+	"L10": "Compare the old hall addresses with the two calls and their inputs.",
+	"B05": "Account for both bucket roles in both environments. Nothing may be destroyed."
 }
 
 

@@ -56,7 +56,9 @@ func menu(data: Dictionary, chapter_done: bool, district := 1) -> void:
 	if 3 in profile.unlocked_chapters:
 		%Note.text = "Defeat the Broken Module to unlock Chapter 4: State."
 	if 4 in profile.unlocked_chapters:
-		%Note.text = "All four districts are open. Use Travel in the village to switch chapters."
+		%Note.text = "Defeat the Drifted Vault to unlock Chapter 5: Production."
+	if 5 in profile.unlocked_chapters:
+		%Note.text = "All five districts are open. Use Travel in the village to switch chapters."
 	if not first and profile.placement.source == "quiz":
 		%Note.text += (
 			"\nLast recommendation: %s, Chapter %d."
@@ -196,7 +198,17 @@ func ending(data: Dictionary, district: int) -> void:
 			"You read state, validated import instructions, configured a lock, "
 			+ "and preserved the original vault. No live object was imported or changed."
 		)
-		next = "All four districts are open. Revisit a keeper or return to Foundations."
+		next = "Chapter 5 is open. Choose Travel: Production to visit the Broken Bridge."
+	elif district == 5:
+		%Heading.text = "The village keeps its history"
+		%Intro.text = (
+			"The bridge still carries its old span. Both guilds now share one blueprint, "
+			+ "and all four Monolith buckets kept their identities. Nothing was deployed."
+		)
+		next = (
+			"Quests recorded: %d / 15   |   Tier: %s\nRevisit any keeper. Rewards are earned once."
+			% [data.completed.size(), str(data.tier).capitalize()]
+		)
 	%Note.text = (
 		"XP: %s   |   Hints requested: %d\n\n%s"
 		% [Save.xp_text(data.xp), int(data.hint_requests), next]

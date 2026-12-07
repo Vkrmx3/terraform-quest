@@ -34,7 +34,7 @@ def main() -> None:
         "--grade-timing", choices=("L02", "B01"), help="measure three real previews in a fresh game"
     )
     play_task.add_argument(
-        "--chapter", type=int, choices=(1, 2, 3, 4), default=1, help="district for --screenshots"
+        "--chapter", type=int, choices=range(1, 6), default=1, help="district for --screenshots"
     )
     args = parser.parse_args()
     if sys.platform != "win32" or platform.machine().lower() not in {"amd64", "x86_64"}:

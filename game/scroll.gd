@@ -58,7 +58,10 @@ func _ready() -> void:
 		"for_each",
 		"terraform",
 		"backend",
-		"import"
+		"import",
+		"lifecycle",
+		"depends_on",
+		"moved"
 	]:
 		colors.add_keyword_color(keyword, Color("#70d8af"))
 	colors.add_color_region('"', '"', Color("#f1cf82"))
@@ -250,9 +253,12 @@ func _select_file(index: int) -> void:
 
 
 func _repair_label() -> String:
-	return {"B02": "Repair the gate", "B03": "Repair the module", "B04": "Preserve the vault"}.get(
-		level_id, "Repair the well"
-	)
+	return {
+		"B02": "Repair the gate",
+		"B03": "Repair the module",
+		"B04": "Preserve the vault",
+		"B05": "Refactor the Monolith"
+	}.get(level_id, "Repair the well")
 
 
 func _display_phase(view: Dictionary) -> void:

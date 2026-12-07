@@ -66,24 +66,28 @@ func _initialize() -> void:
 				printerr("v", version, " migration lost ", reason, " route")
 				quit(1)
 				return
-	if not _state_unlock(dir):
-		printerr("State placement and travel must survive a lower placement and disk reload.")
-		quit(1)
-		return
+	for district in [4, 5]:
+		if not _placement_unlock(dir, district):
+			printerr("Placement unlock and travel lost after a lower placement: ", district)
+			quit(1)
+			return
 	print("Saved v1/v2/v3 migrated to v4; district, progress, drafts and half XP survived.")
 	quit(0)
 
 
-func _state_unlock(dir: String) -> bool:
+func _placement_unlock(dir: String, district: int) -> bool:
 	var later := Save.fresh()
 	later.placement = Save.manual_placement("expert", "quiz")
-	later.placement.intended_chapter = 4
+	later.placement.intended_chapter = district
 	later.placement.starting_chapter = 3
-	var later_store := Save.new(dir.path_join("later"))
-	if later_store.store(later) != OK or later_store.load_data().unlocked_chapters != [1, 2, 3, 4]:
+	var later_store := Save.new(dir.path_join("later" + str(district)))
+	if (
+		later_store.store(later) != OK
+		or later_store.load_data().unlocked_chapters != range(1, district + 1)
+	):
 		return false
 	var returning := later_store.load_data()
-	returning.active_chapter = 4
+	returning.active_chapter = district
 	returning.placement = Save.manual_placement("guided")
 	return later_store.store(returning) == OK and later_store.load_data() == returning
 

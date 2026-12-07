@@ -16,14 +16,16 @@ const QUESTS := {
 	1: ["L01", "L02", "B01"],
 	2: ["L03", "L04", "B02"],
 	3: ["L05", "L06", "B03"],
-	4: ["L07", "L08", "B04"]
+	4: ["L07", "L08", "B04"],
+	5: ["L09", "L10", "B05"]
 }
-const DISTRICTS := ["Foundations", "Wiring", "Scale", "State"]
+const DISTRICTS := ["Foundations", "Wiring", "Scale", "State", "Production"]
 const PLACES := {
 	1: ["Storehouse", "Signpost Square", "Phantom Bucket"],
 	2: ["Road Network", "Gatehouse", "Circular Gate"],
 	3: ["Barracks", "Workshop", "Broken Module"],
-	4: ["Archives", "Vault", "Drifted Vault"]
+	4: ["Archives", "Vault", "Drifted Vault"],
+	5: ["Broken Bridge", "Guild Hall", "Legacy Monolith"]
 }
 const KEEPER_NAMES := {
 	"L01": "Storehouse keeper",
@@ -37,7 +39,10 @@ const KEEPER_NAMES := {
 	"B03": "Inspector",
 	"L07": "Archivist",
 	"L08": "Vault keeper",
-	"B04": "Custodian"
+	"B04": "Custodian",
+	"L09": "Bridgewright",
+	"L10": "Guild steward",
+	"B05": "Ledger keeper"
 }
 var save := Save.new()
 var chapter := 1
@@ -267,6 +272,15 @@ func _physics_process(_delta: float) -> void:
 				}
 				. get(level, "")
 			)
+		elif chapter == 5:
+			line = (
+				{
+					"L09": "Bridgewright: A new name would scrap our live span. Read the plan.",
+					"L10": "Guild steward: Two halls need one blueprint. Keep their old bindings.",
+					"B05": "Ledger keeper: Four names survived the rewrite. Their addresses did not."
+				}
+				. get(level, "")
+			)
 		$HUD/Prompt.text = line + "\nE: Open your Scroll."
 		queue_redraw()
 		return
@@ -394,9 +408,8 @@ func _draw_well() -> void:
 
 
 func _draw() -> void:
-	draw_rect(
-		GRASS, [Color("#638666"), Color("#526e73"), Color("#796b57"), Color("#586779")][chapter - 1]
-	)
+	var ground := ["#638666", "#526e73", "#796b57", "#586779", "#556f69"]
+	draw_rect(GRASS, Color(ground[chapter - 1]))
 	draw_rect(Rect2(0, 330, 960, 65), Color("#c4ab80"))
 	draw_rect(Rect2(465, 210, 54, 140), Color("#c4ab80"))
 	for x in TREES:
@@ -407,8 +420,10 @@ func _draw() -> void:
 			_draw_wiring()
 		elif chapter == 3:
 			_draw_scale()
-		else:
+		elif chapter == 4:
 			_draw_state()
+		else:
+			_draw_production()
 		_person(player.position, Color("#78cbe7"))
 		return
 	draw_rect(WALL, Color("#bd9064") if restored else Color("#675f54"))
@@ -529,3 +544,32 @@ func _draw_wiring() -> void:
 			draw_circle(center, 11, lit if boss_defeated else Color("#665473"))
 		_person(WELL_KEEPER, Color("#bc9bde"))
 		_wiring_label(WELL_KEEPER + Vector2(18, -12), "West warden")
+
+
+func _draw_production() -> void:
+	var iron := Color("#30404a")
+	var timber := Color("#e0ba7d")
+	var lit := Color("#8bd6bf")
+	draw_rect(WALL, Color("#476b78"))
+	for x in [434, 534]:
+		draw_rect(Rect2(x, 201, 15, 55), iron)
+	draw_line(Vector2(433, 221), Vector2(486, 221), timber, 8)
+	draw_line(Vector2(484, 221 if restored else 239), Vector2(551, 221), timber, 8)
+	_wiring_label(Vector2(433, 287), "Broken Bridge")
+	_person(KEEPER, timber)
+	_wiring_label(KEEPER + Vector2(19, -12), "Bridgewright")
+	if restored:
+		draw_rect(SIGN, iron)
+		for x in [779, 814]:
+			draw_rect(Rect2(x, 284, 24, 31), lit if sign_rebuilt else timber, false, 3)
+		_wiring_label(SIGN.position + Vector2(-4, -10), "Guild Hall")
+		_person(ROAD_KEEPER, timber)
+		_wiring_label(ROAD_KEEPER + Vector2(18, -12), "Guild steward")
+	if sign_rebuilt:
+		draw_rect(WELL, iron)
+		for x in [192, 224]:
+			for y in [276, 292]:
+				draw_rect(Rect2(x, y, 22, 12), lit if boss_defeated else timber)
+		_wiring_label(WELL.position + Vector2(-4, -10), "Legacy Monolith")
+		_person(WELL_KEEPER, lit)
+		_wiring_label(WELL_KEEPER + Vector2(18, -12), "Ledger keeper")

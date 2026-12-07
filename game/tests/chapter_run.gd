@@ -12,6 +12,7 @@ var tier: String
 var elapsed := 0.0
 var chapter_elapsed := 0.0
 var reference_runs := {}
+var first_chapter := 1
 
 
 func _initialize() -> void:
@@ -106,20 +107,19 @@ func _boss(level: String, boss: Dictionary) -> bool:
 
 func _ending(district: int) -> bool:
 	var completed := []
-	for c in range(1 if tier == "standard" else 3, district + 1):
+	for c in range(first_chapter, district + 1):
 		completed.append_array(village.QUESTS[c])
-	var hints := 0 if tier == "expert" else 2 * (district if tier == "standard" else district - 2)
-	var expected: float = (
-		[66.5, 132.0, 197.5, 263.0][district - 1]
-		if tier == "standard"
-		else ([44.0, 87.0][district - 3] if tier == "guided" else 90.0 * (district - 2))
-	)
+	var played := district - first_chapter + 1
+	var hints := 0 if tier == "expert" else 2 * played
+	var per_chapter: float = {"guided": 45.0, "standard": 67.5, "expert": 90.0}[tier]
+	var expected := per_chapter * played - maxi(0, hints - 1)
 	var disk: Dictionary = village.save.load_data()
 	var summary_text: String = journal.get_node("%Note").text
+	var unlocked := mini(5, maxi(3 if tier != "standard" else 1, district + 1))
 	if (
 		not village.boss_defeated
 		or disk.completed != completed
-		or disk.unlocked_chapters != range(1, mini(district + 2, 5))
+		or disk.unlocked_chapters != range(1, unlocked + 1)
 		or disk.active_chapter != district
 		or disk.xp != expected
 		or disk.hint_requests != hints
@@ -130,6 +130,7 @@ func _ending(district: int) -> bool:
 			("XP: %s   |   Hints requested: %d" % [Save.xp_text(expected), hints])
 			not in summary_text
 		)
+		or (district == 5 and ("Quests recorded: %d / 15" % completed.size()) not in summary_text)
 	):
 		return false
 	await journal.primary()
@@ -272,9 +273,38 @@ func _state() -> bool:
 	return await _boss("B04", cases.B04) and await _ending(4)
 
 
+func _production() -> bool:
+	if not _travel(5) or not _locked_keepers():
+		return false
+	if not await _level(village.KEEPER, "L09") or not await _level(village.ROAD_KEEPER, "L10"):
+		return false
+	if not await _boss("B05", cases.B05) or not await _ending(5):
+		return false
+	var before: Dictionary = village.save.load_data()
+	if before.drafts.L10[tier] != cases.L10 or before.drafts.B05[tier] != cases.B05.reference:
+		return false
+	if tier == "standard" and not await _replay_monolith(before):
+		return false
+	village.get_node("HUD/Settings").pressed.emit()
+	journal.get_node("%Summary").pressed.emit()
+	return (
+		journal.page == "ending" and "village keeps its history" in journal.get_node("%Heading").text
+	)
+
+
+func _replay_monolith(before: Dictionary) -> bool:
+	if not await _boss("B05", cases.B05) or journal.visible:
+		return false
+	var after: Dictionary = village.save.load_data()
+	return after.xp == before.xp and after.completed == before.completed
+
+
 func _run() -> void:
 	var args := OS.get_cmdline_user_args()
-	if args.size() != 2 or args[1] not in Save.TIERS:
+	if args.size() not in [2, 3] or args[1] not in Save.TIERS:
+		quit(1)
+		return
+	if args.size() == 3 and args[2] != "whole-game":
 		quit(1)
 		return
 	var profile := args[0].path_join("chapter-profile")
@@ -290,9 +320,12 @@ func _run() -> void:
 	scroll = village.scroll
 	journal = village.journal
 	var ok := await _placement()
-	if ok and tier == "standard":
+	first_chapter = 1 if tier == "standard" or args.size() == 3 else 3
+	if ok and first_chapter == 1 and village.chapter == 3:
+		ok = _travel(1)
+	if ok and first_chapter == 1:
 		ok = await _foundations() and await _wiring()
-	if not ok or not await _scale() or not await _state():
+	if not ok or not await _scale() or not await _state() or not await _production():
 		printerr("Chapter run failed: ", tier, ", ", scroll.level_id, ", journal ", journal.page)
 		quit(1)
 		return

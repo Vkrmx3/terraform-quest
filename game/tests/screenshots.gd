@@ -118,6 +118,11 @@ func _capture(name_of_frame: String, size: Vector2i) -> void:
 			if other != size:
 				await _layout_at(other)
 	await _layout_at(size)
+	var tier: String = scroll.data.tier
+	for panel in [scroll, village.journal]:
+		var selector: OptionButton = panel.get_node("%Tier")
+		if selector.is_visible_in_tree():
+			_check(selector.get_item_text(selector.selected).to_lower() == tier, "wrong visible tier")
 	# Read only Godot's rendered viewport, never the desktop or other applications.
 	var image := root.get_texture().get_image()
 	if not _check(image != null and not image.is_empty(), "no rendered pixels"):
@@ -125,7 +130,8 @@ func _capture(name_of_frame: String, size: Vector2i) -> void:
 	var file := temp.path_join("frames").path_join(name_of_frame + ".png")
 	_check(image.save_png(file) == OK, "could not write " + name_of_frame)
 	print(
-		"%s: window %s; PNG %s" % [name_of_frame, DisplayServer.window_get_size(), image.get_size()]
+		"%s: %s; window %s; PNG %s"
+		% [name_of_frame, tier, DisplayServer.window_get_size(), image.get_size()]
 	)
 
 
@@ -223,17 +229,25 @@ func _grade(label: String, apply: bool, expect_pass: bool, stage := "checks") ->
 
 
 func _apply_frames(level: String, reference: Variant, first: int) -> void:
+	if level == "L09":
+		if not await _grade("L09 Preview replacement", false, false):
+			return
+		var preview: String = scroll.get_node("%Output").text
+		_check("aws_s3_bucket.span" in preview and "1 to destroy" in preview,
+			"bridge preview does not show the replacement")
+		scroll.get_node("%Output").scroll_to_line(5)
+		await _capture("05-L09-replacement-plan", SIZES[2])
 	if level == "L07":
 		await scroll.read_state()
 		_check(
 			"quest-archive-records" in scroll.get_node("%Output").text, "missing real state output"
 		)
 		await _capture("05-L07-fixture-state", SIZES[2])
-	if level == "L06":
+	if level in ["L06", "L10"]:
 		var selector: OptionButton = scroll.get_node("%FileSelect")
 		selector.select(1)
 		selector.item_selected.emit(1)
-		await _capture("13b-L06-child-blueprint", SIZES[2])
+		await _capture("13b-%s-child-blueprint" % level, SIZES[2])
 		selector.select(0)
 		selector.item_selected.emit(0)
 	if not await _grade(level + " Apply starter", true, false):
@@ -247,6 +261,14 @@ func _apply_frames(level: String, reference: Variant, first: int) -> void:
 		await _capture("%02d-%sfailed-1152x648" % [first + 2, prefix], Vector2i(1152, 648))
 		await _capture("%02d-%sfailed-maximized" % [first + 3, prefix], Vector2i.ZERO)
 	BossRun.fill_editor(scroll, reference)
+	if level == "L10":
+		if not await _grade("L10 Preview moves", false, true):
+			return
+		var preview: String = scroll.get_node("%Output").text
+		_check("has moved to module.dev" in preview and "has moved to module.prod" in preview,
+			"move preview did not name both original hall bindings")
+		scroll.get_node("%Output").scroll_to_line(5)
+		await _capture("16-L10-move-preview", SIZES[2])
 	if level == "L08":
 		var xp: float = scroll.data.xp
 		if not await _grade("L08 Check config", false, true):
@@ -257,18 +279,21 @@ func _apply_frames(level: String, reference: Variant, first: int) -> void:
 		)
 		_check(scroll.data.xp == xp and not village.sign_rebuilt, "preview awarded completion")
 		await _capture("16-L08-backend-and-lock", SIZES[1])
-	if not await _grade(level + " Apply reference (display only)", true, true):
+	if not await _grade(level + " Apply reference (capture profile)", true, true):
 		return
 	_check(
 		(
 			village.restored
-			and (level not in ["L02", "L04", "L06", "L08"] or village.sign_rebuilt)
+			and (level not in ["L02", "L04", "L06", "L08", "L10"] or village.sign_rebuilt)
 			and not scroll.visible
 		),
 		"passing Apply did not return to rebuilt village"
 	)
-	_check(scroll.data.completed.is_empty(), "completion recorded in memory")
-	_check(village.save.load_data().completed.is_empty(), "completion recorded in temporary save")
+	if scroll.record_completion:
+		_check(level in village.save.load_data().completed, "completion absent from capture profile")
+	else:
+		_check(scroll.data.completed.is_empty(), "completion recorded in memory")
+		_check(village.save.load_data().completed.is_empty(), "completion recorded in temporary save")
 	_check(
 		village.get_node("HUD/Progress").text.begins_with(Save.xp_text(scroll.data.xp) + " XP"),
 		"village header does not show earned XP"
@@ -301,14 +326,15 @@ func _east_route(level: String, reference: Variant) -> void:
 
 
 func _later_route(cases: Dictionary, district: int) -> void:
-	if district == 4:
+	if district >= 4:
 		# Display-only recorded placement fixture; the live quiz recommends at most Scale.
 		village.journal.leave()
 		var placement := Save.manual_placement("expert", "quiz")
-		placement.intended_chapter = 4
+		placement.intended_chapter = district
 		placement.starting_chapter = 3
 		village._preferences("guided", placement, true)
-		village.get_node("HUD/Travel").pressed.emit()
+		for step in range(3, district):
+			village.get_node("HUD/Travel").pressed.emit()
 	else:
 		if not _check(
 			await QuizRun.finish(village.journal, cases.quiz, "expert"), "placement failed"
@@ -376,6 +402,11 @@ func _boss_tier(tier: int, first: int, choices: Array) -> void:
 		ui.get_node("Pick").select(index)
 		ui.get_node("Pick").item_selected.emit(index)
 		await _capture("28b-B04-lock-recovery", SIZES[0])
+	if level == "B05" and tier == 2:
+		var ui = scroll.get_node("%Questions")
+		for step in 2:
+			ui.get_node("Pager/Next").pressed.emit()
+		await _capture("28b-B05-state-mv-question", Vector2i.ZERO)
 	if not _check(await BossRun.answer(scroll, choices[1]), "cause choices did not advance"):
 		return
 	await _capture("%02d-%s-%s-fix" % [first + 2, level, name_of_tier], SIZES[(tier + 2) % 3])
@@ -404,7 +435,8 @@ func _boss_failures(boss: Dictionary) -> void:
 		if not _check(await BossRun.answer(scroll, choices), "retry did not advance"):
 			return
 	if not await _grade(
-		level + " Apply starter", true, false, {"B03": "plan", "B04": "checks"}.get(level, "safety")
+		level + " Apply starter", true, false,
+		{"B03": "plan", "B04": "checks", "B05": "checks"}.get(level, "safety")
 	):
 		return
 	if level == "B02":
@@ -414,17 +446,19 @@ func _boss_failures(boss: Dictionary) -> void:
 		)
 	await scroll.hint()
 	await _capture("31-%s-failed-971x692" % level, Vector2i(971, 692))
-	if level not in ["B03", "B04"]:
+	if level not in ["B03", "B04", "B05"]:
 		await _capture("32-%s-failed-960x640" % level, Vector2i(960, 640))
 		await _capture("33-%s-failed-1152x648" % level, Vector2i(1152, 648))
 		await _capture("34-%s-failed-maximized" % level, Vector2i.ZERO)
-	scroll.get_node("%Editor").text = boss.reference
-	scroll._edited()
-	if not await _grade(level + " Apply reference (display only)", true, true):
+	BossRun.fill_editor(scroll, boss.reference)
+	if not await _grade(level + " Apply reference (capture profile)", true, true):
 		return
 	_check(village.boss_defeated and not scroll.visible, "boss never defeated")
-	_check(scroll.data.completed.is_empty(), "boss recorded in memory")
-	_check(not DirAccess.dir_exists_absolute(village.save.folder), "screenshot wrote a save")
+	if scroll.record_completion:
+		_check(village.save.load_data().completed == ["L09", "L10", "B05"], "wrong capture profile")
+	else:
+		_check(scroll.data.completed.is_empty(), "boss recorded in memory")
+		_check(not DirAccess.dir_exists_absolute(village.save.folder), "screenshot wrote a save")
 	_check(village.journal.visible and village.journal.page == "ending", "ending did not open")
 	await _capture("36-chapter-ending", SIZES[0])
 	await village.journal.primary()
@@ -443,7 +477,8 @@ func _boss_route(level: String, boss: Dictionary) -> void:
 			"B01": "19-B01-well",
 			"B02": "19-B02-circular-gate",
 			"B03": "19-B03-inspector",
-			"B04": "19-B04-custodian"
+			"B04": "19-B04-custodian",
+			"B05": "19-B05-ledger-keeper"
 		}[level],
 		SIZES[0]
 	)
@@ -461,7 +496,7 @@ func _run() -> void:
 	var args := OS.get_cmdline_user_args()
 	if (
 		args.size() != 2
-		or args[1] not in ["1", "2", "3", "4"]
+		or args[1] not in ["1", "2", "3", "4", "5"]
 		or DisplayServer.get_name().to_lower() == "headless"
 	):
 		printerr("Use the windowed play --screenshots launcher with a temporary profile.")
@@ -479,7 +514,7 @@ func _run() -> void:
 	village = Village.instantiate()
 	village.save = Save.new(profile)
 	scroll = village.get_node("HUD/Scroll")
-	scroll.record_completion = false
+	scroll.record_completion = args[1] == "5"
 	root.add_child(village)
 	if args[1] != "1":
 		await _later_route(cases, int(args[1]))
@@ -490,5 +525,5 @@ func _run() -> void:
 		if not failed:
 			await _boss_route("B01", cases.boss)
 	if not failed:
-		print("Window captures complete; no level recorded.")
+		print("Window captures complete; disposable profile only.")
 	quit(1 if failed else 0)

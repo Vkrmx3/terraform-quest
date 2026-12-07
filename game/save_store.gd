@@ -74,7 +74,8 @@ static func _valid_progress(data: Dictionary) -> bool:
 
 static func unlock_earned_chapters(data: Dictionary) -> void:
 	var intended: int = data.placement.get("intended_chapter", 1)
-	var state: bool = "B03" in data.completed or intended >= 4
+	var production: bool = "B04" in data.completed or intended == 5
+	var state: bool = production or "B03" in data.completed or intended >= 4
 	var scale: bool = state or "B02" in data.completed or intended >= 3
 	if (
 		data.unlocked_chapters.size() == 1
@@ -85,6 +86,8 @@ static func unlock_earned_chapters(data: Dictionary) -> void:
 		data.unlocked_chapters.append(3)
 	if state and 4 not in data.unlocked_chapters:
 		data.unlocked_chapters.append(4)
+	if production and 5 not in data.unlocked_chapters:
+		data.unlocked_chapters.append(5)
 
 
 static func _valid_chapters(data: Dictionary) -> bool:
@@ -93,7 +96,7 @@ static func _valid_chapters(data: Dictionary) -> bool:
 	if (
 		not chapters is Array
 		or chapters.is_empty()
-		or chapters.size() > (4 if data.version == 4 else 2)
+		or chapters.size() > (5 if data.version == 4 else 2)
 	):
 		return false
 	for index in chapters.size():
@@ -105,7 +108,7 @@ static func _valid_chapters(data: Dictionary) -> bool:
 static func _valid_draft(value: Variant, level: Variant, version: int) -> bool:
 	if value is String:
 		return true
-	if version != 4 or level not in ["L06", "B03"] or not value is Dictionary:
+	if version != 4 or level not in ["L06", "B03", "L10", "B05"] or not value is Dictionary:
 		return false
 	for file in value:
 		if file not in ["main.tf", CHILD_FILE] or not value[file] is String:
