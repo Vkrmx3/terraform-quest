@@ -295,3 +295,46 @@ available: **75 passed in 116.55 s**, and lint passed. The seven API grades are
 marked `slow` together, including the three real worker submissions that stop at
 the safety scan. The default set reported **62 passed, 13 deselected**. See the
 [M2 hand-off report](../Claude%20outputs/report-M2.md) for reproduction and output.
+
+## M3: built and headless-tested, awaiting human playthrough (2026-12-07)
+
+The GDScript project lives in `game\`; the old `client\` skeleton was removed.
+The village and its ruined/rebuilt storehouse are drawn with Godot primitives.
+Both Scroll buttons call the existing **`POST /v1/submissions`**. Plan shows
+the stages through `plan`, with resource lines and the change summary from
+Terraform's output. Apply shows the exact failing stage and raw diagnostic, or
+rebuilds the village only for a passing grade ending in successful checks.
+There is no `/submit` alias, new API field, `terraform apply`, or limit change.
+
+- Portable Windows x64, non-.NET Godot **4.4.1-stable**, executable version
+  `4.4.1.stable.official.49a5bc7b6`. The 69,065,928-byte release zip's SHA-512 is
+  `266978b803f7532edc69bdd5d8c4fdced0ea97aef1224a8879616398a2559e135520e186add06b532aa92bdfeecf6ac024634024de4b3abd69f6c34e6d6d0563`,
+  from Godot's [official SHA512-SUMS.txt](https://github.com/godotengine/godot-builds/releases/download/4.4.1-stable/SHA512-SUMS.txt).
+  Setup verifies it before extraction online or offline. `gdtoolkit` **4.5.0**
+  runs from a separate hash-locked package directory: its Lark 1.2.2 must not
+  replace the validator's locked 1.3.1. Both sets of wheels fit the same bundle.
+- `play` takes exclusive ownership of the loopback socket before starting the
+  same Uvicorn configuration as `serve`. The checker runs **in the launcher
+  process**, not in a shell grandchild. Godot starts only after `/health` says
+  ready. Closing the game shuts down the checker; an existing listener is
+  neither adopted nor killed. A headless smoke loads the real village and Scroll
+  with a temporary save directory and does not submit a grade.
+- The version-1 JSON under `user://saves` stores tier, completed level IDs, the
+  highest hint layer shown per level, and the player's draft per level **and
+  tier**. This prevents a Guided starter leaking into a fresh Expert file. Hint
+  receipts live only in memory; reopening fetches new ones, and XP is not tracked.
+  Publish each save to a **new** generation by renaming a closed temporary file
+  in the same directory; prune the old generation only after success. This avoids
+  [Godot 4.4.1's Windows rename-over-existing unlink](https://github.com/godotengine/godot/blob/4.4.1-stable/drivers/windows/dir_access_windows.cpp).
+  A crash leaves the previous or new complete generation readable. Ignore partial
+  temp files, corrupt JSON and unknown versions.
+
+In the headless E2E, the real Scroll previewed the reference (**9.438 s**,
+**197,373,952** peak validator job bytes) and rejected the misspelled argument at
+`validate` (**5.250 s**, **194,490,368** bytes). A Windows process-memory sample
+every ~100 ms during the submissions found a maximum **91,758,592 bytes working
+set** and **40,382,464 bytes private commit** for Godot alone (152 samples).
+This is not windowed/GPU memory or a kernel peak for the game. The full suite
+started with **660 MiB** available: **79 passed in 126.64 s**. All lint passed.
+No automated run submitted a passing Apply or completed L01 for the player.
+The human exit criterion and checklist are in the [M3 hand-off](../Claude%20outputs/report-M3.md).
