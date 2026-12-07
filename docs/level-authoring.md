@@ -6,7 +6,7 @@ validates YAML against it locally. A level directory contains:
 
 | Field | Meaning |
 | --- | --- |
-| `schema_version`, `id`, `chapter`, `title`, `story`, `concepts` | Version `1`, stable `Lnn` ID and player-facing description. |
+| `schema_version`, `id`, `chapter`, `title`, `story`, `concepts` | Version `1`, stable `Lnn` (level) or `Bnn` (boss) ID and player-facing description. |
 | `goal`, `concept_card` | Optional public text. Give Expert players a self-contained goal and Guided players a short explanation. Older specs fall back to `story` and `concepts` respectively. |
 | `starter_code`, `fixtures`, `reference_solution` | Relative paths to the starter file, fixture directory and solution directory. Fixtures are empty for L01. |
 | `allowed_resources` | Explicit allowlist of AWS resource types for this quest. |
@@ -53,3 +53,13 @@ links and reparse points (including junctions) are not valid player files.
 Put Guided-only starter notes in consecutive `#` lines at the very top of the
 starter. Standard removes just that preamble, not comments inside the HCL. The API
 serves the starter and fixture filenames, never `solution/`, `bad/` or the checks.
+
+A `Bnn` boss requires a `goal` for the repair and a `boss` section. `symptom`
+is all Expert sees before collecting evidence. `log` contains real, offline
+Terraform diagnostics: label separate attempts instead of claiming Terraform
+emitted all errors in one pass. Each `evidence` and `causes` entry has a
+`prompt`, possible `choices` and a private zero-based `answer`. Do not put keys
+in public choice labels, game code or hints. The API withholds the next phase
+until the preceding set passes. All tiers receive the broken starter in phase
+3; only Guided sees its teaching preamble. A repaired boss uses the same
+fixture, checks, runner and negative-case conventions as a level.

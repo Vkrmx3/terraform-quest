@@ -13,6 +13,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from validator.api import HOST, PORT, local_server
+from validator.levels import LEVELS, load_level
 
 ROOT = Path(__file__).resolve().parents[1]
 GAME = ROOT / "game"
@@ -64,7 +65,16 @@ def checker():
                 raise RuntimeError("The checker did not finish its shutdown before the deadline.")
 
 
-def play(smoke=False, screenshots=None):
+def boss_cases():
+    root = LEVELS / "ch1/phantom-bucket"
+    spec = load_level(root / "level.yaml")
+    return {
+        "choices": [[q["answer"] for q in spec["boss"][key]] for key in ("evidence", "causes")],
+        "reference": (root / spec["reference_solution"] / "main.tf").read_text(encoding="utf-8"),
+    }
+
+
+def play(smoke=False, screenshots=None, grade_timing=None):
     godot = executable()
     if not godot.is_file():
         raise RuntimeError("Portable Godot is missing. Run tools\\tasks.cmd setup.")
@@ -78,6 +88,15 @@ def play(smoke=False, screenshots=None):
         if smoke:
             args += ["--headless", "--script", "res://tests/smoke.gd", "--", temp]
             marker, timeout = b"Village, L01 Scroll and loopback checker ready", 50
+        elif grade_timing is not None:
+            cases = (
+                boss_cases()
+                if grade_timing == "B01"
+                else {"reference": (LEVELS / "ch1/signpost-square/solution/main.tf").read_text()}
+            )
+            (Path(temp) / "timing.json").write_text(json.dumps(cases | {"level": grade_timing}))
+            args += ["--headless", "--script", "res://tests/grade_timing.gd", "--", temp]
+            marker, timeout = b"Fresh-launch grade timings complete; no level recorded.", 120
         elif screenshots is not None:
             frames = Path(temp) / "frames"
             frames.mkdir()
@@ -87,6 +106,7 @@ def play(smoke=False, screenshots=None):
             shutil.copyfile(
                 ROOT / "levels/ch1/signpost-square/solution/main.tf", Path(temp) / "signpost.tf"
             )
+            (Path(temp) / "boss.json").write_text(json.dumps(boss_cases()), encoding="utf-8")
             args += ["--script", "res://tests/screenshots.gd", "--", temp]
             marker, timeout = b"Window captures complete; no level recorded.", 260
         game = subprocess.Popen(
@@ -128,8 +148,9 @@ if __name__ == "__main__":
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--headless-smoke", action="store_true")
     mode.add_argument("--screenshots", type=Path, metavar="FOLDER")
+    mode.add_argument("--grade-timing", choices=("L02", "B01"))
     args = parser.parse_args()
     try:
-        play(args.headless_smoke, args.screenshots)
+        play(args.headless_smoke, args.screenshots, args.grade_timing)
     except (OSError, RuntimeError) as exc:
         parser.exit(1, f"{exc}\n")

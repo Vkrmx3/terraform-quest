@@ -1,7 +1,8 @@
-[gd_scene load_steps=5 format=3]
+[gd_scene load_steps=6 format=3]
 
 [ext_resource type="Script" path="res://scroll.gd" id="1"]
 [ext_resource type="Script" path="res://quest_api.gd" id="2"]
+[ext_resource type="Script" path="res://boss_questions.gd" id="3"]
 
 [sub_resource type="StyleBoxFlat" id="ScrollPanel"]
 bg_color = Color(0.09, 0.16, 0.15, 1)
@@ -68,6 +69,7 @@ unique_name_in_owner = true
 text = "Return to village"
 
 [node name="BriefTitle" type="Label" parent="Margin/Rows"]
+unique_name_in_owner = true
 text = "Quest brief"
 
 [node name="Brief" type="RichTextLabel" parent="Margin/Rows"]
@@ -88,7 +90,35 @@ size_flags_stretch_ratio = 1.15
 theme_override_constants/separation = 6
 
 [node name="File" type="Label" parent="Margin/Rows/Workspace/Source"]
+unique_name_in_owner = true
 text = "main.tf"
+
+[node name="Questions" type="VBoxContainer" parent="Margin/Rows/Workspace/Source"]
+unique_name_in_owner = true
+visible = false
+size_flags_vertical = 3
+theme_override_constants/separation = 10
+script = ExtResource("3")
+
+[node name="Prompt" type="Label" parent="Margin/Rows/Workspace/Source/Questions"]
+autowrap_mode = 3
+
+[node name="Pick" type="OptionButton" parent="Margin/Rows/Workspace/Source/Questions"]
+fit_to_longest_item = false
+clip_text = true
+
+[node name="Pager" type="HBoxContainer" parent="Margin/Rows/Workspace/Source/Questions"]
+theme_override_constants/separation = 10
+
+[node name="Back" type="Button" parent="Margin/Rows/Workspace/Source/Questions/Pager"]
+text = "Previous"
+
+[node name="Count" type="Label" parent="Margin/Rows/Workspace/Source/Questions/Pager"]
+size_flags_horizontal = 3
+horizontal_alignment = 1
+
+[node name="Next" type="Button" parent="Margin/Rows/Workspace/Source/Questions/Pager"]
+text = "Next"
 
 [node name="Editor" type="CodeEdit" parent="Margin/Rows/Workspace/Source"]
 unique_name_in_owner = true

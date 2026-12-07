@@ -15,6 +15,10 @@ var starter := ""
 var cursor := ""
 var hints_left := 0
 var record_completion := true
+var phase := 0
+var phase_receipt := ""
+var case_log := ""
+var case_intro := ""
 
 
 func _ready() -> void:
@@ -27,6 +31,7 @@ func _ready() -> void:
 	%Hint.pressed.connect(hint)
 	%Reset.pressed.connect(_reset)
 	%Editor.text_changed.connect(_edited)
+	%Questions.choice_changed.connect(_controls)
 	$Debounce.timeout.connect(flush)
 	var colors := CodeHighlighter.new()
 	colors.symbol_color = Color("#e6eee9")
@@ -65,8 +70,18 @@ func flush() -> void:
 
 
 func _controls() -> void:
+	var quiz := phase in [1, 2]
+	var sealed := quiz and phase_receipt.is_empty()
+	%Questions.visible = quiz
+	%Questions.set_locked(busy)
+	%Editor.visible = not quiz
+	%Plan.visible = not quiz or sealed
+	%Plan.text = "Plan: collect evidence" if sealed else "Plan"
 	%Plan.disabled = busy or not loaded
-	%Apply.disabled = busy or not loaded
+	%Apply.visible = not sealed
+	%Apply.disabled = busy or not loaded or (quiz and not %Questions.complete())
+	%Apply.text = ["Apply to village", "Check matches", "Check causes", "Repair the well"][phase]
+	%Reset.visible = not quiz
 	%Reset.disabled = busy or not loaded
 	%HintSection.visible = data.tier != "expert"
 	%Hint.disabled = busy or not loaded or hints_left == 0
@@ -89,6 +104,13 @@ func _load_level() -> void:
 	busy = true
 	cursor = ""
 	hints_left = 0
+	phase = 0
+	phase_receipt = ""
+	case_log = ""
+	case_intro = ""
+	%Questions.configure([])
+	%File.text = "main.tf"
+	%BriefTitle.text = "Quest brief"
 	%Title.text = "Village Scroll  /  " + level_id
 	%Brief.text = "Consulting the keeper..."
 	%HintText.text = ""
@@ -128,11 +150,46 @@ func display_level(content: Dictionary) -> void:
 	%Output.text = "Edit main.tf, then Plan to preview your spell. Nothing is deployed."
 	if content.has("hint") and data.tier == "guided":
 		display_hint(content.hint)
+	if content.get("kind") == "boss":
+		case_intro = "\n".join(lines)
+		_display_phase(content)
 	loaded = true
 
 
+func _display_phase(view: Dictionary) -> void:
+	phase = int(view.phase)
+	phase_receipt = view.get("receipt", "")
+	if view.has("log"):
+		case_log = view.log
+	var headings := ["", "Match the evidence", "Name the causes", "Repair the well"]
+	%Title.text = "The Phantom Bucket  /  %d of 3" % phase
+	%BriefTitle.text = headings[phase]
+	if phase < 3:
+		%Editor.text = ""
+		%Questions.configure(view.get("questions", []))
+		%File.text = "Field notes" if phase == 1 else "Keeper's questions"
+		%Brief.text = case_intro
+		if not case_log.is_empty():
+			%BriefTitle.text += "  |  Casebook A-E (scroll to read)"
+			%Brief.text += "\n\n" + case_log
+		%Brief.custom_minimum_size.y = 165 if not case_log.is_empty() else 60
+		%Output.text = (
+			"Choose one answer per page, then check the whole set."
+			if not phase_receipt.is_empty()
+			else "No evidence collected."
+		)
+	else:
+		starter = view.starter_code
+		%File.text = "main.tf"
+		%Editor.text = data.drafts.get(level_id, {}).get(data.tier, starter)
+		%Brief.text = view.goal
+		%Brief.custom_minimum_size.y = 64
+		%Output.text = "Both investigations passed. Plan previews; Repair records a passing fix."
+	%Brief.scroll_to_line(0)
+
+
 func _edited() -> void:
-	if not loaded or busy:
+	if not loaded or busy or phase in [1, 2]:
 		return
 	if not data.drafts.has(level_id):
 		data.drafts[level_id] = {}
@@ -171,14 +228,43 @@ func display_hint(layer: Dictionary) -> void:
 		flush()
 
 
+func _investigate(check: bool) -> Dictionary:
+	if (check and not %Questions.complete()) or (not check and not phase_receipt.is_empty()):
+		return {}
+	busy = true
+	_controls()
+	var body := {"tier": data.tier}
+	if check:
+		body.merge({"phase": phase, "receipt": phase_receipt, "answers": %Questions.answers})
+	var response: Dictionary = await $Api.boss(level_id, "answers" if check else "evidence", body)
+	if not response.ok:
+		%Output.text = response.message
+	elif check and not response.data.get("passed", false):
+		%Output.text = response.data.message
+	else:
+		_display_phase(response.data)
+	busy = false
+	_controls()
+	return response.get("data", {})
+
+
 func grade(apply: bool) -> Dictionary:
 	if busy or not loaded:
 		return {}
+	if phase in [1, 2]:
+		return await _investigate(apply)
 	busy = true
 	_controls()
 	flush()
 	%Output.text = "The checker is reading your spell. Plan only; nothing is deployed..."
-	var response: Dictionary = await $Api.submit(level_id, data.tier, %Editor.text)
+	var response: Dictionary
+	if phase == 3:
+		var body := {
+			"tier": data.tier, "receipt": phase_receipt, "files": {"main.tf": %Editor.text}
+		}
+		response = await $Api.boss(level_id, "fix", body)
+	else:
+		response = await $Api.submit(level_id, data.tier, %Editor.text)
 	busy = false
 	_controls()
 	if not response.ok:

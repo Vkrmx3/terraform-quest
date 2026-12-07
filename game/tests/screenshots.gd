@@ -2,6 +2,7 @@ extends SceneTree
 
 const Village := preload("res://village.tscn")
 const Save := preload("res://save_store.gd")
+const BossRun := preload("res://tests/boss_run.gd")
 var village
 var scroll
 var temp: String
@@ -28,6 +29,8 @@ func _check_layout() -> void:
 		"Tier", "Close", "Brief", "Editor", "HintText", "Hint", "Plan", "Apply", "Reset", "Output"
 	]:
 		controls.append(scroll.get_node("%" + id))
+	for path in ["Pick", "Pager/Back", "Pager/Next"]:
+		controls.append(scroll.get_node("%Questions").get_node(path))
 	var seen := {}
 	for item in controls:
 		if not item.is_visible_in_tree():
@@ -113,7 +116,7 @@ func _open_tiers(level: String, first: int) -> void:
 			await _capture("%02d-%sexpert" % [first + 2, prefix], Vector2i(1152, 648))
 
 
-func _grade(label: String, apply: bool, expect_pass: bool) -> bool:
+func _grade(label: String, apply: bool, expect_pass: bool, stage := "checks") -> bool:
 	var grade: Dictionary = await scroll.grade(apply)
 	if not _check(not grade.get("stages", []).is_empty(), label + ": no grade"):
 		return false
@@ -127,7 +130,7 @@ func _grade(label: String, apply: bool, expect_pass: bool) -> bool:
 	return _check(
 		(
 			grade.passed == expect_pass
-			and last.name == "checks"
+			and last.name == stage
 			and last.status == ("pass" if expect_pass else "fail")
 		),
 		label + ": unexpected grade"
@@ -177,6 +180,88 @@ func _village_route(reference: String, signpost: String) -> void:
 		await _apply_frames("L02", signpost, 14)
 
 
+func _boss_tier(tier: int, first: int, choices: Array) -> void:
+	if tier > 0:
+		scroll.get_node("%Tier").select(tier)
+		await scroll._switch_tier(tier)
+	var name_of_tier: String = Save.TIERS[tier]
+	var sizes := [Vector2i(960, 640), Vector2i(971, 692), Vector2i(1152, 648)]
+	if tier == 2:
+		_check(
+			(
+				scroll.case_log.is_empty()
+				and scroll.phase_receipt.is_empty()
+				and scroll.get_node("%Questions").questions.is_empty()
+				and not scroll.get_node("%HintSection").is_visible_in_tree()
+			),
+			"Expert inherited another tier's evidence or hints"
+		)
+		await _capture("%02d-B01-expert-symptom" % first, sizes[0])
+		first += 1
+		await scroll.grade(false)
+	_check(scroll.phase == 1 and not scroll.case_log.is_empty(), "missing casebook")
+	await _capture("%02d-B01-%s-evidence" % [first, name_of_tier], sizes[tier])
+	if not _check(await BossRun.answer(scroll, choices[0]), "evidence choices did not advance"):
+		return
+	await _capture(
+		"%02d-B01-%s-causes" % [first + 1, name_of_tier],
+		Vector2i.ZERO if tier == 2 else sizes[(tier + 1) % 3]
+	)
+	if not _check(await BossRun.answer(scroll, choices[1]), "cause choices did not advance"):
+		return
+	await _capture("%02d-B01-%s-fix" % [first + 2, name_of_tier], sizes[(tier + 2) % 3])
+
+
+func _boss_failures(boss: Dictionary) -> void:
+	scroll.get_node("%Tier").select(0)
+	await scroll._switch_tier(0)
+	var wrong: Array = boss.choices[0].duplicate()
+	wrong[0] = (int(wrong[0]) + 1) % 3
+	if not _check(
+		not await BossRun.answer(scroll, wrong) and scroll.phase == 1, "wrong match accepted"
+	):
+		return
+	var log_bar: VScrollBar = scroll.get_node("%Brief").get_v_scroll_bar()
+	log_bar.value = log_bar.max_value
+	await _capture("30-B01-incorrect-match", Vector2i(960, 640))
+	for choices in boss.choices:
+		if not _check(await BossRun.answer(scroll, choices), "retry did not advance"):
+			return
+	if not await _grade("B01 Apply starter", true, false, "safety"):
+		return
+	await scroll.hint()
+	await _capture("31-B01-failed-971x692", Vector2i(971, 692))
+	await _capture("32-B01-failed-960x640", Vector2i(960, 640))
+	await _capture("33-B01-failed-1152x648", Vector2i(1152, 648))
+	await _capture("34-B01-failed-maximized", Vector2i.ZERO)
+	scroll.get_node("%Editor").text = boss.reference
+	scroll._edited()
+	if not await _grade("B01 Apply reference (display only)", true, true):
+		return
+	_check(village.boss_defeated and not scroll.visible, "boss never defeated")
+	_check(scroll.data.completed.is_empty(), "boss recorded in memory")
+	_check(village.save.load_data().completed.is_empty(), "boss recorded on disk")
+	await _capture("35-B01-defeated", Vector2i(960, 640))
+
+
+func _boss_route(boss: Dictionary) -> void:
+	await _walk("ui_down", 23)
+	await _walk("ui_left", roundi((village.player.position.x - 250) * 60 / 205.0))
+	await _walk("ui_up", 18)
+	_interact()
+	if not _check(village.talking and village.nearby_level() == "B01", "well keeper not reached"):
+		return
+	await _capture("19-B01-well", Vector2i(960, 640))
+	_interact()
+	while scroll.busy:
+		await process_frame
+	for tier in 3:
+		await _boss_tier(tier, 20 + tier * 3, boss.choices)
+		if failed:
+			return
+	await _boss_failures(boss)
+
+
 func _run() -> void:
 	var args := OS.get_cmdline_user_args()
 	if args.size() != 1 or DisplayServer.get_name().to_lower() == "headless":
@@ -187,7 +272,15 @@ func _run() -> void:
 	var profile := temp.path_join("profile")
 	var reference := FileAccess.get_file_as_string(temp.path_join("reference.tf"))
 	var signpost := FileAccess.get_file_as_string(temp.path_join("signpost.tf"))
-	if reference.is_empty() or signpost.is_empty() or DirAccess.dir_exists_absolute(profile):
+	var boss: Dictionary = JSON.parse_string(
+		FileAccess.get_file_as_string(temp.path_join("boss.json"))
+	)
+	if (
+		reference.is_empty()
+		or signpost.is_empty()
+		or not boss.has("choices")
+		or DirAccess.dir_exists_absolute(profile)
+	):
 		printerr("Refusing capture without a fresh temporary profile and reference fixture.")
 		quit(1)
 		return
@@ -197,6 +290,8 @@ func _run() -> void:
 	scroll.record_completion = false
 	root.add_child(village)
 	await _village_route(reference, signpost)
+	if not failed:
+		await _boss_route(boss)
 	if not failed:
 		print("Window captures complete; no level recorded.")
 	quit(1 if failed else 0)

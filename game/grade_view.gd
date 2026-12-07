@@ -14,6 +14,7 @@ const ADVICE := {
 const REBUILT := {
 	"L01": "Keeper: The storehouse is rebuilt! The harvest has a home.",
 	"L02": "Road keeper: The signpost is rebuilt! The wayfinders can read their destination.",
+	"B01": "Well keeper: The phantom is gone! Clear water fills the village well.",
 }
 
 

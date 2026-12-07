@@ -2,6 +2,7 @@ extends SceneTree
 
 const Village := preload("res://village.tscn")
 const Save := preload("res://save_store.gd")
+const BossRun := preload("res://tests/boss_run.gd")
 
 
 func _initialize() -> void:
@@ -40,14 +41,17 @@ func _reload(village, cases: Dictionary) -> bool:
 	):
 		return false
 	scroll.close()
-	village.player.position = village.ROAD_KEEPER + Vector2(40, 35)
-	var event := InputEventKey.new()
-	event.keycode = KEY_E
-	event.pressed = true
-	village._input(event)
-	village._input(event)
-	while scroll.busy:
-		await process_frame
+	if not await _restore_sign(village, cases):
+		return false
+	return await _fight(village, cases.boss)
+
+
+func _restore_sign(village, cases: Dictionary) -> bool:
+	var scroll = village.scroll
+	village.player.position = village.WELL_KEEPER + Vector2(40, 35)
+	if village.nearby_level() == "B01":
+		return false
+	await _talk(village, village.ROAD_KEEPER)
 	if not scroll.visible or not scroll.loaded or scroll.level_id != "L02":
 		return false
 	var editor: CodeEdit = scroll.get_node("%Editor")
@@ -65,16 +69,59 @@ func _reload(village, cases: Dictionary) -> bool:
 			% [grade.elapsed_s, grade.peak_job_bytes]
 		)
 	)
-	return (
-		not village.sign_rebuilt
-		and village.save.load_data().completed == ["L01"]
-		and village.save.load_data().drafts.L01.standard == cases.draft
+	if (
+		village.sign_rebuilt
+		or village.save.load_data().completed != ["L01"]
+		or village.save.load_data().drafts.L01.standard != cases.draft
+	):
+		return false
+	grade = await scroll.grade(true)
+	return grade.get("passed", false) and village.sign_rebuilt
+
+
+func _talk(village, keeper: Vector2) -> void:
+	village.player.position = keeper + Vector2(40, 35)
+	var event := InputEventKey.new()
+	event.keycode = KEY_E
+	event.pressed = true
+	village._input(event)
+	village._input(event)
+	while village.scroll.busy:
+		await process_frame
+
+
+func _fight(village, boss: Dictionary) -> bool:
+	await _talk(village, village.WELL_KEEPER)
+	var scroll = village.scroll
+	if not scroll.visible or scroll.level_id != "B01" or scroll.phase != 1:
+		return false
+	for choices in boss.choices:
+		if not await BossRun.answer(scroll, choices):
+			return false
+	var bad: Dictionary = await scroll.grade(true)
+	if bad.get("passed", true) or bad.stages[-1].name != "safety" or village.boss_defeated:
+		return false
+	var editor: CodeEdit = scroll.get_node("%Editor")
+	editor.text = boss.reference
+	editor.text_changed.emit()
+	var preview: Dictionary = await scroll.grade(false)
+	if not preview.get("passed", false) or village.save.load_data().completed != ["L01", "L02"]:
+		return false
+	var grade: Dictionary = await scroll.grade(true)
+	if not grade.get("passed", false) or not village.boss_defeated:
+		return false
+	print(
+		(
+			"B01 phase 3 through game: checks/pass; %s s; peak job %s bytes"
+			% [grade.elapsed_s, grade.peak_job_bytes]
+		)
 	)
+	return village.save.load_data().completed == ["L01", "L02", "B01"]
 
 
 func _run() -> void:
 	var args := OS.get_cmdline_user_args()
-	if args.size() != 2 or args[1] not in ["finish", "reload"]:
+	if args.size() != 2 or args[1] not in ["finish", "reload", "verify-boss"]:
 		quit(1)
 		return
 	var dir := args[0]
@@ -90,6 +137,20 @@ func _run() -> void:
 	var village := Village.instantiate()
 	village.save = Save.new(profile)
 	root.add_child(village)
+	if args[1] == "verify-boss":
+		var data: Dictionary = village.scroll.data
+		if (
+			not village.boss_defeated
+			or data.completed != ["L01", "L02", "B01"]
+			or data.tier != "standard"
+			or data.drafts.L01.standard != cases.draft
+			or data.drafts.B01.standard != cases.boss.reference
+		):
+			quit(1)
+			return
+		print("B01 defeated and restored from disk in a third game process")
+		village.notification(Node.NOTIFICATION_WM_CLOSE_REQUEST)
+		return
 	var ok := await _finish(village, cases) if finishing else await _reload(village, cases)
 	if not ok:
 		printerr("L01 ", args[1], ": unexpected grade, tier, draft or building state")

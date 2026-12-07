@@ -2,9 +2,9 @@ schema_version: 1
 id: B01
 title: The Phantom Bucket
 chapter: 1
-story: A bucket rattles in the dry well, but nothing comes up. The well keeper saved five pages from the last repair crew.
+story: A bucket rattles in the dry well. The last repair crew left five pages.
 goal: Repair one S3 bucket using var.bucket_name. Give it the Ward = Well tag from a local map. Return its .bucket attribute as output bucket_name. Keep the existing provider and destroy nothing.
-concept_card: Read the diagnostic heading, then its detail. An argument name, a value's shape, and a reference to a name are three different clues.
+concept_card: Read the name and the value type separately. A misspelling is not a type error.
 concepts: [reading diagnostics, provider ownership, plan-only repair]
 starter_code: starter/main.tf
 fixtures: fixtures
@@ -20,7 +20,7 @@ checks:
   - {type: plan_output, name: bucket_name, resource_type: aws_s3_bucket, attribute: bucket}
   - {type: plan_forbid_actions, actions: [delete, replace]}
 hints:
-  - The five pages come from separate attempts. Compare the quoted name in each message with the part of the Scroll it describes.
+  - The pages come from separate attempts. Read the quoted name before choosing a match.
   - A list has items. A tags map has a key and a string value for each label. An output needs an expression of its own.
   - Keep the keeper's provider. Trace the supplied name into the bucket, then trace the bucket attribute back out.
 tiers: {guided: commented_starter, standard: starter, expert: empty}
@@ -28,20 +28,43 @@ trial: null
 boss:
   symptom: The plan will not build.
   log: |
-    A. Unsupported argument
+    A. Error: Unsupported argument
+
+      on main.tf line 2, in resource "aws_s3_bucket" "well":
+       2:   buckte = "village-phantom-well"
+
     An argument named "buckte" is not expected here. Did you mean "bucket"?
 
-    B. Incorrect attribute value type
+    B. Error: Incorrect attribute value type
+
+      on main.tf line 2, in resource "aws_s3_bucket" "well":
+       2:   tags = ["Well"]
+
     Inappropriate value for attribute "tags": map of string required.
 
-    C. Missing required argument
+    C. Error: Missing required argument
+
+      on main.tf line 1, in output "bucket_name":
+       1: output "bucket_name" {
+
     The argument "value" is required, but no definition was found.
 
-    D. Reference to undeclared input variable
-    An input variable with the name "bucket_nam" has not been declared. Did you mean "bucket_name"?
+    D. Error: Reference to undeclared input variable
 
-    E. Duplicate provider configuration
-    A default (non-aliased) provider configuration for "aws" was already given at main.tf:1,1-15. If multiple configurations are required, set the "alias" argument for alternative configurations.
+      on main.tf line 6, in resource "aws_s3_bucket" "well":
+       6:   bucket = var.bucket_nam
+
+    An input variable with the name "bucket_nam" has not been declared. Did you
+    mean "bucket_name"?
+
+    E. Error: Duplicate provider configuration
+
+      on quest_runtime.tf line 11:
+      11: provider "aws" {
+
+    A default (non-aliased) provider configuration for "aws" was already given at
+    main.tf:1,1-15. If multiple configurations are required, set the "alias"
+    argument for alternative configurations.
   evidence:
     - prompt: "Page A: what part of the bucket declaration was rejected?"
       choices: [The bucket's tag value, The argument spelling, The output label]

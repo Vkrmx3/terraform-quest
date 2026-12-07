@@ -30,6 +30,12 @@ func submit(level: String, tier: String, source: String) -> Dictionary:
 	return await _send("/v1/submissions", HTTPClient.METHOD_POST, body)
 
 
+func boss(level: String, action: String, body: Dictionary) -> Dictionary:
+	return await _send(
+		"/v1/bosses/%s/%s" % [level.uri_encode(), action], HTTPClient.METHOD_POST, body
+	)
+
+
 func _send(route: String, method: int, body: Dictionary) -> Dictionary:
 	if in_flight:
 		return {"ok": false, "message": BUSY}

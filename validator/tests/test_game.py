@@ -105,12 +105,14 @@ def test_l01_passing_apply_survives_a_game_restart(tmp_path):
                     "standard": "".join(starter[1:]),
                     "draft": "# My keeper draft\n" + read_submission(root / "solution")["main.tf"],
                     "signpost": read_submission(LEVELS / "ch1/signpost-square/solution")["main.tf"],
+                    "boss": play.boss_cases(),
                 }
             ),
             encoding="utf-8",
         )
         engine(profile, "reload", "L01 recorded in disposable profile", 55, "finish")
-        engine(profile, "reload", "L01 restored from disk", 60, "reload")
+        engine(profile, "reload", "L01 restored from disk", 175, "reload")
+        engine(profile, "reload", "B01 defeated and restored from disk", 25, "verify-boss")
 
 
 @pytest.mark.slow

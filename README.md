@@ -3,7 +3,7 @@
 Rebuild the Storehouse and Signpost Square by planning real AWS S3 buckets on your Windows PC.
 There is no AWS account, cloud deployment, emulator or `apply`. The same plan-only
 grader is available from the village Scroll, the command line and the local HTTP
-API. Chapter 1 currently has two levels; the boss is not part of this slice.
+API. Chapter 1 has two village levels and a debugging boss, the Phantom Bucket.
 
 ## Set up on Windows
 
@@ -19,9 +19,10 @@ tools\tasks.cmd lint
 ```
 
 `test` runs fast checks, including the headless game, static rejections and Windows job enforcement.
-`test --all` also runs real Terraform for both levels. A slow Godot test records
-a passing L01 in a disposable profile, restarts the game, checks the tier and
-draft, and previews L02 through the unlocked keeper. It never uses the player's save.
+`test --all` also runs real Terraform for both levels and the boss. A slow Godot
+test starts three processes against one disposable profile: complete L01, restore
+its tier and draft and play through L02 and the boss, then verify the defeated
+boss from disk. It never uses the player's save.
 Use `--all` for acceptance; CI does the same.
 
 In PowerShell, prefix the commands with `.\`. Setup uses Windows' built-in `curl.exe`,
@@ -47,7 +48,7 @@ This mode does not contact a package index, GitHub or HashiCorp. Missing files a
 checksum mismatches are errors, never a reason to fall back to downloading. Tests,
 lint and submissions do not perform installation.
 
-## Play the two village quests
+## Play Chapter 1
 
 Close any standalone `serve`, then run `.\tools\tasks.cmd play` in PowerShell.
 The launcher owns the loopback socket, waits for a healthy checker, and opens
@@ -65,6 +66,14 @@ keeper at **Signpost Square**. Press **E** twice to open L02. The keeper supplie
 the input value; declare the variable in HCL rather than uploading a `.tfvars`
 file. Your Scroll keeps separate drafts and hint progress for each level.
 
+Once the signpost is upright, walk west to the teal-coated keeper at the
+**Phantom Well**. Match five Terraform diagnostics, choose their causes, then
+repair the broken file. Use Previous/Next to review your choices before submitting
+the set. Guided has a concept card and the casebook; Standard has the casebook;
+Expert must press **Plan: collect evidence** and has no hints. Changing tiers or
+reopening the boss restarts the investigation but preserves that tier's repair
+draft. Only **Repair the well** with a passing plan records the defeat.
+
 Godot saves the tier, revealed hint count, drafts by level/tier and completed
 levels under `user://saves` (normally the game's folder under `%APPDATA%\Godot\app_userdata`).
 **Restore starter** resets only the current tier's draft. For a headless launcher
@@ -72,9 +81,11 @@ check without your save, use `.\tools\tasks.cmd play --headless-smoke`.
 
 For developer screenshots, run `.\tools\tasks.cmd play --screenshots "D:\Quest captures"`
 with a **new or empty** output folder. This opens a real Godot window and captures
-only the game: both keepers, all tiers, a Plan, failed Applies at four window sizes,
-and both rebuilt landmarks after passing grades. It uses a fresh temporary save
+only the game: three keepers, every boss phase and tier, failed repairs at four
+window sizes, and the landmarks after passing grades. It uses a fresh temporary save
 and suppresses completion recording, even there. It never uses the player's save.
+For first-grade timing, run `.\tools\tasks.cmd play --grade-timing B01` or
+`L02`. Each fresh launcher measures three previews and records no completions.
 
 ## Local API
 
@@ -103,6 +114,14 @@ For `POST /v1/hints/L01`, send `{"tier":"standard"}` to get the first hint.
 Send the same tier and the returned `cursor` to get exactly the next layer.
 The third cursor reports exhaustion. Omitting the cursor starts again; a server
 restart invalidates old cursors. The XP cost is informational only.
+
+For `B01`, the ordinary level route returns the tier's starting view. Expert
+collects the archived log with `POST /v1/bosses/B01/evidence` and its `tier`.
+Send the phase's `receipt`, `tier`, `phase` and zero-based `answers` array to
+`POST /v1/bosses/B01/answers`. A correct set unlocks only the next phase; an
+incorrect set returns no answer key. With the phase-3 receipt, post `tier`,
+`receipt` and `files` to `/v1/bosses/B01/fix` for the regular plan-only grade.
+The general submission route cannot skip the investigation.
 
 To reproduce the live acceptance check against the running server, execute
 `.\.tools\python\python.exe -m tools.curl_l01`. It uses Windows `curl.exe` for

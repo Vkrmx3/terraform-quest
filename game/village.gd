@@ -3,6 +3,8 @@ extends Node2D
 const Save := preload("res://save_store.gd")
 const KEEPER := Vector2(490, 346)
 const ROAD_KEEPER := Vector2(754, 365)
+const WELL_KEEPER := Vector2(229, 365)
+const WELL := Rect2(182, 269, 77, 45)
 const SIGN := Rect2(769, 278, 82, 45)
 const GRASS := Rect2(0, 80, 960, 463)
 const PERSON := Rect2(-15, -31, 30, 50)
@@ -13,6 +15,7 @@ const RUIN := [Vector2(417, 196), Vector2(466, 162), Vector2(493, 200)]
 var save := Save.new()
 var restored := false
 var sign_rebuilt := false
+var boss_defeated := false
 var notice := ""
 var talking := false
 var roof := ConvexPolygonShape2D.new()
@@ -25,6 +28,7 @@ func _ready() -> void:
 	scroll.data = save.load_data()
 	restored = "L01" in scroll.data.completed
 	sign_rebuilt = restored and "L02" in scroll.data.completed
+	boss_defeated = sign_rebuilt and "B01" in scroll.data.completed
 	_build_solids()
 	_update_progress()
 	scroll.visibility_changed.connect(_scroll_visibility_changed)
@@ -66,6 +70,8 @@ func _build_solids() -> void:
 		_add_rect($Solids, Rect2(x, 227, 8, 24))
 	if restored:
 		_open_square()
+	if sign_rebuilt:
+		_open_well()
 
 
 func _open_square() -> void:
@@ -73,9 +79,16 @@ func _open_square() -> void:
 	_add_rect($Solids, SIGN)
 
 
+func _open_well() -> void:
+	_add_rect($Solids, Rect2(WELL_KEEPER + PERSON.position, PERSON.size))
+	_add_rect($Solids, WELL)
+
+
 func _update_progress() -> void:
-	if sign_rebuilt:
-		$HUD/Progress.text = "2/2 rebuilt  |  Both village landmarks restored"
+	if boss_defeated:
+		$HUD/Progress.text = "2/2 rebuilt  |  Phantom Bucket defeated"
+	elif sign_rebuilt:
+		$HUD/Progress.text = "2/2 rebuilt  |  Boss: the well (west)"
 	elif restored:
 		$HUD/Progress.text = "1/2 rebuilt  |  Next: Signpost Square (east)"
 	else:
@@ -87,10 +100,16 @@ func nearby_level() -> String:
 		return "L01"
 	if restored and player.position.distance_to(ROAD_KEEPER) < 90:
 		return "L02"
+	if sign_rebuilt and player.position.distance_to(WELL_KEEPER) < 90:
+		return "B01"
 	return ""
 
 
 func _dialogue(level: String) -> String:
+	if level == "B01":
+		if boss_defeated:
+			return "Well keeper: The bucket brings up water again. Your repair held."
+		return "Well keeper: Our bucket is a phantom. The last crew left five pages of evidence."
 	if level == "L02":
 		if sign_rebuilt:
 			return "Road keeper: Both signs point the way. Your Scroll still holds the plan."
@@ -128,6 +147,10 @@ func _physics_process(_delta: float) -> void:
 		prompt = "E: Talk to the Storehouse keeper."
 	elif level == "L02":
 		prompt = "E: Talk to the Signpost Square keeper."
+	elif level == "B01":
+		prompt = "E: Talk to the Phantom Well keeper."
+	elif sign_rebuilt and not boss_defeated:
+		prompt = "Follow the road west to the well keeper."
 	elif restored:
 		prompt = "The road keeper is east of the storehouse, beside the signpost."
 	$HUD/Prompt.text = notice + ("\n" if notice else "") + prompt
@@ -159,8 +182,11 @@ func _rebuilt(level: String, message: String) -> void:
 		restored = true
 		roof.points = PackedVector2Array(ROOF)
 		_open_square()
-	elif level == "L02" and restored:
+	elif level == "L02" and restored and not sign_rebuilt:
 		sign_rebuilt = true
+		_open_well()
+	elif level == "B01" and sign_rebuilt:
+		boss_defeated = true
 	_update_progress()
 	notice = message if not scroll.dirty else message + " (Could not save progress.)"
 	queue_redraw()
@@ -196,6 +222,19 @@ func _draw_square() -> void:
 	draw_string(ThemeDB.fallback_font, ROAD_KEEPER + Vector2(18, -12), "Road keeper")
 
 
+func _draw_well() -> void:
+	draw_string(ThemeDB.fallback_font, WELL.position + Vector2(-4, -10), "Phantom Well")
+	draw_rect(WELL, Color("#817e82"))
+	draw_rect(Rect2(189, 274, 63, 24), Color("#67c8c0") if boss_defeated else Color("#303042"))
+	draw_line(Vector2(193, 296), Vector2(193, 266), Color("#655042"), 5)
+	draw_line(Vector2(248, 296), Vector2(248, 266), Color("#655042"), 5)
+	draw_line(Vector2(191, 267), Vector2(250, 267), Color("#bc9c75"), 5)
+	draw_line(Vector2(220, 268), Vector2(220, 282), Color("#e0c596"), 2)
+	draw_rect(Rect2(213, 280, 15, 11), Color("#e3bb71") if boss_defeated else Color("#b899d4"))
+	_person(WELL_KEEPER, Color("#58bcbb"))
+	draw_string(ThemeDB.fallback_font, WELL_KEEPER + Vector2(18, -12), "Well keeper")
+
+
 func _draw() -> void:
 	draw_rect(GRASS, Color("#638666"))
 	draw_rect(Rect2(0, 330, 960, 65), Color("#c4ab80"))
@@ -221,4 +260,6 @@ func _draw() -> void:
 	draw_string(ThemeDB.fallback_font, KEEPER + Vector2(20, -12), "Storehouse keeper")
 	if restored:
 		_draw_square()
+	if sign_rebuilt:
+		_draw_well()
 	_person(player.position, Color("#78cbe7"))
