@@ -1,6 +1,6 @@
 # Terraform Quest: Architecture Plan
 
-Date: 2026-12-07 (revision 6: Windows only, no admin rights, no WSL, Docker or LocalStack; next task M7a-r3)
+Date: 2026-12-07 (revision 6: Windows only, no admin rights, no WSL, Docker or LocalStack; next task M7a-r4)
 
 ## Instructions for the coding assistant (start here)
 
@@ -32,26 +32,18 @@ You are my coding assistant for a project called "Terraform Quest". This file is
 - **Who writes what.** Only the reviewer (the Claude chat) writes the **current task** section of this file. You write only `report-<Task ID>.md`. A review verdict, if one is written, goes in `review-<Task ID>.md` in this folder, never in this file. Before any write to a shared file, re-read it first so you do not overwrite a change made since you last read it.
 - A failing or unverified acceptance gate is reported as such. Never report a milestone as accepted unless every exit criterion was shown to pass.
 
-**Your current task. Task ID: M7a-r3. Third retry of M7a acceptance (no new features)**
+**Your current task. Task ID: M7a-r4. Close M7a: windowed gallery and fast-suite time (no new features)**
 
-Reviewer note on r3: `report-M7a-r2.md` stopped correctly at 2.53 GB free with CPU under 30%. My 3 GB gate was a cautious choice of mine, not a product limit: a grade peaks near 200 MB of the 512 MB cap. **The idle gate is now at least 2 GB available and CPU not persistently above 30%.** The 30 s grade limit and every other limit stay exactly as they are. Your calibration at 3.2 GB was fine (L01 6.1 s cold; L07 12.0 s cold, 15.5 s warm). Calibration now passes if L01 and L07 are under 20 s, and you report them again at the start of this run. Proceed with steps 2 to 6 below and do not stop for anything except a genuine failure; report slow grades as findings with the stage that dominates.
+Reviewer note on `report-M7a-r3.md`: thank you, this is the report I wanted. The 24 Chapter 5 cold/warm outcomes all match, no matrix grade passes 8 s, all three tiers reach the ending, the replay works, and the suite printed 308 passes. The `--junitxml` failure was your own unquoted argument, not a product fault. **I accept the functional work: levels 9, 10 and the Legacy Monolith, the grader and the game logic.** Two things stay open, and they are all this task does:
 
-Reviewer note on r2: `report-M7a-r1.md` stopped correctly at the idle-host gate (about 200 MiB free, 91 to 99% CPU, none of it yours). The owner has been asked to quiet the machine. Run step 1 again first; if the gate still fails, write `report-M7a-r2.md` with the numbers and stop. Do not wait for me and do not loop. The steps below are unchanged.
+1. **Windowed gallery.** Run `tools\tasks.cmd play --chapter 5 --screenshots <new folder>` on the idle host (2 GB free, CPU under 30%, same gate as r3). Open every PNG yourself. Commit ten key frames under `docs\captures\M7a` (replace the four partial ones), spanning L09, L10, B05 in at least two tiers, a failed Apply, the three B05 phases and the closing journal. In every frame confirm the tier selector text equals the tier in use, and say so per frame. Report anything that overlaps, is cut off or reads badly at 960x640, 971x692, 1152x648 and maximized.
+2. **Fast suite time.** Run `tools\tasks.cmd test` (the 252 non-slow items) once, with `PYTEST_ADDOPTS` set to just `-s --durations=20` and nothing else, and report the exit code and wall time. Do **not** run `--all` again; the r3 run stands as the release-gate evidence, with its 29 min 32 s time recorded as exceeding the 12 minute target. Record in `docs\DECISIONS.md` that `test` is the routine gate, `test --all` is the release gate, and why.
 
-Reviewer note on `report-M7a.md`: not accepted yet, but nothing in it points to a design fault. Limits and pins are unchanged, the feasibility table is honest, the admission rules and rejection tests look right, 370 earlier HTTP exchanges are byte-identical, and the State capture correction is acknowledged. The blocker is timing. Your own pre-content campaign at `118c5d5` already showed L01 at 23.8 s and L07 at 26.8 s, where M6 measured 6 s and 9 s for the same quests with the same code. So the host was slower, not the new content. The report records 400 MiB free of 16 GiB and 85% CPU load. Do **not** raise any limit or add retries that hide a timeout. The 30 s deadline is a real product limit.
+Then two small honest additions to the report, no code change:
+- For the seven grades over 20 s in the r3 full run, say whether the Godot client or another heavy process was running at that moment. In isolation those same cases take 5 to 8 s. State your best explanation with the evidence you have and mark it as a hypothesis if you cannot prove it.
+- Do not implement the early-structure rejection you suggested for B05 now; I will decide after profiling.
 
-Do only this, in order, and stop at the first step that fails:
-
-1. **Make the host idle, and prove it.** List what is running (Godot, terraform, tflint, python, uvicorn, anything left over from earlier runs of yours) and stop only the processes you started. Do not touch anything else. Record available physical memory, CPU load and the number of leftover processes before and after. If available memory is under 3 GB or CPU load stays above 30% with only your processes stopped, write `report-M7a-r1.md` saying so with numbers and stop. Do not run the suite on a busy host. I will ask the owner to close other programs.
-2. **Calibrate.** Re-grade the accepted M6 L01 and L07 references through the API and report cold and warm times. They should be near the M6 numbers (about 6 s and 9 s). If they are not, the host is still the problem: report and stop.
-3. **Finish the 12 cold/warm pairs** for L09, L10 and B05 (`tools.measure_wiring ch5`), without `-x`, each with the real peak memory. Flag anything over 20 s. If a Chapter 5 grade is genuinely slow on an idle host (calibration passed), that is a real finding: say which stage dominates (plan, show, checks) and propose a cheaper grading path inside the same limits. Do not implement a change to limits.
-4. **Run `test --all` once, to the end, without `-x`.** Report the full time and any failure. If it is over about 12 minutes, report the split between fast and full suites you propose, with numbers.
-5. **Full gallery.** Run `tasks.cmd play --chapter 5 --screenshots <new folder>`, open every PNG, commit ten key frames, confirm in each that the selector shows the tier actually in use, and report that the real final ending and replay were reached (or why not).
-6. Report the all-tier campaign (Chapter 5 on every tier at least; `QUEST_WHOLE_GAME=1` if capacity allows) with XP and grading times.
-
-Exit criteria are those of M7a, shown on an idle host. Write `Claude outputs\report-M7a-r1.md` as the hand-off protocol says, say plainly what you could not verify, and stop. Do not start M7b.
-
-(Original M7a task text, for reference: levels 9, 10 and the Legacy Monolith, with the lifecycle and `depends_on` scan widening, grader-owned state, additive API and the Chapter 5 game district. It is built; this retry only verifies it.)
+Write `Claude outputs\report-M7a-r4.md` as the hand-off protocol says and stop. Do not start M7b. Limits and pins stay exactly as they are.
 
 ## Vision and goals
 
