@@ -1,0 +1,7 @@
+hardcoded-name: [checks, "Set bucket from var.bucket_name"]
+unused-variable: [checks, "Set bucket from var.bucket_name"]
+missing-output: [checks, "Add output 'bucket_name'"]
+wrong-output: [checks, "Output 'bucket_name' must"]
+wrong-tags: [checks, "tags must be"]
+unused-local: [checks, "Set tags directly from your local map"]
+forbidden-module: [safety, "No module sources"]

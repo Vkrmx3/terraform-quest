@@ -27,6 +27,10 @@ def bucket(expr):
         ('provider "aws" { region = "us-west-2" }', "locked"),
         ('resource "aws_s3_bucket" "hut" { provider = random }', "provider selection"),
         ('resource "aws_iam_user" "wrong" {}', "not allowed"),
+        ('resource "aws_s3_bucket" "hut" { provisioner "local-exec" {} }', "Nested provisioner"),
+        ('resource "aws_s3_bucket" "hut" { lifecycle {} }', "Nested lifecycle"),
+        ("import {}", "import block"),
+        ("moved {}", "moved block"),
         (bucket('file("../note.txt")'), "workspace"),
         (bucket('file(lower("note.txt"))'), "literal filename"),
         (bucket('"${filebase64("note.txt")}"'), "filebase64"),
@@ -36,9 +40,37 @@ def bucket(expr):
         ('resource "broken" {', "invalid"),
     ],
 )
-def test_unsafe_or_unsupported_hcl_stops_at_scan(text, reason):
+@pytest.mark.parametrize("variables", [(), {"bucket_name": "quest"}], ids=["L01", "L02"])
+def test_unsafe_or_unsupported_hcl_stops_at_scan(text, reason, variables):
     with pytest.raises(Rejected, match=reason):
-        scan({"main.tf": text, "note.tftpl": "${upper(name)}"}, ALLOWED)
+        scan({"main.tf": text, "note.tftpl": "${upper(name)}"}, ALLOWED, variables)
+
+
+@pytest.mark.parametrize(
+    "block", ['variable "bucket_name" {}', "locals {}", 'output "bucket_name" {}']
+)
+def test_l01_does_not_inherit_signpost_blocks(block):
+    with pytest.raises(Rejected, match="not allowed"):
+        scan({"main.tf": block}, ALLOWED)
+
+
+@pytest.mark.parametrize(
+    ("block", "reason"),
+    [
+        ('variable "other" { default = "mine" }', "supplied by this quest"),
+        ('variable "bucket_name" { validation {} }', "Nested validation"),
+        ('variable "bucket_name" { type = number }', "string type"),
+        ('output "bucket_name" { precondition {} }', "Nested precondition"),
+        ('output "bucket_name" { depends_on = [] }', "not needed"),
+        ("locals { invalid {} }", "Nested invalid"),
+        ('resource "aws_s3_bucket" "sign" { count = 0 }', "not needed"),
+        ('output "name" { value = file("not-submitted.txt") }', "workspace"),
+        ('locals { label = file("not-submitted.txt") }', "workspace"),
+    ],
+)
+def test_signpost_policy_remains_narrow(block, reason):
+    with pytest.raises(Rejected, match=reason):
+        scan({"main.tf": block}, ALLOWED, {"bucket_name": "quest"})
 
 
 def test_safe_reads_are_limited_to_submitted_literals_and_comments_are_not_commands():
@@ -59,6 +91,9 @@ def test_safe_reads_are_limited_to_submitted_literals_and_comments_are_not_comma
         "override.tf",
         ".terraform.lock.hcl",
         "main.tf.json",
+        "terraform.tfvars",
+        "quest.tfvars.json",
+        "inputs.auto.tfvars.json",
         "con.tf",
         "lpt1.txt",
         "name.txt:alternate",
@@ -112,3 +147,25 @@ def test_required_tag_is_checked_on_every_instance_and_unknown_is_not_null():
     second = change(["create"], {"tags": {"Guild": None}}, {"tags": {"Guild": True}})
     errors = check_plan({"resource_changes": [first, second]}, [check])
     assert len(errors) == 1 and "tags" in errors[0]
+
+
+def test_output_requires_known_value_and_resource_reference_not_just_a_matching_literal():
+    check = {
+        "type": "plan_output",
+        "name": "destination",
+        "resource_type": "aws_s3_bucket",
+        "attribute": "bucket",
+    }
+    expr = {"references": ["aws_s3_bucket.hut.bucket", "aws_s3_bucket.hut"]}
+    out = {"after": "signed", "after_unknown": False}
+    plan = {
+        "resource_changes": [change(["create"], {"bucket": "signed"})],
+        "configuration": {"root_module": {"outputs": {"destination": {"expression": expr}}}},
+        "output_changes": {"destination": out},
+    }
+    assert check_plan(plan, [check]) == []
+    out["after_unknown"] = True
+    assert check_plan(plan, [check])
+    out["after_unknown"] = False
+    expr.clear()
+    assert check_plan(plan, [check])

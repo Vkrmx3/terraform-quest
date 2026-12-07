@@ -1,4 +1,5 @@
 import json
+import re
 from pathlib import Path
 
 import yaml
@@ -21,12 +22,33 @@ def load_level(path: Path) -> dict:
         exists = target.is_file() if key == "starter_code" else target.is_dir()
         if relative.is_absolute() or not target.is_relative_to(path.parent.resolve()) or not exists:
             raise ValueError(f"{path}: {key} must name an existing path inside the level.")
+    if "variable_fixture" in spec:
+        folder = (path.parent / spec["fixtures"]).resolve()
+        fixture = (folder / spec["variable_fixture"]).resolve()
+        if fixture.parent != folder or not fixture.is_file():
+            raise ValueError(f"{path}: missing variable fixture inside the fixture directory.")
+        values = json.loads(fixture.read_text(encoding="utf-8"))
+        if (
+            not isinstance(values, dict)
+            or not values
+            or not all(
+                re.fullmatch(r"[a-z][a-z0-9_]*", key) and isinstance(value, str)
+                for key, value in values.items()
+            )
+        ):
+            raise ValueError(f"{fixture}: expected named string inputs.")
+        spec["variable_values"] = values
     for check in spec["checks"]:
         if (
-            check["type"] == "plan_resource"
+            check["type"] in {"plan_resource", "plan_output"}
             and check["resource_type"] not in spec["allowed_resources"]
         ):
             raise ValueError(f"{path}: check uses a resource outside allowed_resources.")
+        for ref in check.get("bindings", {}).values():
+            if not spec.get("variable_values") or (
+                ref.startswith("var.") and ref[4:] not in spec["variable_values"]
+            ):
+                raise ValueError(f"{path}: {ref} requires a matching level fixture.")
     return spec
 
 

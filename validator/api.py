@@ -166,7 +166,7 @@ def summary(spec):
 
 @app.get("/v1/levels")
 def levels():
-    return [summary(spec) for _, spec in app.state.catalog.values()]
+    return [summary(app.state.catalog[key][1]) for key in sorted(app.state.catalog)]
 
 
 def receipt(level_id, tier, layer):

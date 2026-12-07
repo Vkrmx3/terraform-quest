@@ -1,4 +1,5 @@
 import re
+from collections.abc import Collection
 from functools import lru_cache
 from pathlib import Path
 
@@ -8,6 +9,11 @@ from lark.exceptions import LarkError
 from .inputs import Rejected, check_files
 
 PURE_FUNCTIONS = {"format", "join", "lower", "replace", "trimspace", "upper"}
+SIGNPOST_ATTRIBUTES = {
+    "variable": {"type", "default", "description", "sensitive"},
+    "output": {"value", "description", "sensitive"},
+    "resource": {"bucket", "tags"},
+}
 
 
 @lru_cache(maxsize=1)
@@ -52,13 +58,37 @@ def check_call(call: Tree, files: dict[str, str]) -> None:
             raise Rejected("A workspace template may interpolate variable names only.")
 
 
-def check_hcl(text: str, files: dict[str, str], allowed_resources: list[str]) -> None:
+def traversal(expr: Tree) -> str:
+    """Return a plain HCL traversal, not references hidden inside another expression."""
+    if expr.data == "identifier":
+        return str(expr.children[0])
+    if expr.data == "expr_term":
+        terms = [
+            c for c in expr.children if isinstance(c, Tree) and c.data != "new_line_or_comment"
+        ]
+        return traversal(terms[0]) if len(terms) == 1 else ""
+    if expr.data == "get_attr_expr_term":
+        base, attr = expr.children
+        prefix = traversal(base)
+        if prefix and attr.data == "get_attr":
+            return prefix + "." + str(attr.children[-1].children[0])
+    return ""
+
+
+def check_hcl(
+    text: str, files: dict[str, str], allowed_resources: list[str], variables: Collection[str]
+) -> dict:
+    bindings = {}
     body = parser().parse(text).children[0]
     for item in body.children:
         if item.data == "new_line_or_comment":
             continue
         if item.data != "block":
-            raise Rejected("Only resource declarations are allowed at the top level.")
+            raise Rejected(
+                "Only quest declarations are allowed at the top level."
+                if variables
+                else "Only resource declarations are allowed at the top level."
+            )
         kind = str(item.children[0].children[0])
         labels = [child for child in item.children[1:-1] if child.data != "new_line_or_comment"]
         first = literal(labels[0]) if labels else None
@@ -70,18 +100,35 @@ def check_hcl(text: str, files: dict[str, str], allowed_resources: list[str]) ->
             raise Rejected("No module sources are allowlisted for this level.")
         if kind == "data":
             raise Rejected(f"The {first or 'requested'} data source is not allowed in lite mode.")
-        if kind != "resource":
+        if kind == "resource":
+            if len(labels) != 2 or not literal(labels[1]) or first not in allowed_resources:
+                raise Rejected(
+                    f"Resource type {first!r} is not allowed; use {', '.join(allowed_resources)}."
+                )
+        elif not variables or kind not in {"variable", "locals", "output"}:
             raise Rejected(f"The {kind} block is not allowed in this level.")
-        if len(labels) != 2 or not literal(labels[1]) or first not in allowed_resources:
-            raise Rejected(
-                f"Resource type {first!r} is not allowed; use {', '.join(allowed_resources)}."
-            )
+        elif kind == "variable" and (len(labels) != 1 or first not in variables):
+            raise Rejected(f"Declare only inputs supplied by this quest: {', '.join(variables)}.")
+        elif (kind == "locals" and labels) or (
+            kind == "output" and (len(labels) != 1 or not first)
+        ):
+            raise Rejected(f"Unexpected labels on the {kind} block.")
         for nested in item.children[-1].find_data("block"):
             block_type = str(nested.children[0].children[0])
             raise Rejected(f"Nested {block_type} blocks are not allowed in this level.")
+        attrs = {}
         for attribute in item.children[-1].find_data("attribute"):
-            if str(attribute.children[0].children[0]) == "provider":
+            name, expr = str(attribute.children[0].children[0]), attribute.children[-1]
+            if kind == "resource" and name == "provider":
                 raise Rejected("Resource provider selection is locked to the quest AWS provider.")
+            if variables:
+                if kind in SIGNPOST_ATTRIBUTES and name not in SIGNPOST_ATTRIBUTES[kind]:
+                    raise Rejected(f"{kind} attribute {name!r} is not needed for this quest.")
+                if kind == "variable" and name == "type" and traversal(expr) != "string":
+                    raise Rejected("Quest input variables must have string type.")
+                attrs[name] = traversal(expr)
+        if variables and kind == "resource":
+            bindings[f"{first}.{literal(labels[1])}"] = attrs
 
     for node in body.iter_subtrees():
         if node.data in {"heredoc_template", "heredoc_template_trim", "provider_function_call"}:
@@ -93,17 +140,22 @@ def check_hcl(text: str, files: dict[str, str], allowed_resources: list[str]) ->
                 raise Rejected("Template directives and escaped interpolations are not supported.")
         if node.data == "function_call":
             check_call(node, files)
+    return bindings
 
 
-def scan(files: dict[str, str], allowed_resources: list[str]) -> None:
+def scan(
+    files: dict[str, str], allowed_resources: list[str], variables: Collection[str] = ()
+) -> dict:
     check_files(files)
+    bindings = {}
     for name, text in files.items():
         if name.endswith(".tf"):
             try:
-                check_hcl(text, files, allowed_resources)
+                bindings.update(check_hcl(text, files, allowed_resources, variables))
             except Rejected as exc:
                 raise Rejected(f"{name}: {exc}") from exc
             except (LarkError, RecursionError) as exc:
                 raise Rejected(
                     f"{name}: invalid or excessively nested HCL: {str(exc)[:500]}"
                 ) from exc
+    return bindings

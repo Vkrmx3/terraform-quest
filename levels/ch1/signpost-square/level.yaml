@@ -1,0 +1,28 @@
+schema_version: 1
+id: L02
+title: Signpost Square
+chapter: 1
+goal: Use var.bucket_name for one S3 bucket. Set its tags from a local map (Guild = Wayfinders, Place = Square). Return its .bucket attribute as the output bucket_name.
+story: The road keeper needs a sign that stays right when the destination changes. Two painted labels tell the wayfinders where it belongs.
+concept_card: Variables bring names in, locals group the labels, and outputs carry the planned destination back.
+concepts: [input variable, local tag map, output]
+starter_code: starter/main.tf
+fixtures: fixtures
+variable_fixture: variables.tfvars.json
+reference_solution: solution
+allowed_resources: [aws_s3_bucket]
+checks:
+  - type: plan_resource
+    resource_type: aws_s3_bucket
+    count: 1
+    attributes:
+      tags: {Guild: Wayfinders, Place: Square}
+    bindings: {bucket: var.bucket_name, tags: "local.*"}
+  - {type: plan_output, name: bucket_name, resource_type: aws_s3_bucket, attribute: bucket}
+  - {type: plan_forbid_actions, actions: [delete, replace]}
+hints:
+  - The keeper supplies the destination. Use the variable rather than carving a fixed bucket name.
+  - A locals block can give the two labels one name. Refer to the map with local, not locals.
+  - Set tags to your local map. In output "bucket_name", set value to aws_s3_bucket.sign.bucket if your resource label is sign.
+tiers: {guided: commented_starter, standard: starter, expert: empty}
+trial: null

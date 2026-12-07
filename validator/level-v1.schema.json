@@ -15,6 +15,7 @@
     "concepts": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/text"}},
     "starter_code": {"$ref": "#/$defs/text"},
     "fixtures": {"$ref": "#/$defs/text"},
+    "variable_fixture": {"const": "variables.tfvars.json"},
     "reference_solution": {"$ref": "#/$defs/text"},
     "allowed_resources": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/awsType"}},
     "checks": {"type": "array", "minItems": 1, "items": {"oneOf": [
@@ -23,7 +24,17 @@
         "required": ["type", "resource_type", "count"],
         "properties": {
           "type": {"const": "plan_resource"}, "resource_type": {"$ref": "#/$defs/awsType"},
-          "count": {"type": "integer", "minimum": 0}, "attributes": {"type": "object"}
+          "count": {"type": "integer", "minimum": 0}, "attributes": {"type": "object"},
+          "bindings": {"type": "object", "minProperties": 1,
+            "additionalProperties": {"type": "string", "pattern": "^(var\\.[a-z][a-z0-9_]*|local\\.\\*)$"}}
+        }
+      },
+      {
+        "type": "object", "additionalProperties": false,
+        "required": ["type", "name", "resource_type", "attribute"],
+        "properties": {
+          "type": {"const": "plan_output"}, "name": {"$ref": "#/$defs/text"},
+          "resource_type": {"$ref": "#/$defs/awsType"}, "attribute": {"$ref": "#/$defs/text"}
         }
       },
       {

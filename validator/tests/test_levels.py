@@ -44,6 +44,10 @@ def test_submission(spec, directory, expected, monkeypatch):
     monkeypatch.setenv("TF_CLI_ARGS_plan", "-invalid-test-option")
     result = submit(spec, read_submission(directory))
     final = result["stages"][-1]
+    print(
+        f"{spec['id']} {directory.name}: {final['name']}/{final['status']}; "
+        f"{result.get('elapsed_s')} s; peak job {result.get('peak_job_bytes')} bytes"
+    )
     if expected is None:
         assert result["passed"], result
         assert [s["name"] for s in result["stages"]] == [

@@ -73,6 +73,23 @@ def test_hints_require_previous_receipt_and_do_not_mutate_progress(client):
     assert client.post(url, json={"tier": "expert"}).json()["code"] == "hints_disabled"
 
 
+def test_signpost_content_and_hint_receipts_are_scoped_to_the_second_level(client):
+    assert [entry["id"] for entry in client.get("/v1/levels").json()][:2] == ["L01", "L02"]
+    guided, standard, expert = [
+        client.get(f"/v1/levels/L02?tier={tier}").json()
+        for tier in ("guided", "standard", "expert")
+    ]
+    assert guided["id"] == "L02" and guided["fixtures"] == ["variables.tfvars.json"]
+    assert "variable_values" not in guided and "reference_solution" not in guided
+    assert guided["starter_code"].startswith("#") and standard["starter_code"].startswith(
+        "variable "
+    )
+    assert expert["starter_code"] == "" and expert["hint_count"] == 0
+    body = {"tier": "guided", "cursor": guided["hint"]["cursor"]}
+    assert client.post("/v1/hints/L01", json=body).json()["code"] == "invalid_cursor"
+    assert client.post("/v1/hints/L02", json=body).json()["layer"] == 2
+
+
 @pytest.mark.parametrize(
     "method,path,kwargs,status,code",
     [
@@ -225,3 +242,14 @@ def test_real_l01_grade_through_api(real_api, case):
         stage, text = BAD[case]
         assert (final["name"], final["status"]) == (stage, "fail"), final
         assert text in final["message"], final
+
+
+@pytest.mark.slow
+def test_real_l02_reference_uses_fixture_instead_of_player_default(real_api):
+    files = read_submission(LEVELS / "ch1/signpost-square/solution")
+    response = real_api.post("/v1/submissions", json={"level_id": "L02", "files": files})
+    assert response.status_code == 200
+    result = response.json()
+    assert result["passed"] and result["stages"][-1]["name"] == "checks", result["stages"][-1]
+    plan = next(s["output"] for s in result["stages"] if s["name"] == "plan")
+    assert "village-signposts" in plan and "fallback-signpost" not in plan

@@ -73,8 +73,9 @@ def _validate(request: dict) -> dict:
         name: text.replace("\r\n", "\n") if name.endswith(".tf") else text
         for name, text in request["files"].items()
     }
+    variables = request.get("variable_values", {})
     try:
-        scan(files, request["allowed_resources"])
+        bindings = scan(files, request["allowed_resources"], variables)
     except Rejected as exc:
         stage("safety", "fail", str(exc))
         return {"passed": False, "stages": stages}
@@ -82,8 +83,14 @@ def _validate(request: dict) -> dict:
     for name, text in files.items():
         with Path(name).open("x", encoding="utf-8", newline="") as file:
             file.write(text)
+    if variables:
+        # A player cannot supply a .tfvars.json file. Explicit -var-file overrides defaults.
+        with Path("quest.tfvars.json").open("x", encoding="utf-8") as file:
+            json.dump(variables, file)
 
     for name, args in STEPS:
+        if name == "plan" and variables:
+            args = [*args, "-var-file=quest.tfvars.json"]
         run = terraform_step(name, args)
         if name == "fmt" and run.returncode == 3:
             stage("fmt", "warn", "Run terraform fmt to format these files.", run.stdout)
@@ -96,7 +103,7 @@ def _validate(request: dict) -> dict:
         if name == "plan":
             stage("validate", "pass", "terraform plan validated the configuration.")
         stage(name, "pass", f"terraform {name} succeeded.", "" if name == "show" else run.stdout)
-    errors = check_plan(json.loads(run.stdout), request["checks"])
+    errors = check_plan(json.loads(run.stdout), request["checks"], bindings, variables)
     stage(
         "checks", "fail" if errors else "pass", "\n".join(errors) or "The plan satisfies the quest."
     )

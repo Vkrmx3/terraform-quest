@@ -192,9 +192,14 @@ def submit(spec: dict, files: dict[str, str]) -> dict:
         check_files(files)
     except (Rejected, UnicodeError) as exc:
         return failure("safety", str(exc), "fail")
-    return run_worker(
-        {"files": files, "allowed_resources": spec["allowed_resources"], "checks": spec["checks"]}
-    )
+    request = {
+        "files": files,
+        "allowed_resources": spec["allowed_resources"],
+        "checks": spec["checks"],
+    }
+    if "variable_values" in spec:
+        request["variable_values"] = spec["variable_values"]
+    return run_worker(request)
 
 
 if __name__ == "__main__":
