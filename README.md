@@ -1,9 +1,10 @@
 # Terraform Quest
 
-Rebuild three village districts by planning real AWS resources on your Windows PC.
+Rebuild four village districts with real Terraform on your Windows PC.
 Foundations teaches S3, variables and debugging; Wiring adds VPC references,
 security groups and least-privilege IAM; Scale teaches bounded expansion, local
-data sources and module interfaces. Each chapter has two levels and a boss.
+data sources and module interfaces. State covers reading a ledger, import
+instructions, backend locking and preventing a replacement. Each chapter has two levels and a boss.
 The village Scroll, CLI and loopback API share one offline grader. No AWS account,
 cloud deployment, emulator or `terraform apply`.
 
@@ -21,7 +22,7 @@ tools\tasks.cmd lint
 ```
 
 `test` runs fast checks, including the headless game, static rejections and Windows job enforcement.
-`test --all` plays Scale on all three tiers and all nine quests in order on
+`test --all` plays Scale and State on all three tiers and all twelve quests in order on
 Standard through the real local checker. Separate game processes check that a replay
 pays no extra XP and the restored landmarks, tier, XP and drafts survive a restart.
 These tests never use the player's save.
@@ -60,7 +61,8 @@ the launcher never takes over or stops an existing server.
 On first visit, take the six-question placement quiz or pick a tier yourself.
 Expert quiz placement starts you in **Chapter 3: Scale**, even if you choose
 to play Guided. Otherwise, start in Foundations: defeating the Phantom Bucket
-opens Wiring and defeating the Circular Gate opens Scale. **Travel** cycles
+opens Wiring, defeating the Circular Gate opens Scale, and defeating the Broken
+Module opens State. A recorded intended chapter of four or higher also unlocks State. **Travel** cycles
 through your unlocked districts. **Settings** lets you
 retake placement or change tier without losing XP, drafts or unlocked chapters.
 
@@ -103,6 +105,16 @@ module. At the western Broken Module, inspect the signed callers and repair
 only the child file. The inspector checks types and outputs with Terraform,
 and descriptions against the workshop's own rules.
 
+In **State**, visit the central Archives and choose **Read state** for real
+`terraform state list` and `state show` output from a disposable ledger. Match
+the import block to that entry. Terraform validates the instructions; the
+no-change plan is for an **already-bound** fixture, not a successful live import.
+At the eastern Vault, write the encrypted S3 backend with a DynamoDB locking
+table and answer how it works. **Check config** never enables a remote backend.
+At the western Drifted Vault, distinguish a real replacement plan and local
+lock error from the story's crashed remote writer. Repair the blueprint, not
+the state. There is no shell, state upload or unlock command in the game.
+
 Godot saves unlocked chapters, current district, placement, tier, XP, hints, drafts and completions under
 `user://saves` (normally the game's folder under `%APPDATA%\Godot\app_userdata`).
 Version 4 preserves prior completions, drafts, hints, placement and earned
@@ -116,7 +128,7 @@ with a **new or empty** output folder. This opens a real Godot window and captur
 only the game: placement, XP, all three keepers, boss casebooks and failures at
 four window sizes, rebuilt landmarks and the chapter ending. Progress is
 displayed in memory; no save is written. Add `--chapter 2` to walk and capture
-Wiring, or `--chapter 3` for Scale. Use `docs\captures\full\M5b` for the ignored full gallery; only
+Wiring, `--chapter 3` for Scale or `--chapter 4` for State. Use `docs\captures\full\M6` for the ignored full gallery; only
 named key frames belong in Git.
 For first-grade timing, run `.\tools\tasks.cmd play --grade-timing B01` or
 `L02`. Each fresh launcher measures three previews and records no completions.
@@ -158,7 +170,10 @@ chapter and legacy `starting_chapter: 1`. The client uses the intended chapter
 to start Expert in Scale. Neither route returns the answer key.
 
 The default catalog remains Chapter 1; `?chapter=2` lists Wiring and `?chapter=3`
-lists Scale. For a boss, the ordinary level route returns the tier's starting view. Expert
+lists Scale; `?chapter=4` lists State. `GET /v1/levels/L07/state` takes no
+arguments and returns fixed `list`/`show` output and the fixture address.
+L08 supplies a `lock_question`; submit its zero-based choice as `lock-answer.txt`
+alongside the HCL. For a boss, the ordinary level route returns the tier's starting view. Expert
 collects the archived log with `POST /v1/bosses/B01/evidence` and its `tier`.
 Send the phase's `receipt`, `tier`, `phase` and zero-based `answers` array to
 `POST /v1/bosses/B01/answers`. A correct set unlocks only the next phase; an
@@ -196,7 +211,8 @@ user; do not use it as a service for strangers' submissions. If Windows cannot
 apply or verify the required limits, the worker does not process a submission.
 A `sandbox` timeout is a runner error, not an incorrect answer. Its diagnostic
 names the last Terraform command when available. `validate` is a logical step
-performed by `plan`, not an extra provider launch. The `timings` array contains
+performed by `plan` except in Archives and Vault: those run an explicit
+`terraform validate` and Vault never plans. The `timings` array contains
 only commands that started, their seconds and the cumulative job peak in bytes.
 On a PC under memory or disk
 pressure, retry with spare capacity rather than extending the 30-second limit.

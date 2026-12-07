@@ -73,7 +73,9 @@ static func _valid_progress(data: Dictionary) -> bool:
 
 
 static func unlock_earned_chapters(data: Dictionary) -> void:
-	var scale: bool = "B02" in data.completed or data.placement.get("intended_chapter", 1) >= 3
+	var intended: int = data.placement.get("intended_chapter", 1)
+	var state: bool = "B03" in data.completed or intended >= 4
+	var scale: bool = state or "B02" in data.completed or intended >= 3
 	if (
 		data.unlocked_chapters.size() == 1
 		and (scale or "B01" in data.completed or data.placement.get("intended_chapter", 1) >= 2)
@@ -81,6 +83,8 @@ static func unlock_earned_chapters(data: Dictionary) -> void:
 		data.unlocked_chapters.append(2)
 	if scale and 3 not in data.unlocked_chapters:
 		data.unlocked_chapters.append(3)
+	if state and 4 not in data.unlocked_chapters:
+		data.unlocked_chapters.append(4)
 
 
 static func _valid_chapters(data: Dictionary) -> bool:
@@ -89,7 +93,7 @@ static func _valid_chapters(data: Dictionary) -> bool:
 	if (
 		not chapters is Array
 		or chapters.is_empty()
-		or chapters.size() > (3 if data.version == 4 else 2)
+		or chapters.size() > (4 if data.version == 4 else 2)
 	):
 		return false
 	for index in chapters.size():

@@ -21,6 +21,17 @@ const REBUILT := {
 	"L05": "Quartermaster: Every guild has its kit and a matching policy.",
 	"L06": "Patternmaker: Two orders, one working blueprint.",
 	"B03": "Inspector: Both orders work again. The callers stayed signed.",
+	"L07":
+	"Archivist: The import instructions match our ledger. The already-bound bucket stays unchanged.",
+	"L08":
+	"Vault keeper: The backend settings and lock answer are correct. No remote backend was opened.",
+	"B04": "Custodian: The original vault stands. The fixture plan changes nothing.",
+}
+
+const STATE_CHECK_ADVICE := {
+	"L07": "Compare the import instructions and bucket with the fixture ledger.",
+	"L08": "Check the backend settings and lock answer.",
+	"B04": "Preserve the recorded bucket; compare the old blueprint with the casebook."
 }
 
 
@@ -30,6 +41,7 @@ static func present(grade: Dictionary, apply: bool, level := "L01") -> Dictionar
 		return invalid
 	var lines := PackedStringArray()
 	var planned := false
+	var validated := false
 	var last_name := ""
 	for stage in grade.stages:
 		if not stage is Dictionary or not stage.get("name") is String:
@@ -41,12 +53,22 @@ static func present(grade: Dictionary, apply: bool, level := "L01") -> Dictionar
 			lines.append(
 				(
 					"Keeper: %s\nFailed stage: %s\n%s"
-					% [ADVICE.get(last_name, "The spell stopped here."), last_name, raw]
+					% [
+						(
+							STATE_CHECK_ADVICE[level]
+							if level in STATE_CHECK_ADVICE and last_name == "checks"
+							else ADVICE.get(last_name, "The spell stopped here.")
+						),
+						last_name,
+						raw
+					]
 				)
 			)
 			return {"text": "\n".join(lines), "complete": false}
 		if status not in ["pass", "warn"]:
 			return invalid
+		if last_name == "validate" and status == "pass":
+			validated = true
 		if not apply:
 			lines.append(
 				(
@@ -61,20 +83,27 @@ static func present(grade: Dictionary, apply: bool, level := "L01") -> Dictionar
 		if last_name == "plan" and status == "pass":
 			planned = true
 			if not apply:
+				if level == "L07":
+					lines.append("Already-bound fixture only; no live import was executed.")
 				lines.append(_changes(stage.get("output", "")))
 				return {
 					"text": "Spell preview (nothing applied)\n" + "\n".join(lines),
 					"complete": false
 				}
+	var structural := level == "L08" and validated
 	if (
-		apply
-		and planned
+		(planned or structural)
 		and grade.passed
 		and last_name == "checks"
 		and grade.stages[-1].status == "pass"
 		and level in REBUILT
 	):
-		return {"text": REBUILT[level], "complete": true}
+		if not apply and structural:
+			return {
+				"text": "Configuration and lock answer match. No remote backend was opened.",
+				"complete": false
+			}
+		return {"text": REBUILT[level], "complete": apply}
 	return invalid
 
 

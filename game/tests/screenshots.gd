@@ -30,6 +30,8 @@ func _check_layout() -> void:
 	for id in [
 		"Tier",
 		"Close",
+		"StateView",
+		"LockPick",
 		"Brief",
 		"FileSelect",
 		"Editor",
@@ -221,6 +223,12 @@ func _grade(label: String, apply: bool, expect_pass: bool, stage := "checks") ->
 
 
 func _apply_frames(level: String, reference: Variant, first: int) -> void:
+	if level == "L07":
+		await scroll.read_state()
+		_check(
+			"quest-archive-records" in scroll.get_node("%Output").text, "missing real state output"
+		)
+		await _capture("05-L07-fixture-state", SIZES[2])
 	if level == "L06":
 		var selector: OptionButton = scroll.get_node("%FileSelect")
 		selector.select(1)
@@ -234,17 +242,27 @@ func _apply_frames(level: String, reference: Variant, first: int) -> void:
 	_check("Failed stage: checks" in scroll.get_node("%Output").text, "hint replaced failed result")
 	var prefix := "" if level == "L01" else level + "-"
 	await _capture("%02d-%sfailed-971x692" % [first, prefix], Vector2i(971, 692))
-	if village.chapter != 3:
+	if village.chapter < 3:
 		await _capture("%02d-%sfailed-960x640" % [first + 1, prefix], Vector2i(960, 640))
 		await _capture("%02d-%sfailed-1152x648" % [first + 2, prefix], Vector2i(1152, 648))
 		await _capture("%02d-%sfailed-maximized" % [first + 3, prefix], Vector2i.ZERO)
 	BossRun.fill_editor(scroll, reference)
+	if level == "L08":
+		var xp: float = scroll.data.xp
+		if not await _grade("L08 Check config", false, true):
+			return
+		_check(
+			scroll.visible and "No remote backend" in scroll.get_node("%Output").text,
+			"backend preview did not describe the offline check"
+		)
+		_check(scroll.data.xp == xp and not village.sign_rebuilt, "preview awarded completion")
+		await _capture("16-L08-backend-and-lock", SIZES[1])
 	if not await _grade(level + " Apply reference (display only)", true, true):
 		return
 	_check(
 		(
 			village.restored
-			and (level not in ["L02", "L04", "L06"] or village.sign_rebuilt)
+			and (level not in ["L02", "L04", "L06", "L08"] or village.sign_rebuilt)
 			and not scroll.visible
 		),
 		"passing Apply did not return to rebuilt village"
@@ -283,12 +301,23 @@ func _east_route(level: String, reference: Variant) -> void:
 
 
 func _later_route(cases: Dictionary, district: int) -> void:
-	if not _check(await QuizRun.finish(village.journal, cases.quiz, "expert"), "placement failed"):
-		return
-	if district == 3:
-		await _capture("00d-placement-result", SIZES[0])
-	village.journal.get_node("%Tier").select(0)
-	village.journal.leave()
+	if district == 4:
+		# Display-only recorded placement fixture; the live quiz recommends at most Scale.
+		village.journal.leave()
+		var placement := Save.manual_placement("expert", "quiz")
+		placement.intended_chapter = 4
+		placement.starting_chapter = 3
+		village._preferences("guided", placement, true)
+		village.get_node("HUD/Travel").pressed.emit()
+	else:
+		if not _check(
+			await QuizRun.finish(village.journal, cases.quiz, "expert"), "placement failed"
+		):
+			return
+		if district == 3:
+			await _capture("00d-placement-result", SIZES[0])
+		village.journal.get_node("%Tier").select(0)
+		village.journal.leave()
 	if district == 2:
 		village.get_node("HUD/Travel").pressed.emit()
 		village.get_node("HUD/Travel").pressed.emit()
@@ -297,7 +326,7 @@ func _later_route(cases: Dictionary, district: int) -> void:
 	var ids: Array = village.QUESTS[district]
 	await _walk("ui_right", 34)
 	_interact()
-	await _capture("01-wiring-header" if district == 2 else "01-scale-header", SIZES[0])
+	await _capture("01-%s-header" % village.DISTRICTS[district - 1].to_lower(), SIZES[0])
 	await _open_tiers(ids[0], 2)
 	if not failed:
 		await _apply_frames(ids[0], cases[ids[0]], 6)
@@ -340,6 +369,13 @@ func _boss_tier(tier: int, first: int, choices: Array) -> void:
 		"%02d-%s-%s-causes" % [first + 1, level, name_of_tier],
 		Vector2i.ZERO if tier == 2 else SIZES[(tier + 1) % 3]
 	)
+	if level == "B04" and tier == 2:
+		var ui = scroll.get_node("%Questions")
+		ui.get_node("Pager/Next").pressed.emit()
+		var index := int(choices[1][1]) + 1
+		ui.get_node("Pick").select(index)
+		ui.get_node("Pick").item_selected.emit(index)
+		await _capture("28b-B04-lock-recovery", SIZES[0])
 	if not _check(await BossRun.answer(scroll, choices[1]), "cause choices did not advance"):
 		return
 	await _capture("%02d-%s-%s-fix" % [first + 2, level, name_of_tier], SIZES[(tier + 2) % 3])
@@ -368,7 +404,7 @@ func _boss_failures(boss: Dictionary) -> void:
 		if not _check(await BossRun.answer(scroll, choices), "retry did not advance"):
 			return
 	if not await _grade(
-		level + " Apply starter", true, false, "plan" if level == "B03" else "safety"
+		level + " Apply starter", true, false, {"B03": "plan", "B04": "checks"}.get(level, "safety")
 	):
 		return
 	if level == "B02":
@@ -378,7 +414,7 @@ func _boss_failures(boss: Dictionary) -> void:
 		)
 	await scroll.hint()
 	await _capture("31-%s-failed-971x692" % level, Vector2i(971, 692))
-	if level != "B03":
+	if level not in ["B03", "B04"]:
 		await _capture("32-%s-failed-960x640" % level, Vector2i(960, 640))
 		await _capture("33-%s-failed-1152x648" % level, Vector2i(1152, 648))
 		await _capture("34-%s-failed-maximized" % level, Vector2i.ZERO)
@@ -403,7 +439,12 @@ func _boss_route(level: String, boss: Dictionary) -> void:
 	if not _check(village.talking and village.nearby_level() == level, "west keeper not reached"):
 		return
 	await _capture(
-		{"B01": "19-B01-well", "B02": "19-B02-circular-gate", "B03": "19-B03-inspector"}[level],
+		{
+			"B01": "19-B01-well",
+			"B02": "19-B02-circular-gate",
+			"B03": "19-B03-inspector",
+			"B04": "19-B04-custodian"
+		}[level],
 		SIZES[0]
 	)
 	_interact()
@@ -420,7 +461,7 @@ func _run() -> void:
 	var args := OS.get_cmdline_user_args()
 	if (
 		args.size() != 2
-		or args[1] not in ["1", "2", "3"]
+		or args[1] not in ["1", "2", "3", "4"]
 		or DisplayServer.get_name().to_lower() == "headless"
 	):
 		printerr("Use the windowed play --screenshots launcher with a temporary profile.")

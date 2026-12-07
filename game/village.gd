@@ -12,12 +12,18 @@ const TREES := [65, 110, 150, 195, 735, 785, 840]
 const WALL := Rect2(426, 190, 132, 72)
 const ROOF := [Vector2(411, 194), Vector2(492, 143), Vector2(573, 194)]
 const RUIN := [Vector2(417, 196), Vector2(466, 162), Vector2(493, 200)]
-const QUESTS := {1: ["L01", "L02", "B01"], 2: ["L03", "L04", "B02"], 3: ["L05", "L06", "B03"]}
-const DISTRICTS := ["Foundations", "Wiring", "Scale"]
+const QUESTS := {
+	1: ["L01", "L02", "B01"],
+	2: ["L03", "L04", "B02"],
+	3: ["L05", "L06", "B03"],
+	4: ["L07", "L08", "B04"]
+}
+const DISTRICTS := ["Foundations", "Wiring", "Scale", "State"]
 const PLACES := {
 	1: ["Storehouse", "Signpost Square", "Phantom Bucket"],
 	2: ["Road Network", "Gatehouse", "Circular Gate"],
-	3: ["Barracks", "Workshop", "Broken Module"]
+	3: ["Barracks", "Workshop", "Broken Module"],
+	4: ["Archives", "Vault", "Drifted Vault"]
 }
 const KEEPER_NAMES := {
 	"L01": "Storehouse keeper",
@@ -28,7 +34,10 @@ const KEEPER_NAMES := {
 	"B02": "West warden",
 	"L05": "Quartermaster",
 	"L06": "Patternmaker",
-	"B03": "Inspector"
+	"B03": "Inspector",
+	"L07": "Archivist",
+	"L08": "Vault keeper",
+	"B04": "Custodian"
 }
 var save := Save.new()
 var chapter := 1
@@ -247,6 +256,17 @@ func _physics_process(_delta: float) -> void:
 				}
 				. get(level, "")
 			)
+		elif chapter == 4:
+			line = (
+				{
+					"L07":
+					"Archivist: Read the old entry before you write its binding instructions.",
+					"L08": "Vault keeper: Two scribes need one ledger and one lock.",
+					"B04":
+					"Custodian: This blueprint would replace our vault. Read the incident log."
+				}
+				. get(level, "")
+			)
 		$HUD/Prompt.text = line + "\nE: Open your Scroll."
 		queue_redraw()
 		return
@@ -267,11 +287,14 @@ func _directions(level: String) -> String:
 
 
 func _district_directions() -> String:
-	if chapter == 3:
+	var places: Array = PLACES[chapter]
+	if chapter >= 3:
 		if sign_rebuilt:
-			return "Follow the road west to the inspector at the Broken Module."
+			return "Follow the road west to the %s." % places[2]
 		return (
-			"Find the eastern Workshop." if restored else "Find the quartermaster by the Barracks."
+			"Find the eastern %s." % places[1]
+			if restored
+			else "Find the keeper at the %s." % places[0]
 		)
 	if sign_rebuilt:
 		return "Find the paired stone gates to the west."
@@ -371,7 +394,9 @@ func _draw_well() -> void:
 
 
 func _draw() -> void:
-	draw_rect(GRASS, [Color("#638666"), Color("#526e73"), Color("#796b57")][chapter - 1])
+	draw_rect(
+		GRASS, [Color("#638666"), Color("#526e73"), Color("#796b57"), Color("#586779")][chapter - 1]
+	)
 	draw_rect(Rect2(0, 330, 960, 65), Color("#c4ab80"))
 	draw_rect(Rect2(465, 210, 54, 140), Color("#c4ab80"))
 	for x in TREES:
@@ -380,8 +405,10 @@ func _draw() -> void:
 	if chapter != 1:
 		if chapter == 2:
 			_draw_wiring()
-		else:
+		elif chapter == 3:
 			_draw_scale()
+		else:
+			_draw_state()
 		_person(player.position, Color("#78cbe7"))
 		return
 	draw_rect(WALL, Color("#bd9064") if restored else Color("#675f54"))
@@ -440,6 +467,34 @@ func _draw_scale() -> void:
 		_wiring_label(WELL.position + Vector2(-4, -10), "Broken Module")
 		_person(WELL_KEEPER, ready_ink)
 		_wiring_label(WELL_KEEPER + Vector2(18, -12), "Inspector")
+
+
+func _draw_state() -> void:
+	var ink := Color("#26303e")
+	var brass := Color("#e8bf79")
+	var paper := Color("#a5d9c5")
+	draw_rect(WALL, ink)
+	for y in [202, 228]:
+		draw_line(Vector2(433, y + 20), Vector2(551, y + 20), brass, 3)
+		for x in [441, 458, 480, 505, 526]:
+			draw_rect(Rect2(x, y, 10, 18), paper if restored else Color("#91867a"))
+	_wiring_label(Vector2(442, 287), "Archives")
+	_person(KEEPER, brass)
+	_wiring_label(KEEPER + Vector2(19, -12), "Archivist")
+	if restored:
+		draw_rect(SIGN, ink)
+		draw_circle(SIGN.get_center(), 15, paper if sign_rebuilt else brass)
+		draw_circle(SIGN.get_center(), 7, ink)
+		_wiring_label(SIGN.position + Vector2(-4, -10), "Vault")
+		_person(ROAD_KEEPER, brass)
+		_wiring_label(ROAD_KEEPER + Vector2(18, -12), "Vault keeper")
+	if sign_rebuilt:
+		draw_rect(WELL, ink)
+		draw_rect(WELL.grow(-6), paper if boss_defeated else Color("#c2938a"), false, 3)
+		draw_line(Vector2(220, 279), Vector2(220, 305), brass, 5)
+		_wiring_label(WELL.position + Vector2(-4, -10), "Drifted Vault")
+		_person(WELL_KEEPER, paper)
+		_wiring_label(WELL_KEEPER + Vector2(18, -12), "Custodian")
 
 
 func _draw_wiring() -> void:

@@ -92,6 +92,9 @@ def chapter_cases():
         "L05": (LEVELS / "ch3/barracks/solution/main.tf").read_text(encoding="utf-8"),
         "L06": read_submission(LEVELS / "ch3/workshop/solution", True),
         "B03": boss_cases("ch3/broken-module"),
+        "L07": (LEVELS / "ch4/archives/solution/main.tf").read_text(encoding="utf-8"),
+        "L08": read_submission(LEVELS / "ch4/vault/solution"),
+        "B04": boss_cases("ch4/drifted-vault"),
     }
 
 
@@ -166,7 +169,7 @@ if __name__ == "__main__":
     mode.add_argument("--headless-smoke", action="store_true")
     mode.add_argument("--screenshots", type=Path, metavar="FOLDER")
     mode.add_argument("--grade-timing", choices=("L02", "B01"))
-    parser.add_argument("--chapter", type=int, choices=(1, 2, 3), default=1)
+    parser.add_argument("--chapter", type=int, choices=(1, 2, 3, 4), default=1)
     args = parser.parse_args()
     try:
         play(args.headless_smoke, args.screenshots, args.grade_timing, args.chapter)

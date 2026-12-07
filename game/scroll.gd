@@ -24,6 +24,8 @@ var phase_receipt := ""
 var case_log := ""
 var case_intro := ""
 var case_title := ""
+var viewing_state := false
+var previous_result := ""
 
 
 func _ready() -> void:
@@ -32,6 +34,7 @@ func _ready() -> void:
 	%Tier.item_selected.connect(_switch_tier)
 	%FileSelect.item_selected.connect(_select_file)
 	%Close.pressed.connect(close)
+	%StateView.pressed.connect(read_state)
 	%Plan.pressed.connect(grade.bind(false))
 	%Apply.pressed.connect(grade.bind(true))
 	%Hint.pressed.connect(hint)
@@ -45,7 +48,17 @@ func _ready() -> void:
 	colors.number_color = Color("#9ddbf0")
 	colors.function_color = Color("#acd9b3")
 	for keyword in [
-		"resource", "variable", "locals", "output", "data", "module", "count", "for_each"
+		"resource",
+		"variable",
+		"locals",
+		"output",
+		"data",
+		"module",
+		"count",
+		"for_each",
+		"terraform",
+		"backend",
+		"import"
 	]:
 		colors.add_keyword_color(keyword, Color("#70d8af"))
 	colors.add_color_region('"', '"', Color("#f1cf82"))
@@ -98,13 +111,19 @@ func _controls() -> void:
 	%File.visible = not multi
 	%Plan.visible = not quiz or sealed
 	%Plan.text = "Plan: collect evidence" if sealed else "Plan"
+	if level_id == "L08":
+		%Plan.text = "Check config"
+	%ResultTitle.text = "Fixture state (read only)" if viewing_state else "Check result"
+	%StateView.text = "Back to result" if viewing_state else "Read state"
+	%StateView.disabled = busy or not loaded
+	%LockPick.disabled = busy or not loaded
 	%Plan.disabled = busy or not loaded
 	%Apply.visible = not sealed
 	%Apply.disabled = busy or not loaded or (quiz and not %Questions.complete())
 	%Apply.text = ["Apply to village", "Check matches", "Check causes", _repair_label()][phase]
 	%Reset.visible = not quiz
 	%Reset.disabled = busy or not loaded or file_key in readonly_files
-	%HintSection.visible = data.tier != "expert"
+	%HintSection.visible = data.tier != "expert" and not viewing_state
 	%Hint.disabled = busy or not loaded or hints_left == 0
 	%Editor.editable = loaded and not busy and file_key not in readonly_files
 	%Tier.disabled = busy
@@ -129,10 +148,15 @@ func _load_level() -> void:
 	phase_receipt = ""
 	case_log = ""
 	case_intro = ""
+	viewing_state = false
+	previous_result = ""
 	sources.clear()
 	readonly_files.clear()
 	file_key = "main.tf"
 	%Questions.configure([])
+	%StateView.hide()
+	%LockRow.hide()
+	%LockPick.clear()
 	%File.text = "main.tf"
 	%BriefTitle.text = "Quest brief"
 	%Title.text = "Village Scroll  /  " + level_id
@@ -174,6 +198,18 @@ func display_level(content: Dictionary) -> void:
 	%Output.text = "Edit main.tf, then Plan to preview your spell. Nothing is deployed."
 	if content.has("extra_files"):
 		%Output.text = "Use the file selector to edit both files, then Plan. Nothing is deployed."
+	%StateView.visible = content.get("state_viewer", false)
+	if %StateView.visible:
+		%Output.text = "Read state to inspect the fixture. No live import is performed."
+	if content.has("lock_question"):
+		%LockRow.show()
+		%LockPrompt.text = content.lock_question.prompt
+		%LockPick.add_item("Choose an answer...")
+		%LockPick.set_item_disabled(0, true)
+		for choice in content.lock_question.choices:
+			%LockPick.add_item(choice)
+		%LockPick.select(0)
+		%Output.text = "Edit the backend and choose a lock answer. Remote state stays closed."
 	if content.has("hint") and data.tier == "guided":
 		display_hint(content.hint)
 	if content.get("kind") == "boss":
@@ -214,7 +250,9 @@ func _select_file(index: int) -> void:
 
 
 func _repair_label() -> String:
-	return {"B02": "Repair the gate", "B03": "Repair the module"}.get(level_id, "Repair the well")
+	return {"B02": "Repair the gate", "B03": "Repair the module", "B04": "Preserve the vault"}.get(
+		level_id, "Repair the well"
+	)
 
 
 func _display_phase(view: Dictionary) -> void:
@@ -268,6 +306,33 @@ func _reset() -> void:
 	%Editor.text = starter
 	_edited()
 	flush()
+
+
+func read_state() -> void:
+	if not loaded or busy or not %StateView.visible:
+		return
+	if viewing_state:
+		viewing_state = false
+		%Output.text = previous_result
+		_controls()
+		return
+	previous_result = %Output.text
+	busy = true
+	_controls()
+	%Output.text = "Reading a private copy of the archive ledger..."
+	var response: Dictionary = await $Api.fixture_state()
+	if response.ok:
+		viewing_state = true
+		var view: Dictionary = response.data
+		%Output.text = (
+			"terraform state list\n%s\n\nterraform state show %s\n%s"
+			% [view["list"], view.address, view["show"]]
+		)
+	else:
+		%Output.text = response.message
+	%Output.scroll_to_line(0)
+	busy = false
+	_controls()
 
 
 func hint() -> void:
@@ -325,10 +390,13 @@ func grade(apply: bool) -> Dictionary:
 		return {}
 	if phase in [1, 2]:
 		return await _investigate(apply)
+	viewing_state = false
 	busy = true
 	_controls()
 	flush()
 	%Output.text = "The checker is reading your spell. Plan only; nothing is deployed..."
+	if level_id == "L08":
+		%Output.text = "Checking the backend settings and lock answer. Remote state stays closed..."
 	var response: Dictionary
 	if file_key not in readonly_files:
 		sources[file_key] = %Editor.text
@@ -336,7 +404,10 @@ func grade(apply: bool) -> Dictionary:
 		var body := {"tier": data.tier, "receipt": phase_receipt, "files": sources}
 		response = await $Api.boss(level_id, "fix", body)
 	else:
-		response = await $Api.submit(level_id, data.tier, sources)
+		var files := sources.duplicate()
+		if %LockRow.visible and %LockPick.selected > 0:
+			files["lock-answer.txt"] = str(%LockPick.selected - 1)
+		response = await $Api.submit(level_id, data.tier, files)
 	busy = false
 	_controls()
 	if not response.ok:

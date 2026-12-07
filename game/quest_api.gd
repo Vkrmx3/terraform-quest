@@ -18,6 +18,10 @@ func fetch_level(level: String, tier: String) -> Dictionary:
 	return await _send(route, HTTPClient.METHOD_GET, {})
 
 
+func fixture_state() -> Dictionary:
+	return await _send("/v1/levels/L07/state", HTTPClient.METHOD_GET, {})
+
+
 func next_hint(level: String, tier: String, cursor: String) -> Dictionary:
 	var body := {"tier": tier}
 	if not cursor.is_empty():

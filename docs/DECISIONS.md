@@ -622,3 +622,33 @@ Scale on each tier and the full campaign on Standard, with distinct placement,
 unlock, replay, disk reload and reward assertions intact. No parallel grades
 or higher limits. See the [M5b hand-off](../Claude%20outputs/report-M5b.md)
 for measured timings, inspected key frames and outstanding human checks.
+
+## M6: what state can actually prove offline
+
+Terraform 1.9.8 / AWS 3.76.1, a hand-crafted v4 state, fake keys, fixed
+loopback endpoints and proxy, separate fresh capped jobs; no apply. The
+`tools.probe_state` author probe observed:
+
+| Case | Result | Seconds / peak committed bytes |
+| --- | --- | --- |
+| State with only bucket and ID | In-place update: `acl` null to private, `force_destroy` null to false | 8.531 / 177,909,760 |
+| Seed with both defaults and empty tag maps | `aws_s3_bucket.records` no-op, no diff | 9.437 / 186,036,224 |
+| Unbound import with `-refresh=false` | `validate` passes; plan tries `HEAD /quest-archive-records`. Private trap denies it (403); plan fails. | 9.703 / 193,888,256 |
+| Import already bound in the seed | No-op; no service request. This is **not** proof of an import. | 11.860 / 188,379,136 |
+| Fixed `moved` block | No-op at `.ledger`, `previous_address: aws_s3_bucket.records` | 8.359 / 194,834,432 |
+| Fixed `state list` and `state show` | Actual address/attributes; seed unchanged | 4.687 / 138,616,832 |
+| S3 backend present | `init -backend=false -lockfile=readonly` and `validate` pass; no service/proxy request | 4.422 / 143,204,352 |
+| Mismatched configured name | Real `["delete","create"]`; one to add, one to destroy | 8.657 / 185,954,304 |
+| Two Terraform processes on the same disposable local fixture | Real Windows `Error acquiring the state lock`; no remote stale-lock claim | 9.047 / 168,386,560 |
+
+Use the import's structure and explicit `validate` to grade its instructions;
+only plan after matching the grader's **existing** binding. The read-only viewer
+takes no player arguments or files and shares the one job slot. Vault checks
+literal backend fields and a single objective question, never a remote backend.
+The boss's stale remote writer is a stated scenario; the real log is local
+contention, not evidence that a writer has stopped. No mutating state command,
+active unlock, AWS credential or player state file is necessary. A trap is
+evidence for the configured endpoints/proxies, not a system-wide firewall.
+Save v4 already represents unlocked districts and per-tier drafts; widen its
+valid district range instead of rewriting existing profiles. Keep the existing
+quiz recommendation. A recorded intended chapter >=4 or B03 defeat opens State.

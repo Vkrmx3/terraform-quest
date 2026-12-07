@@ -80,7 +80,7 @@ def test_legacy_profiles_migrate_on_disk_and_recover_exact_half_xp(tmp_path):
 
 @pytest.mark.slow
 @pytest.mark.parametrize("tier", ("guided", "standard", "expert"))
-def test_fresh_profile_completes_scale_and_standard_full_path(tmp_path, tier):
+def test_fresh_profile_completes_scale_state_and_standard_full_path(tmp_path, tier):
     with tempfile.TemporaryDirectory(dir=tmp_path) as temp, play.checker():
         profile = Path(temp)
         (profile / "cases.json").write_text(json.dumps(play.chapter_cases()), encoding="utf-8")

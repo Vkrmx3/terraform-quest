@@ -98,3 +98,22 @@ descriptions too. Ship only a child in a valid B03 submission. Every submitted
 path and byte, including auxiliary child files, passes the same Windows name,
 size and secret rules. All chapters have a 20-instance preflight and plan
 ceiling, including data reads and resources in child modules.
+
+**State policies.** `archive` and `drift` load one hand-crafted managed S3
+instance from the level's trusted `fixtures\seed.json`. Never put a real state
+file in source control. The worker places a private copy at `terraform.tfstate`.
+`seed_noop` requires that the exact original address and bucket ID survive on
+both sides of one `["no-op"]` change. For Archives only, accept a direct
+bucket `to` and literal `id`. Validate the HCL, then match the import to that
+existing binding **before** permitting a plan. That plan does not import.
+An unresolved target must never be handed to `plan`. A separate fixed
+read-only worker displays the ledger without processing any submitted files.
+
+`backend` allows no resources. Its sole Terraform block may contain only one
+`backend "s3"` with literal `bucket`, `key`, `region`, `encrypt` and
+`dynamodb_table`. Grade the `locked_backend` values, `encrypt = true` and
+the public question's choice (`lock-answer.txt`, zero-based, from the Scroll).
+Its worker stops after backend-disabled init, explicit validate and structure
+checks. No backend provisioning or DynamoDB lock acquisition is implied.
+For incident material, label real **local** lock errors separately from a
+staged remote crash. Reproduce the fixed evidence with `python -m tools.probe_state`.

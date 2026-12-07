@@ -60,6 +60,12 @@ theme_override_font_sizes/font_size = 24
 theme_override_colors/font_color = Color(1, 0.90, 0.69, 1)
 text = "Village Scroll  /  L01"
 
+[node name="StateView" type="Button" parent="Margin/Rows/Top"]
+unique_name_in_owner = true
+visible = false
+text = "Read state"
+tooltip_text = "Show fixed Terraform list and show output from a disposable fixture"
+
 [node name="Tier" type="OptionButton" parent="Margin/Rows/Top"]
 unique_name_in_owner = true
 tooltip_text = "Difficulty"
@@ -79,6 +85,21 @@ focus_mode = 2
 selection_enabled = true
 theme_override_styles/normal = SubResource("ReadingPanel")
 theme_override_colors/default_color = Color(0.96, 0.97, 0.92, 1)
+
+[node name="LockRow" type="HBoxContainer" parent="Margin/Rows"]
+unique_name_in_owner = true
+visible = false
+theme_override_constants/separation = 10
+
+[node name="LockPrompt" type="Label" parent="Margin/Rows/LockRow"]
+unique_name_in_owner = true
+text = "How does the lock protect state?"
+
+[node name="LockPick" type="OptionButton" parent="Margin/Rows/LockRow"]
+unique_name_in_owner = true
+size_flags_horizontal = 3
+fit_to_longest_item = false
+clip_text = true
 
 [node name="Workspace" type="HBoxContainer" parent="Margin/Rows"]
 unique_name_in_owner = true
@@ -178,6 +199,7 @@ theme_override_styles/normal = SubResource("ReadingPanel")
 theme_override_colors/default_color = Color(0.96, 0.97, 0.92, 1)
 
 [node name="ResultTitle" type="Label" parent="Margin/Rows/Workspace/Feedback"]
+unique_name_in_owner = true
 text = "Check result"
 
 [node name="Output" type="RichTextLabel" parent="Margin/Rows/Workspace/Feedback"]

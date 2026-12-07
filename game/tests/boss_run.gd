@@ -4,6 +4,8 @@ extends RefCounted
 static func fill_editor(scroll, source: Variant) -> void:
 	var editor: CodeEdit = scroll.get_node("%Editor")
 	if source is Dictionary:
+		if source.has("lock-answer.txt"):
+			scroll.get_node("%LockPick").select(int(source["lock-answer.txt"].strip_edges()) + 1)
 		var selector: OptionButton = scroll.get_node("%FileSelect")
 		for i in selector.item_count:
 			selector.select(i)

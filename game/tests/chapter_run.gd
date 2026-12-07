@@ -48,6 +48,21 @@ func _submit(source: Variant) -> bool:
 func _level(keeper: Vector2, level: String) -> bool:
 	if not await _open(keeper, level):
 		return false
+	if level == "L07":
+		var before: String = scroll.get_node("%Editor").text
+		var result: String = scroll.get_node("%Output").text
+		await scroll.read_state()
+		var ledger: String = scroll.get_node("%Output").text
+		if not (
+			"terraform state list\naws_s3_bucket.records" in ledger
+			and "terraform state show aws_s3_bucket.records" in ledger
+			and "quest-archive-records" in ledger
+			and scroll.get_node("%Editor").text == before
+		):
+			return false
+		await scroll.read_state()
+		if scroll.viewing_state or scroll.get_node("%Output").text != result:
+			return false
 	if tier != "expert":
 		var prior_xp: float = scroll.data.xp
 		var prior_count: int = scroll.data.hint_requests
@@ -87,18 +102,18 @@ func _ending(district: int) -> bool:
 	var completed := []
 	for c in range(1 if tier == "standard" else 3, district + 1):
 		completed.append_array(village.QUESTS[c])
-	var hints := 0 if tier == "expert" else 2 * (district if tier == "standard" else 1)
+	var hints := 0 if tier == "expert" else 2 * (district if tier == "standard" else district - 2)
 	var expected: float = (
-		[66.5, 132.0, 197.5][district - 1]
+		[66.5, 132.0, 197.5, 263.0][district - 1]
 		if tier == "standard"
-		else (44.0 if tier == "guided" else 90.0)
+		else ([44.0, 87.0][district - 3] if tier == "guided" else 90.0 * (district - 2))
 	)
 	var disk: Dictionary = village.save.load_data()
 	var summary_text: String = journal.get_node("%Note").text
 	if (
 		not village.boss_defeated
 		or disk.completed != completed
-		or disk.unlocked_chapters != ([1, 2] if district == 1 else [1, 2, 3])
+		or disk.unlocked_chapters != range(1, mini(district + 2, 5))
 		or disk.active_chapter != district
 		or disk.xp != expected
 		or disk.hint_requests != hints
@@ -243,6 +258,14 @@ func _scale() -> bool:
 	return village.save.load_data().drafts.B03[tier] == {Save.CHILD_FILE: cases.B03.reference}
 
 
+func _state() -> bool:
+	if not _travel(4) or not _locked_keepers():
+		return false
+	if not await _level(village.KEEPER, "L07") or not await _level(village.ROAD_KEEPER, "L08"):
+		return false
+	return await _boss("B04", cases.B04) and await _ending(4)
+
+
 func _run() -> void:
 	var args := OS.get_cmdline_user_args()
 	if args.size() != 2 or args[1] not in Save.TIERS:
@@ -263,7 +286,7 @@ func _run() -> void:
 	var ok := await _placement()
 	if ok and tier == "standard":
 		ok = await _foundations() and await _wiring()
-	if not ok or not await _scale():
+	if not ok or not await _scale() or not await _state():
 		printerr("Chapter run failed: ", tier, ", ", scroll.level_id, ", journal ", journal.page)
 		quit(1)
 		return
