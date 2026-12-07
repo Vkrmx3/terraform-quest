@@ -11,6 +11,7 @@ sha256 = "a4f625e97e5f25073c08080e4a619f959bc0149fc853a6b1b49ab41d58b59665"
 version = "0.59.1"
 sha256 = "2d92018dd301852069d631a860d447458a1f75fcc66b040926a1ded7647590a9"
 
-# Reserved for the client milestone; not downloaded by setup.
 [godot]
 version = "4.4.1-stable"
+# godotengine/godot-builds release SHA512-SUMS.txt (Windows x64, non-.NET).
+sha512 = "266978b803f7532edc69bdd5d8c4fdced0ea97aef1224a8879616398a2559e135520e186add06b532aa92bdfeecf6ac024634024de4b3abd69f6c34e6d6d0563"

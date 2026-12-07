@@ -40,7 +40,9 @@ def fetch(url: str, dest: Path) -> None:
         shutil.copyfileobj(src, dst)
 
 
-def install(url: str, checksum: str, members: dict[str, Path], bundle: Path | None) -> None:
+def install(
+    url: str, checksum: str, members: dict[str, Path], bundle: Path | None, *, algorithm="sha256"
+) -> None:
     cache = CACHE / url.rsplit("/", 1)[1]
     cache.parent.mkdir(parents=True, exist_ok=True)
     source = bundle / cache.name if bundle else cache
@@ -52,7 +54,7 @@ def install(url: str, checksum: str, members: dict[str, Path], bundle: Path | No
             fetch(url, download)
             download.replace(source)
     with source.open("rb") as src:
-        if hashlib.file_digest(src, "sha256").hexdigest() != checksum:
+        if hashlib.file_digest(src, algorithm).hexdigest() != checksum:
             raise SystemExit(f"Checksum mismatch: {source}. Replace this archive and rerun setup.")
     if source.resolve() != cache.resolve():
         shutil.copyfile(source, cache)
@@ -163,7 +165,18 @@ def main() -> None:
         {"tflint.exe": TOOLS / "bin" / "tflint.exe"},
         bundle,
     )
-    print(f"Installed Terraform {tf}, hashicorp/aws {aws} (offline mirror), TFLint {lint}.")
+    godot = pins["godot"]["version"]
+    editor = f"Godot_v{godot}_win64.exe"
+    install(
+        f"https://github.com/godotengine/godot-builds/releases/download/{godot}/{editor}.zip",
+        pins["godot"]["sha512"],
+        {editor: TOOLS / "godot" / editor},
+        bundle,
+        algorithm="sha512",
+    )
+    print(
+        f"Installed Terraform {tf}, hashicorp/aws {aws} (offline mirror), TFLint {lint}, Godot {godot}."
+    )
 
 
 if __name__ == "__main__":
