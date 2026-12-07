@@ -698,3 +698,19 @@ Expert. The capture walks all three tiers and returns to Guided before opening
 the viewer. Captures now check every visible tier selector against the active
 tier and log the latter per image. Production's gallery uses only the
 launcher's disposable profile so its closing scene can show real recorded stats.
+
+### Routine and release test gates
+
+Use `.\tools\tasks.cmd test` for routine edits. It exercises admission, API
+contracts, runner limits and fast client checks. On the r4 Windows run it
+returned 0: 252 passed, 56 deselected in 81.07 s (90.47 s launcher wall).
+
+Use `.\tools\tasks.cmd test --all` for release verification. The extra 56
+items include real Terraform regressions and serial Godot campaigns that the
+routine gate cannot prove. With `QUEST_WHOLE_GAME=1`, r3 played all 15 quests
+on each tier. Its 308 pass markers took 29 min 32.10 s launcher wall; an
+optional XML reporter then made the command exit 1. The reviewer retained
+that evidence, not a claim of exit 0. Campaign grades and non-safety negative
+fixtures alone took 23 min 9.063 s, already beyond the 12-minute target.
+Keep the release coverage and the one-job-at-a-time checker; do not remove
+rejections or loosen a product limit to make the routine loop faster.
