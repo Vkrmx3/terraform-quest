@@ -11,6 +11,7 @@ var cases: Dictionary
 var tier: String
 var elapsed := 0.0
 var chapter_elapsed := 0.0
+var reference_runs := {}
 
 
 func _initialize() -> void:
@@ -41,6 +42,11 @@ func _submit(source: Variant) -> bool:
 		return false
 	elapsed += float(grade.elapsed_s)
 	chapter_elapsed += float(grade.elapsed_s)
+	if tier == "standard" and not reference_runs.has(scroll.level_id):
+		var submitted: Dictionary = scroll.sources.duplicate()
+		if scroll.level_id == "L08":
+			submitted["lock-answer.txt"] = str(scroll.get_node("%LockPick").selected - 1)
+		reference_runs[scroll.level_id] = {"files": submitted, "grade": grade}
 	print("%s %s: checks/pass, %.3f grading s" % [tier, scroll.level_id, float(grade.elapsed_s)])
 	return true
 
@@ -290,5 +296,9 @@ func _run() -> void:
 		printerr("Chapter run failed: ", tier, ", ", scroll.level_id, ", journal ", journal.page)
 		quit(1)
 		return
+	if tier == "standard":
+		var archive := FileAccess.open(args[0].path_join("reference-grades.json"), FileAccess.WRITE)
+		archive.store_string(JSON.stringify(reference_runs))
+		archive.close()
 	print("Disposable chapter run complete.")
 	village.notification(Node.NOTIFICATION_WM_CLOSE_REQUEST)

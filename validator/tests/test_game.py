@@ -11,7 +11,7 @@ import pytest
 
 from tools import play
 from validator.inputs import read_submission
-from validator.levels import LEVELS
+from validator.levels import LEVELS, load_level
 
 
 def memory_bytes(process):
@@ -80,11 +80,55 @@ def test_legacy_profiles_migrate_on_disk_and_recover_exact_half_xp(tmp_path):
 
 @pytest.mark.slow
 @pytest.mark.parametrize("tier", ("guided", "standard", "expert"))
-def test_fresh_profile_completes_scale_state_and_standard_full_path(tmp_path, tier):
+def test_fresh_profile_completes_scale_state_and_standard_full_path(tmp_path, tier, monkeypatch):
+    monkeypatch.setenv("AWS_PROFILE", "nonexistent-test-profile")
+    monkeypatch.setenv("TF_CLI_ARGS_plan", "-invalid-test-option")
     with tempfile.TemporaryDirectory(dir=tmp_path) as temp, play.checker():
         profile = Path(temp)
         (profile / "cases.json").write_text(json.dumps(play.chapter_cases()), encoding="utf-8")
         engine(profile, "chapter_run", "Disposable chapter run complete.", 340, tier)
+        if tier == "standard":
+            assert_campaign_references(json.loads((profile / "reference-grades.json").read_bytes()))
+
+
+def assert_campaign_references(observed):
+    paths = list(LEVELS.glob("ch*/*/level.yaml"))
+    assert len(observed) == len(paths)
+    for path in paths:
+        spec = load_level(path)
+        level = spec["id"]
+        row = observed[level]
+        files = read_submission(path.parent / spec["reference_solution"], True)
+        for key in files:
+            if key.endswith(".tf"):
+                files[key] = files[key].replace("\r\n", "\n")
+            elif key == "lock-answer.txt":
+                files[key] = files[key].strip()
+        assert row["files"] == files, level
+        grade = row["grade"]
+        assert grade["passed"], grade
+        planned = spec.get("state_policy") != "backend"
+        assert [s["name"] for s in grade["stages"]] == [
+            "safety",
+            "fmt",
+            "init",
+            "validate",
+            *(["plan", "show"] if planned else []),
+            "checks",
+        ]
+        if level in {"L02", "L07"}:
+            plan = next(s["output"] for s in grade["stages"] if s["name"] == "plan")
+            if level == "L02":
+                assert "village-signposts" in plan and "fallback-signpost" not in plan
+            else:
+                assert [r["stage"] for r in grade["timings"]] == [
+                    "fmt",
+                    "init",
+                    "validate",
+                    "plan",
+                    "show",
+                ]
+                assert "No changes." in plan
 
 
 def test_launcher_leaves_an_existing_listener_alone(monkeypatch):

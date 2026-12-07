@@ -15,13 +15,6 @@ def cases():
     for path in sorted(LEVELS.glob("ch*/*/level.yaml")):
         spec = load_level(path)
         root = path.parent
-        yield pytest.param(
-            spec,
-            root / spec["reference_solution"],
-            None,
-            id=f"{spec['id']}-solution",
-            marks=pytest.mark.slow,
-        )
         known_bad = root / "bad"
         expected = yaml.safe_load((known_bad / "expected.yaml").read_text())
         folders = sorted(p for p in known_bad.iterdir() if p.is_dir())
@@ -69,37 +62,11 @@ def test_submission(spec, directory, expected, monkeypatch, real_api):
         f"{spec['id']} {directory.name}: {final['name']}/{final['status']}; "
         f"{result.get('elapsed_s')} s; peak job {result.get('peak_job_bytes')} bytes"
     )
-    if expected is None:
-        assert result["passed"], result
-        if level == "L02":
-            plan = next(s["output"] for s in result["stages"] if s["name"] == "plan")
-            assert "village-signposts" in plan and "fallback-signpost" not in plan
-        planned = spec.get("state_policy") != "backend"
-        assert [s["name"] for s in result["stages"]] == [
-            "safety",
-            "fmt",
-            "init",
-            "validate",
-            *(["plan", "show"] if planned else []),
-            "checks",
-        ]
-        if spec.get("state_policy") == "archive":
-            assert [r["stage"] for r in result["timings"]] == [
-                "fmt",
-                "init",
-                "validate",
-                "plan",
-                "show",
-            ]
-            assert "No changes." in next(
-                s["output"] for s in result["stages"] if s["name"] == "plan"
-            )
-    else:
-        assert not result["passed"]
-        assert (final["name"], final["status"]) == (expected[0], "fail"), result
-        assert expected[1] in final["message"]
-        if final["name"] == "safety":
-            assert len(result["stages"]) == 1
+    assert not result["passed"]
+    assert (final["name"], final["status"]) == (expected[0], "fail"), result
+    assert expected[1] in final["message"]
+    if final["name"] == "safety":
+        assert len(result["stages"]) == 1
 
 
 def test_input_link_is_rejected_without_reading_target(tmp_path):
