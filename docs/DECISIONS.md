@@ -249,3 +249,49 @@ memory available at full-suite start:
 Only tests executing real Terraform are marked `slow`; the three static rejection
 cases and job-enforcement tests stay in the default fast set. CI and acceptance
 use `--all`. M2 has not started, and no player progress was written.
+
+## M2: loopback API accepted on unelevated Windows (2026-12-07)
+
+`tools\tasks.cmd serve` (or the portable `python -m validator` with no arguments)
+starts one Uvicorn worker on **127.0.0.1:8765**, with proxy headers, public API
+docs and external documentation assets disabled. The directory-submission CLI
+is unchanged. The service probes an actual limited worker at startup: `/health`
+reports the pinned tool versions and probe status, and a failed probe prevents
+grading. Each submission still goes through `sandbox.submit` and verifies its
+own Job Object. No service is installed and there is no fallback runner.
+
+- FastAPI **0.165.2** and Uvicorn **0.55.0** were not in the M1b lock; the
+  additions were announced before installation. Use **httpx2 2.18.0** for
+  FastAPI's in-process test client, not for outbound requests during play.
+  The lock targets the supported Windows AMD64 environment. All 18 original
+  version entries are unchanged; 16 entries were added including transitive
+  dependencies. The hash-locked wheels installed from `.tools\downloads` into
+  an empty target with no index. The portable toolchain and Godot pin are unchanged.
+- Bound both declared and streamed JSON before decoding (601,024 wire bytes for
+  submissions, 1,024 for hints). The larger envelope accommodates JSON escaping;
+  it does not change the **100,000-byte** decoded file/name budget. Reject invalid
+  media types, duplicate JSON keys, malformed fields, filenames and text before
+  invoking the runner. A nonblocking lock is held by the thread doing the grade,
+  through return or failure. Other submissions get `409 busy`, not another job
+  or a queued grade. Return the runner's complete result unchanged; only HTTP
+  errors have the separate `{code, message}` shape.
+- Serve an explicit projection of a trusted level, not its spec or filesystem
+  paths. Optional `goal` and `concept_card` fields extend schema v1 without
+  breaking existing specs. Guided gets story, commented starter, card and the
+  first hint. Standard gets the starter without the leading teaching comments;
+  Expert gets the goal and empty starter, and cannot request hints.
+- A hint response supplies a receipt bound to its level, tier and layer, signed
+  with a per-launch random key. The next layer requires that receipt. Replaying a
+  receipt repeats the same layer; starting without one returns the first. No
+  player session, XP ledger or save file is needed. The provisional **1 XP** cost
+  is display metadata only.
+
+The Windows `curl.exe` acceptance fetched L01 and checked the reference plus all
+six negative fixtures against their existing stage and diagnostic expectations.
+The reference passed in **6.672 s / 203,472,896 peak job bytes**. The slowest of
+the seven was `wrong-name` at **7.328 s**; the highest peak was `two-buckets` at
+**203,497,472 bytes**. The full suite started with **709 MiB** of physical memory
+available: **75 passed in 116.55 s**, and lint passed. The seven API grades are
+marked `slow` together, including the three real worker submissions that stop at
+the safety scan. The default set reported **62 passed, 13 deselected**. See the
+[M2 hand-off report](../Claude%20outputs/report-M2.md) for reproduction and output.
