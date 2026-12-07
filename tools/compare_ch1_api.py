@@ -12,7 +12,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 
-def responses(root, placement=False, wiring=False, scale=False, state=False):
+def responses(root, placement=False, wiring=False, scale=False, state=False, production=False):
     sys.path.insert(0, str(root))
     from fastapi.testclient import TestClient
 
@@ -74,6 +74,10 @@ def responses(root, placement=False, wiring=False, scale=False, state=False):
             record("GET", "/v1/levels/L07/state")
             record("GET", "/v1/levels/L07/state?command=show", 422)
             record("GET", "/v1/levels/B04/state", 404)
+        if production:
+            ids.extend(["L09", "L10", "B05"])
+            record("GET", "/v1/levels?chapter=5")
+            record("GET", "/v1/levels?chapter=6")
         for level in ids:
             url = f"/v1/levels/{level}"
             hint = f"/v1/hints/{level}"
@@ -101,6 +105,10 @@ def responses(root, placement=False, wiring=False, scale=False, state=False):
         if state:
             post(submit, {"level_id": "L08", "files": files | {"lock-answer.txt": "0"}})
             post(submit, {"level_id": "L07", "files": files | {"terraform.tfstate": "{}"}}, 422)
+        if production:
+            multi = files | {"modules/bucket/main.tf": "# child"}
+            post(submit, {"level_id": "L10", "files": multi})
+            post(submit, {"level_id": "L09", "files": multi}, 422)
         busy_fixes = []
         for level in (i for i in ids if i.startswith("B")):
             base = "/v1/bosses/" + level
@@ -116,6 +124,8 @@ def responses(root, placement=False, wiring=False, scale=False, state=False):
                     post(base + "/answers", q | {"answers": key, "receipt": "invalid"}, 403)
                     receipt = post(base + "/answers", q | {"answers": key})["receipt"]
                 repair_files = {"modules/bucket/main.tf": "# child"} if level == "B03" else files
+                if level == "B05":
+                    repair_files = multi
                 post(base + "/fix", body | {"receipt": receipt, "files": repair_files})
             busy_fixes.append((base + "/fix", body | {"receipt": receipt, "files": files}))
 
@@ -194,9 +204,10 @@ if __name__ == "__main__":
         ["--wiring"],
         ["--scale"],
         ["--state"],
+        ["--production"],
     ):
         sys.exit(
-            "Usage: python -m tools.compare_ch1_api BASE_COMMIT TESTED_COMMIT [--placement|--wiring|--scale|--state]"
+            "Usage: python -m tools.compare_ch1_api BASE_COMMIT TESTED_COMMIT [--placement|--wiring|--scale|--state|--production]"
         )
     if sys.argv[1] == "--snapshot":
         print(
@@ -204,9 +215,10 @@ if __name__ == "__main__":
                 responses(
                     sys.argv[2],
                     bool(flags),
-                    flags in (["--wiring"], ["--scale"], ["--state"]),
-                    flags in (["--scale"], ["--state"]),
-                    flags == ["--state"],
+                    flags in (["--wiring"], ["--scale"], ["--state"], ["--production"]),
+                    flags in (["--scale"], ["--state"], ["--production"]),
+                    flags in (["--state"], ["--production"]),
+                    flags == ["--production"],
                 )
             )
         )

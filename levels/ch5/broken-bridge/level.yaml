@@ -17,4 +17,12 @@ hints:
   - Restore the span's recorded name. Enable prevent_destroy in its lifecycle block; do not hide the name with ignore_changes.
   - Put depends_on = [aws_s3_bucket.anchor] in the span, outside its lifecycle block.
 tiers: {guided: commented_starter, standard: starter, expert: empty}
-trial: null
+trial:
+  title: Both ends of the bridge
+  goal: Keep both live buckets unchanged and the span's anchor dependency. Protect both resources from destruction and do not mask drift with ignore_changes on either one.
+  hints:
+    - A guard on the span does not protect its anchor.
+    - Inspect each resource's lifecycle, not only the no-op plan.
+    - Put prevent_destroy = true on both buckets; remove any ignore_changes lists.
+  checks:
+    - {type: both_guards}

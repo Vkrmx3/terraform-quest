@@ -51,6 +51,16 @@ def test_bridge_binds_direct_dependencies_across_files_in_either_order():
         assert row["ignore_changes"] == ["tags"] and row["create_before_destroy"] == "false"
 
 
+def test_bridge_trial_disallows_masked_drift_even_with_both_guards():
+    spec = find_level("L09")
+    files = read_submission(LEVELS / "ch5/broken-bridge/trial/solution")
+    files["main.tf"] = files["main.tf"].replace(
+        "prevent_destroy = true", "prevent_destroy = true\n    ignore_changes = [tags]", 1
+    )
+    bindings = scan(files, spec["allowed_resources"], policy="bridge")
+    assert "do not mask drift" in check_plan({}, spec["trial"]["checks"], bindings)[0]
+
+
 @pytest.mark.parametrize(
     "target",
     [

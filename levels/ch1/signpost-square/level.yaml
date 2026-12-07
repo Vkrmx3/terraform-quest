@@ -25,4 +25,14 @@ hints:
   - A locals block can give the two labels one name. Refer to the map with local, not locals.
   - Set tags to your local map. In output "bucket_name", set value to aws_s3_bucket.sign.bucket if your resource label is sign.
 tiers: {guided: commented_starter, standard: starter, expert: empty}
-trial: null
+trial:
+  title: The living legend
+  goal: >-
+    Set the bucket from var.bucket_name and its tags from a local map (Guild = Wayfinders, Place = Square).
+    Return its name as bucket_name and its complete tag map as legend, directly from the bucket's tags.
+  hints:
+    - The sign already returns its destination. What else can it return?
+    - An output can return a map as well as a string.
+    - Set output legend's value to the tags attribute of your bucket resource.
+  checks:
+    - {type: plan_output, name: legend, resource_type: aws_s3_bucket, attribute: tags, direct: true}

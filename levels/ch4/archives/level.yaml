@@ -17,4 +17,12 @@ hints:
   - Use the type and label from the list for the resource. Match its bucket attribute to the ledger.
   - In the import block, to is the unquoted address and id is the quoted ID from state show.
 tiers: {guided: commented_starter, standard: starter, expert: empty}
-trial: null
+trial:
+  title: The auditor's receipt
+  goal: Keep the matching import, declaration and unchanged seeded bucket. Return its existing ID as output record_id directly from aws_s3_bucket.records.id. No live import is run.
+  hints:
+    - Read state. The receipt must point back to the binding, not repeat a string.
+    - Use an output to expose the already-bound resource's id.
+    - Set the value of record_id to aws_s3_bucket.records.id.
+  checks:
+    - {type: plan_output, name: record_id, resource_type: aws_s3_bucket, attribute: id}

@@ -134,6 +134,26 @@ def test_replacement_is_detected_in_either_order(actions):
     )
 
 
+def test_trial_legend_needs_a_direct_binding_even_when_plan_value_and_references_match():
+    ref = "aws_s3_bucket.hut.tags"
+    tags = {"Guild": "Wayfinders"}
+    plan = {
+        "resource_changes": [change(["create"], {"tags": tags})],
+        "configuration": {
+            "root_module": {"outputs": {"legend": {"expression": {"references": [ref]}}}}
+        },
+        "output_changes": {"legend": {"after": tags}},
+    }
+    spec = load_level(LEVELS / "ch1/signpost-square/level.yaml")
+    for expr, accepted in [(ref, True), (f"true ? {ref} : {ref}", False)]:
+        bindings = scan(
+            {"main.tf": 'output "legend" { value = ' + expr + " }"},
+            ALLOWED,
+            spec["variable_values"],
+        )
+        assert (not check_plan(plan, spec["trial"]["checks"], bindings)) == accepted
+
+
 def test_deleted_resources_do_not_satisfy_count_and_destroys_are_reported():
     checks = [
         {"type": "plan_resource", "resource_type": "aws_s3_bucket", "count": 1},

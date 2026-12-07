@@ -21,4 +21,16 @@ hints:
   - Both module blocks need the same literal source, but different labels and inputs.
   - Declare string inputs name and guild inside the child. Return the bucket's bucket attribute from output bucket_name.
 tiers: {guided: commented_starter, standard: starter, expert: empty}
-trial: null
+trial:
+  title: Two delivery slips
+  goal: >-
+    Call ./modules/bucket for quest-amber-kit and quest-moss-kit, tagged Guild = amber or moss.
+    The child takes name and guild strings and returns bucket_name. Export amber_kit and moss_kit
+    in the root directly from the corresponding calls, not copied destination strings.
+  hints:
+    - Delivery slips belong in the caller, not the shared blueprint.
+    - A module's public output is available as module.<call>.<output>.
+    - Wire amber_kit and moss_kit to their own call's bucket_name.
+  checks:
+    - {type: module_output, name: amber_kit, bucket: quest-amber-kit}
+    - {type: module_output, name: moss_kit, bucket: quest-moss-kit}

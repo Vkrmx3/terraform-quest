@@ -100,13 +100,16 @@ def _validate(request: dict) -> dict:
         for name, text in request["files"].items()
     }
     variables = request.get("variable_values", {})
+    policy = request.get("state_policy")
     try:
         bindings = scan(
             files,
             request["allowed_resources"],
             variables,
             request.get("resource_attributes"),
-            request.get("state_policy") or request.get("scale_policy"),
+            "archive_receipt"
+            if policy == "archive" and request.get("archive_receipt")
+            else policy or request.get("scale_policy"),
             request.get("caller_text"),
         )
     except Rejected as exc:
@@ -125,7 +128,6 @@ def _validate(request: dict) -> dict:
         with Path("quest.tfvars.json").open("x", encoding="utf-8") as file:
             json.dump(variables, file)
 
-    policy = request.get("state_policy")
     if "seed" in request:
         install_seed(request["seed"])
     steps = STEPS

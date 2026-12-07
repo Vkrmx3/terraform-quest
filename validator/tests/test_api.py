@@ -91,6 +91,38 @@ def test_signpost_content_and_hint_receipts_are_scoped_to_the_second_level(clien
     assert client.post("/v1/hints/L02", json=body).json()["layer"] == 2
 
 
+def test_trial_routes_keep_hints_tiers_and_grading_separate(client, monkeypatch):
+    assert set(client.get("/v1/trials").json()["levels"]) == {"L02", "L03", "L06", "L07", "L09"}
+    url = "/v1/trials/L06"
+    assert client.get("/v1/trials/B03").json()["code"] == "no_trial"
+    guided, standard, expert = [
+        client.get(url, params={"tier": tier}).json() for tier in ("guided", "standard", "expert")
+    ]
+    assert guided["kind"] == "trial" and guided["starter_code"].startswith("#")
+    assert standard["starter_code"] and not standard["starter_code"].startswith("#")
+    assert not expert["starter_code"] and expert["extra_files"] == {CHILD_FILE: ""}
+    assert not {"hint", "story", "checks", "reference_solution"} & expert.keys()
+    cursor = guided["hint"]["cursor"]
+    body = {"tier": "guided", "cursor": cursor}
+    assert client.post("/v1/hints/L06", json=body).json()["code"] == "invalid_cursor"
+    assert client.post(url + "/hints", json=body).json()["layer"] == 2
+    assert client.post(url + "/hints", json=body | {"tier": "standard"}).status_code == 400
+    assert client.post(url + "/hints", json={"tier": "expert"}).status_code == 403
+    base = client.get("/v1/levels/L06?tier=guided").json()
+    assert (
+        client.post(url + "/hints", json=body | {"cursor": base["hint"]["cursor"]}).status_code
+        == 400
+    )
+    assert client.post(url + "/submissions", json={"files": {}, "checks": []}).status_code == 422
+    with app.state.grade_lock:
+        assert client.post(url + "/submissions", json={"files": {"main.tf": ""}}).status_code == 409
+    seen = []
+    monkeypatch.setattr(sandbox, "submit", lambda spec, files: seen.append(spec["checks"]) or {})
+    assert client.post(url + "/submissions", json={"files": {"main.tf": ""}}).status_code == 200
+    original = app.state.catalog["L06"][1]
+    assert seen == [original["checks"] + original["trial"]["checks"]]
+
+
 def boss_questions(phase):
     return [q["answer"] for q in BOSS["boss"]["evidence" if phase == 1 else "causes"]]
 

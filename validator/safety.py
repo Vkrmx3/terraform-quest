@@ -123,8 +123,11 @@ def state_blocks(body, policy, records):
             if kind != "backend" or labels != ["s3"]:
                 raise Rejected("Only a literal S3 backend is permitted.")
             allowed = {"bucket", "key", "region", "encrypt", "dynamodb_table"}
-        elif kind == "import" and policy == "archive" and not labels:
+        elif kind == "import" and policy in {"archive", "archive_receipt"} and not labels:
             allowed = {"to", "id"}
+        elif kind == "output" and policy == "archive_receipt" and labels == ["record_id"]:
+            allowed = {"value"}
+            name = labels[0]
         elif (
             kind == "resource"
             and policy != "backend"
@@ -145,7 +148,11 @@ def state_blocks(body, policy, records):
             key, expr = traversal(field.children[0]), field.children[-1]
             if key not in allowed or key in values:
                 raise Rejected(f"Unexpected or duplicate State attribute: {key}.")
-            if key == "to":
+            if kind == "output":
+                value = traversal(expr)
+                if value != "aws_s3_bucket.records.id":
+                    raise Rejected("Set record_id directly from aws_s3_bucket.records.id.")
+            elif key == "to":
                 value = traversal(expr)
                 if not re.fullmatch(r"aws_s3_bucket\.[a-z][a-z0-9_]*", value):
                     raise Rejected("Import to must be a direct bucket address.")
@@ -158,6 +165,8 @@ def state_blocks(body, policy, records):
                 if not re.fullmatch(r"[a-zA-Z0-9_./-]{1,160}", value or ""):
                     raise Rejected(f"{key} must be a plain literal quest value.")
             values[key] = value
+        if kind == "output" and "value" not in values:
+            raise Rejected("Set record_id directly from aws_s3_bucket.records.id.")
         records.append({"kind": kind, "name": name, "child": False, "instances": 1, **values})
 
 
@@ -402,7 +411,7 @@ def check_hcl(
     policy_calls = set()
     body = parser().parse(text).children[0]
     scale_calls = set()
-    if policy in {"archive", "backend", "drift"}:
+    if policy in {"archive", "archive_receipt", "backend", "drift"}:
         state_blocks(body, policy, records)
     elif policy in {"bridge", "hall", "monolith"}:
         production_blocks(body, policy, child, records)
@@ -474,6 +483,8 @@ def check_hcl(
                 attrs[name] = traversal(expr)
         if (variables or resource_attributes is not None) and kind == "resource":
             bindings[f"{first}.{literal(labels[1])}"] = attrs
+        elif variables and kind == "output":
+            bindings[f"output.{first}"] = attrs
 
     for node in body.iter_subtrees():
         if node.data in {"heredoc_template", "heredoc_template_trim", "provider_function_call"}:
@@ -542,7 +553,7 @@ def scan(
         for r in records:
             if set(r.get("depends_on", [])) - (names - {r["name"]}):
                 raise Rejected("depends_on must refer to other declared resources in this quest.")
-    if policy in {"archive", "backend", "drift", "bridge", "hall", "monolith"}:
+    if policy in {"archive", "archive_receipt", "backend", "drift", "bridge", "hall", "monolith"}:
         bindings["state"] = records
     elif policy:
         bindings["scale"] = records

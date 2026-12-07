@@ -202,6 +202,8 @@ def submit(spec: dict, files: dict[str, str]) -> dict:
     }
     if state := spec.get("state_policy"):
         request["state_policy"] = state
+        if state == "archive" and spec.get("archive_receipt"):
+            request["archive_receipt"] = True
         if state == "backend":
             request["lock_answer"] = str(spec["lock_questions"][0]["answer"])
         else:

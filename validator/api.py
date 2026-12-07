@@ -18,7 +18,7 @@ from starlette.exceptions import HTTPException
 
 from . import sandbox
 from .inputs import CHILD_FILE, MAX_BYTES, Rejected, TooLarge, check_files, uses_modules
-from .levels import LEVELS, load_level
+from .levels import LEVELS, load_level, trial_spec
 from .placement import Placement
 
 HOST, PORT = "127.0.0.1", 8765
@@ -35,9 +35,12 @@ class Body(BaseModel):
     tier: Tier = "standard"
 
 
-class Submission(Body):
-    level_id: str
+class TrialFiles(Body):
     files: dict[str, str]
+
+
+class Submission(TrialFiles):
+    level_id: str
 
 
 class Hint(Body):
@@ -224,7 +227,7 @@ def reveal(spec, tier, index):
         "layer": index + 1,
         "xp_cost": 1,
         "remaining": len(spec["hints"]) - index - 1,
-        "cursor": receipt(spec["id"], tier, index + 1),
+        "cursor": receipt(spec.get("hint_scope", spec["id"]), tier, index + 1),
     }
 
 
@@ -267,7 +270,10 @@ def require_phase(level_id, body, phase):
 
 @app.get("/v1/levels/{level_id}")
 def level(level_id: str, tier: Tier = "standard"):
-    root, spec = level_entry(level_id)
+    return level_view(*level_entry(level_id), tier)
+
+
+def level_view(root, spec, tier):
     view = summary(spec) | {
         "tier": tier,
         "goal": spec.get("goal", spec["story"]),
@@ -326,13 +332,17 @@ def fixture_state(level_id: str, request: Request):
 @app.post("/v1/hints/{level_id}")
 def hint(level_id: str, body: Annotated[Hint, Depends(json_body(Hint, 1024))]):
     _, spec = level_entry(level_id)
+    return next_hint(spec, body)
+
+
+def next_hint(spec, body):
     if body.tier == "expert":
         raise problem(403, "hints_disabled", "Expert tier has no hints.")
     index = 0
     if body.cursor is not None:
         for index in range(1, len(spec["hints"]) + 1):
             if body.cursor.isascii() and hmac.compare_digest(
-                body.cursor, receipt(level_id, body.tier, index)
+                body.cursor, receipt(spec.get("hint_scope", spec["id"]), body.tier, index)
             ):
                 break
         else:
@@ -342,6 +352,35 @@ def hint(level_id: str, body: Annotated[Hint, Depends(json_body(Hint, 1024))]):
     if index == len(spec["hints"]):
         raise problem(409, "hints_exhausted", "There are no more hints for this level.")
     return reveal(spec, body.tier, index)
+
+
+def trial_entry(level_id):
+    root, spec = level_entry(level_id)
+    if not spec.get("trial"):
+        raise problem(404, "no_trial", "This quest does not have a veteran trial.")
+    return root, trial_spec(spec)
+
+
+@app.get("/v1/trials")
+def trials():
+    return {"levels": [spec["id"] for _, spec in app.state.catalog.values() if spec.get("trial")]}
+
+
+@app.get("/v1/trials/{level_id}")
+def trial_level(level_id: str, tier: Tier = "standard"):
+    return level_view(*trial_entry(level_id), tier) | {"kind": "trial"}
+
+
+@app.post("/v1/trials/{level_id}/hints")
+def trial_hint(level_id: str, body: Annotated[Hint, Depends(json_body(Hint, 1024))]):
+    return next_hint(trial_entry(level_id)[1], body)
+
+
+@app.post("/v1/trials/{level_id}/submissions")
+def trial_submission(
+    level_id: str, body: Annotated[TrialFiles, Depends(json_body(TrialFiles, MAX_JSON_BYTES))]
+):
+    return grade_files(trial_entry(level_id)[1], body.files)
 
 
 @app.post("/v1/submissions")

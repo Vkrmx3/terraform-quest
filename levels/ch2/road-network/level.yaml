@@ -31,4 +31,14 @@ hints:
   - Both the subnet and route table belong to the same VPC. Pick a smaller network inside its range.
   - Set vpc_id from the VPC's .id. The association takes the subnet's .id and the table's .id.
 tiers: {guided: commented_starter, standard: starter, expert: empty}
-trial: null
+trial:
+  title: The last open lane
+  goal: >-
+    Wire a subnet and route table to the 10.42.0.0/16 VPC, and associate them by reference.
+    Its first 255 /24 lanes are reserved. Put the subnet in the last remaining /24.
+  hints:
+    - Count /24 networks, not individual hosts.
+    - The third octet selects the lane within this /16.
+    - The last lane begins at 10.42.255.0. Keep the subnet and table wired by reference.
+  checks:
+    - {type: plan_resource, resource_type: aws_subnet, count: 1, attributes: {cidr_block: 10.42.255.0/24}}

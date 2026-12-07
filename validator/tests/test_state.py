@@ -104,6 +104,51 @@ def test_state_policies_do_not_leak_or_allow_additive_files_to_change_the_operat
         scan({"main.tf": imp.replace("aws_s3_bucket.records", "var.target")}, [], policy="archive")
 
 
+def test_archive_receipt_is_one_named_direct_output_only():
+    expr = "aws_s3_bucket.records.id"
+    text = 'output "record_id" { value = ' + expr + " }"
+    assert (
+        scan({"main.tf": text}, ["aws_s3_bucket"], policy="archive_receipt")["state"][0]["value"]
+        == expr
+    )
+    for rejected in (
+        text.replace("record_id", "other"),
+        text.replace(expr, '"quest-archive-records"'),
+        text.replace(expr, "upper(" + expr + ")"),
+        text.replace(expr, "aws_s3_bucket.records.bucket"),
+        text + "\n" + text,
+    ):
+        with pytest.raises(Rejected):
+            scan({"main.tf": rejected}, ["aws_s3_bucket"], policy="archive_receipt")
+    for policy in ("archive", "backend", "drift"):
+        with pytest.raises(Rejected):
+            scan({"main.tf": text}, ["aws_s3_bucket"], policy=policy)
+
+
+def test_unresolved_archive_trial_stops_before_plan(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from validator import worker
+    from validator.levels import trial_spec
+
+    spec = trial_spec(find_level("L07"))
+    files = read_submission(LEVELS / "ch4/archives/trial/solution")
+    files["main.tf"] = files["main.tf"].replace('id = "quest-archive-records"', 'id = "other"')
+    monkeypatch.chdir(tmp_path)
+    calls = []
+
+    def command(name, _):
+        assert name in {"fmt", "init", "validate"}
+        calls.append(name)
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    monkeypatch.setattr(worker, "terraform_step", command)
+    grade = worker._validate(spec | {"files": files})
+    assert not grade["passed"] and grade["stages"][-1]["name"] == "checks"
+    assert "Declare an import" in grade["stages"][-1]["message"]
+    assert calls == ["fmt", "init", "validate"]
+
+
 def test_fixture_view_is_not_a_command_interface_and_uses_the_single_job(monkeypatch):
     seen = []
 

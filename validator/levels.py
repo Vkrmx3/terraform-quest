@@ -121,7 +121,14 @@ def load_level(path: Path) -> dict:
         spec["allowed_resources"]
     ):
         raise ValueError(f"{path}: every allowed resource needs its own attribute allowlist.")
-    for check in spec["checks"]:
+    trial = spec.get("trial")
+    if trial and ("boss" in spec or not (path.parent / "trial" / "solution" / "main.tf").is_file()):
+        raise ValueError(f"{path}: a veteran trial needs a base level and a reference solution.")
+    for check in spec["checks"] + (trial["checks"] if trial else []):
+        if check["type"] == "module_output" and spec.get("scale_policy") != "module":
+            raise ValueError(f"{path}: module outputs require the Workshop module policy.")
+        if check["type"] == "both_guards" and spec.get("state_policy") != "bridge":
+            raise ValueError(f"{path}: both guards require the Bridge policy.")
         if "resource_type" in check and check["resource_type"] not in spec["allowed_resources"]:
             raise ValueError(f"{path}: check uses a resource outside allowed_resources.")
         if "target_type" in check and check["target_type"] not in spec["allowed_resources"]:
@@ -132,6 +139,19 @@ def load_level(path: Path) -> dict:
             ):
                 raise ValueError(f"{path}: {ref} requires a matching level fixture.")
     return spec
+
+
+def trial_spec(spec: dict) -> dict:
+    trial = spec["trial"]
+    return (
+        spec
+        | trial
+        | {
+            "checks": [*spec["checks"], *trial["checks"]],
+            "hint_scope": "trial/" + spec["id"],
+            "archive_receipt": spec["id"] == "L07" and spec.get("state_policy") == "archive",
+        }
+    )
 
 
 def find_level(level_id: str) -> dict:

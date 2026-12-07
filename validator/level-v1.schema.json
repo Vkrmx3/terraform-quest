@@ -33,6 +33,14 @@
       "additionalProperties": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/text"}}},
     "checks": {"type": "array", "minItems": 1, "items": {"oneOf": [
       {
+        "type": "object", "additionalProperties": false, "required": ["type", "name", "bucket"],
+        "properties": {"type": {"const": "module_output"}, "name": {"$ref": "#/$defs/text"}, "bucket": {"$ref": "#/$defs/text"}}
+      },
+      {
+        "type": "object", "additionalProperties": false, "required": ["type"],
+        "properties": {"type": {"const": "both_guards"}}
+      },
+      {
         "type": "object", "additionalProperties": false, "required": ["type"],
         "properties": {"type": {"enum": ["seed_noop", "protected_bridge", "module_moves"]}}
       },
@@ -66,7 +74,8 @@
         "required": ["type", "name", "resource_type", "attribute"],
         "properties": {
           "type": {"const": "plan_output"}, "name": {"$ref": "#/$defs/text"},
-          "resource_type": {"$ref": "#/$defs/awsType"}, "attribute": {"$ref": "#/$defs/text"}
+          "resource_type": {"$ref": "#/$defs/awsType"}, "attribute": {"$ref": "#/$defs/text"},
+          "direct": {"const": true}
         }
       },
       {
@@ -104,7 +113,11 @@
       "type": "object", "additionalProperties": false, "required": ["guided", "standard", "expert"],
       "properties": {"guided": {"const": "commented_starter"}, "standard": {"const": "starter"}, "expert": {"const": "empty"}}
     },
-    "trial": {"type": ["string", "null"]}
+    "trial": {"oneOf": [{"type": "null"}, {
+      "type": "object", "additionalProperties": false, "required": ["title", "goal", "hints", "checks"],
+      "properties": {"title": {"$ref": "#/$defs/text"}, "goal": {"$ref": "#/$defs/text"},
+        "hints": {"$ref": "#/properties/hints"}, "checks": {"$ref": "#/properties/checks"}}
+    }]}
   },
   "if": {"properties": {"id": {"pattern": "^B"}}},
   "then": {"required": ["boss", "goal"]},

@@ -29,11 +29,12 @@ def matches(actual, required, unknown) -> bool:
     return actual == required and isinstance(actual, bool) == isinstance(required, bool)
 
 
-def output_error(plan, changes, check):
+def output_error(plan, changes, check, bindings=None):
     name, attr = check["name"], check["attribute"]
     output = plan.get("output_changes", {}).get(name)
     if not output:
-        return f"Add output {name!r} for the bucket name."
+        target = "bucket name" if attr == "bucket" else f"bucket's {attr}"
+        return f"Add output {name!r} for the {target}."
     resources = [
         r
         for r in changes
@@ -45,10 +46,15 @@ def output_error(plan, changes, check):
     refs = definitions.get(name, {}).get("expression", {}).get("references", [])
     for r in resources:
         value = r["change"]["after"].get(attr)
+        ref = f"{r['address']}.{attr}"
         if (
             value is not None
             and "after" in output
-            and f"{r['address']}.{attr}" in refs
+            and ref in refs
+            and (
+                not check.get("direct")
+                or (bindings or {}).get("output." + name, {}).get("value") == ref
+            )
             and matches(output["after"], value, output.get("after_unknown"))
         ):
             return None
@@ -242,6 +248,24 @@ def module_error(plan, changes, records, check):
     return None
 
 
+def module_output_error(plan, changes, records, check):
+    name, bucket = check["name"], check["bucket"]
+    roots = {r["name"]: r.get("value") for r in records if r["kind"] == "output" and not r["child"]}
+    config = plan.get("configuration", {}).get("root_module", {}).get("outputs", {}).get(name, {})
+    refs = config.get("expression", {}).get("references", [])
+    output = plan.get("output_changes", {}).get(name, {})
+    for r in managed(changes, "aws_s3_bucket"):
+        ref = f"{r.get('module_address')}.bucket_name"
+        if (
+            known(r, "bucket") == bucket
+            and roots.get(name) == ref
+            and ref in refs
+            and matches(output.get("after"), bucket, output.get("after_unknown"))
+        ):
+            return None
+    return f"Wire root output {name!r} directly to the bucket_name output of the call for {bucket}."
+
+
 def seed_identity(seed):
     (resource,) = seed["resources"]
     (instance,) = resource["instances"]
@@ -416,8 +440,21 @@ def check_plan(
                                 f"Set {attr} from {ref}, the name supplied by the quest."
                             )
         elif check["type"] == "plan_output":
-            if error := output_error(plan, changes, check):
+            if error := output_error(plan, changes, check, bindings):
                 failures.append(error)
+        elif check["type"] == "module_output":
+            if error := module_output_error(plan, changes, bindings["scale"], check):
+                failures.append(error)
+        elif check["type"] == "both_guards":
+            guarded = {
+                r["name"]
+                for r in bindings["state"]
+                if r.get("prevent_destroy") == "true" and not r.get("ignore_changes")
+            }
+            if guarded != {"aws_s3_bucket.anchor", "aws_s3_bucket.span"}:
+                failures.append(
+                    "Protect both anchor and span with prevent_destroy; do not mask drift."
+                )
         elif check["type"] == "guild_roster":
             if error := guild_error(plan, changes, bindings["scale"], variables["guilds"]):
                 failures.append(error)

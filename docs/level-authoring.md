@@ -140,3 +140,13 @@ Positive fixture grades are taken from the Standard campaign's real HTTP
 responses. The test verifies the submitted files against each canonical
 solution and asserts the exact stage sequence. Every negative fixture still
 goes through its own real handler and must match its expected stage and message.
+
+**Veteran trials.** A base level can define `trial: {title, goal, hints, checks}`
+with three new hints and at least one additional check. Trial grading appends
+these checks; it never replaces the base requirements. Put the full passing
+submission under `trial\solution`. The base reference doubles as the
+base-valid, trial-insufficient example; an optional `trial\bad.tf` is appended
+to its `main.tf` to demonstrate a plausible wrong answer. Neither fixture is
+served to the game. Register the expected failure message in `test_levels.py`.
+Only the Archives trial admits one extra declaration: a `record_id` output
+whose value is the direct traversal `aws_s3_bucket.records.id`.

@@ -14,6 +14,8 @@ def main() -> None:
     for path in sorted(LEVELS.glob("ch*/*/level.yaml")):
         level = load_level(path)
         folders = [path.parent / "starter", path.parent / level["reference_solution"]]
+        if level.get("trial"):
+            folders.append(path.parent / "trial" / "solution")
         for folder in folders:
             with tempfile.TemporaryDirectory() as work:
                 shutil.copyfile(ROOT / "tools/policy/runtime.tf", Path(work) / "quest_runtime.tf")
