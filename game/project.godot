@@ -1,0 +1,19 @@
+config_version=5
+
+[application]
+config/name="Terraform Quest"
+config/features=PackedStringArray("4.4", "GL Compatibility")
+run/main_scene="res://village.tscn"
+run/max_fps=60
+
+[display]
+window/size/viewport_width=960
+window/size/viewport_height=640
+window/stretch/mode="canvas_items"
+
+[debug]
+file_logging/enable_file_logging=false
+
+[rendering]
+renderer/rendering_method="gl_compatibility"
+environment/defaults/default_clear_color=Color(0.13, 0.21, 0.19, 1)

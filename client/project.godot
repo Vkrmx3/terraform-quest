@@ -1,8 +1,0 @@
-config_version=5
-
-[application]
-config/name="Terraform Quest"
-config/features=PackedStringArray("4.4", "GL Compatibility")
-
-[rendering]
-renderer/rendering_method="gl_compatibility"

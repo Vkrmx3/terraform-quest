@@ -1,0 +1,60 @@
+extends HTTPRequest
+
+const BASE := "http://127.0.0.1:8765"
+const START_LAUNCHER := "Cannot reach the checker. Start the game launcher: tools\\tasks.cmd play."
+const BUSY := "The checker is busy. Wait for the current spell to finish, then try again."
+
+var in_flight := false
+
+
+func _ready() -> void:
+	timeout = 40
+	max_redirects = 0
+	body_size_limit = 512 * 1024
+
+
+func fetch_level(tier: String) -> Dictionary:
+	return await _send("/v1/levels/L01?tier=" + tier.uri_encode(), HTTPClient.METHOD_GET, {})
+
+
+func next_hint(tier: String, cursor: String) -> Dictionary:
+	var body := {"tier": tier}
+	if not cursor.is_empty():
+		body.cursor = cursor
+	return await _send("/v1/hints/L01", HTTPClient.METHOD_POST, body)
+
+
+func submit(tier: String, source: String) -> Dictionary:
+	var body := {"level_id": "L01", "tier": tier, "files": {"main.tf": source}}
+	return await _send("/v1/submissions", HTTPClient.METHOD_POST, body)
+
+
+func _send(route: String, method: int, body: Dictionary) -> Dictionary:
+	if in_flight:
+		return {"ok": false, "message": BUSY}
+	in_flight = true
+	var json := "" if method == HTTPClient.METHOD_GET else JSON.stringify(body)
+	var err := request(BASE + route, ["Content-Type: application/json"], method, json)
+	if err != OK:
+		in_flight = false
+		return {"ok": false, "message": START_LAUNCHER}
+	var response: Array = await request_completed
+	in_flight = false
+	return decode(response[0], response[1], response[3])
+
+
+static func decode(result: int, status: int, bytes: PackedByteArray) -> Dictionary:
+	if result != HTTPRequest.RESULT_SUCCESS:
+		return {"ok": false, "message": START_LAUNCHER}
+	var json := JSON.new()
+	if json.parse(bytes.get_string_from_utf8()) != OK or not json.data is Dictionary:
+		return {"ok": false, "message": "The checker sent an unreadable reply."}
+	var body: Dictionary = json.data
+	if status == 409 and body.get("code") == "busy":
+		return {"ok": false, "message": BUSY}
+	if status != 200:
+		return {
+			"ok": false,
+			"message": "Checker (%d): %s" % [status, body.get("message", "Request failed.")]
+		}
+	return {"ok": true, "data": body}
