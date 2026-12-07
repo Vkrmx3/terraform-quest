@@ -117,3 +117,26 @@ Its worker stops after backend-disabled init, explicit validate and structure
 checks. No backend provisioning or DynamoDB lock acquisition is implied.
 For incident material, label real **local** lock errors separately from a
 staged remote crash. Reproduce the fixed evidence with `python -m tools.probe_state`.
+
+**Production policies.** Supply synthetic root buckets in `fixtures\seed.json`,
+not state from an account or from an apply. `bridge` permits one `lifecycle`
+per resource: literal booleans for `prevent_destroy` and `create_before_destroy`,
+or a list of bare `bucket`/`tags` names for `ignore_changes`. Only `depends_on`
+may refer to other declared root buckets, including declarations in another
+submitted file. The `protected_bridge` check looks for the edge in the plan's
+**configuration**, not its `resource_changes`. A no-op is insufficient: the
+live name, its guard, both original IDs and their no-op actions must also match.
+
+`hall` and `monolith` allow at most two root calls to `./modules/bucket`, string
+inputs in the child, literal caller values and direct root-to-module `moved`
+blocks. The two-file editor is available immediately at L10, but only after
+the evidence and cause phases at B05. `module_moves` requires the entire set
+of new addresses, each exact `previous_address`, both IDs and bucket names,
+and only `["no-op"]`. Running `state mv` is not part of any check. Reproduce
+the fixed casebook evidence with `python -m tools.probe_production`; measure
+the actual API reference and negative pairs with `python -m tools.measure_wiring ch5`.
+
+Positive fixture grades are taken from the Standard campaign's real HTTP
+responses. The test verifies the submitted files against each canonical
+solution and asserts the exact stage sequence. Every negative fixture still
+goes through its own real handler and must match its expected stage and message.

@@ -1,10 +1,12 @@
 # Terraform Quest
 
-Rebuild four village districts with real Terraform on your Windows PC.
+Rebuild five village districts with real Terraform on your Windows PC.
 Foundations teaches S3, variables and debugging; Wiring adds VPC references,
 security groups and least-privilege IAM; Scale teaches bounded expansion, local
 data sources and module interfaces. State covers reading a ledger, import
-instructions, backend locking and preventing a replacement. Each chapter has two levels and a boss.
+instructions, backend locking and preventing a replacement. Production teaches
+lifecycle guards, explicit dependencies and moving existing resources into modules.
+Each chapter has two levels and a boss.
 The village Scroll, CLI and loopback API share one offline grader. No AWS account,
 cloud deployment, emulator or `terraform apply`.
 
@@ -22,8 +24,9 @@ tools\tasks.cmd lint
 ```
 
 `test` runs fast checks, including the headless game, static rejections and Windows job enforcement.
-`test --all` plays Scale and State on all three tiers and all twelve quests in order on
-Standard through the real local checker. Separate game processes check that a replay
+`test --all` plays Scale, State and Production on all three tiers and all fifteen quests in order on
+Standard through the real local checker. Set `QUEST_WHOLE_GAME=1` to exercise all fifteen on
+each tier. Separate game processes check that a replay
 pays no extra XP and the restored landmarks, tier, XP and drafts survive a restart.
 These tests never use the player's save.
 Use `--all` for acceptance; CI does the same.
@@ -62,7 +65,8 @@ On first visit, take the six-question placement quiz or pick a tier yourself.
 Expert quiz placement starts you in **Chapter 3: Scale**, even if you choose
 to play Guided. Otherwise, start in Foundations: defeating the Phantom Bucket
 opens Wiring, defeating the Circular Gate opens Scale, and defeating the Broken
-Module opens State. A recorded intended chapter of four or higher also unlocks State. **Travel** cycles
+Module opens State. Defeating the Drifted Vault opens Production. A previously recorded
+intended chapter of four or five unlocks districts through that chapter. **Travel** cycles
 through your unlocked districts. **Settings** lets you
 retake placement or change tier without losing XP, drafts or unlocked chapters.
 
@@ -115,6 +119,16 @@ At the western Drifted Vault, distinguish a real replacement plan and local
 lock error from the story's crashed remote writer. Repair the blueprint, not
 the state. There is no shell, state upload or unlock command in the game.
 
+In **Production**, read the Broken Bridge replacement plan. Fix the span's
+name rather than hiding the difference, protect it with `prevent_destroy`, and
+declare its dependency on the anchor. At the Guild Hall, use the file selector
+to split two existing buckets into environment calls of one shared module.
+The western Legacy Monolith asks you to explain the four proposed destroys,
+then refactor its four bindings without changing their IDs. `moved` blocks
+are planned against a private fixture; `terraform state mv` is explained,
+never run. The closing journal shows your actual tier, recorded quests,
+XP and hints. Travel and replay remain available.
+
 Godot saves unlocked chapters, current district, placement, tier, XP, hints, drafts and completions under
 `user://saves` (normally the game's folder under `%APPDATA%\Godot\app_userdata`).
 Version 4 preserves prior completions, drafts, hints, placement and earned
@@ -127,8 +141,10 @@ For developer screenshots, run `.\tools\tasks.cmd play --screenshots "D:\Quest c
 with a **new or empty** output folder. This opens a real Godot window and captures
 only the game: placement, XP, all three keepers, boss casebooks and failures at
 four window sizes, rebuilt landmarks and the chapter ending. Progress is
-displayed in memory; no save is written. Add `--chapter 2` to walk and capture
-Wiring, `--chapter 3` for Scale or `--chapter 4` for State. Use `docs\captures\full\M6` for the ignored full gallery; only
+displayed in memory in Chapters 1-4. Add `--chapter 2` for Wiring, `--chapter 3`
+for Scale, `--chapter 4` for State or `--chapter 5` for Production. The last uses
+a throwaway save so its closing journal reports recorded progress; it never
+opens the player profile. Use `docs\captures\full\M7a` for the ignored full gallery; only
 named key frames belong in Git.
 For first-grade timing, run `.\tools\tasks.cmd play --grade-timing B01` or
 `L02`. Each fresh launcher measures three previews and records no completions.
@@ -170,7 +186,7 @@ chapter and legacy `starting_chapter: 1`. The client uses the intended chapter
 to start Expert in Scale. Neither route returns the answer key.
 
 The default catalog remains Chapter 1; `?chapter=2` lists Wiring and `?chapter=3`
-lists Scale; `?chapter=4` lists State. `GET /v1/levels/L07/state` takes no
+lists Scale; `?chapter=4` lists State and `?chapter=5` lists Production. `GET /v1/levels/L07/state` takes no
 arguments and returns fixed `list`/`show` output and the fixture address.
 L08 supplies a `lock_question`; submit its zero-based choice as `lock-answer.txt`
 alongside the HCL. For a boss, the ordinary level route returns the tier's starting view. Expert
@@ -179,10 +195,11 @@ Send the phase's `receipt`, `tier`, `phase` and zero-based `answers` array to
 `POST /v1/bosses/B01/answers`. A correct set unlocks only the next phase; an
 incorrect set returns no answer key. With the phase-3 receipt, post `tier`,
 `receipt` and `files` to `/v1/bosses/B01/fix` for the regular plan-only grade.
-The same routes accept `B02` or `B03` in place of `B01`. Receipts are not interchangeable
+The same routes accept `B02` through `B05` in place of `B01`. Receipts are not interchangeable
 between bosses, phases or tiers. The general submission route cannot skip the investigation.
-L06 adds `extra_files` for the editable `modules/bucket/main.tf`; send both
-files in `files`. B03 repair adds `edit_file` and `readonly_files`. Submit only
+L06, L10 and phase 3 of B05 add `extra_files` for the editable
+`modules/bucket/main.tf`; send both files in `files`.
+B03 repair adds `edit_file` and `readonly_files`. Submit only
 module files: the grader supplies its own root and rejects caller replacements.
 
 To reproduce the live acceptance check against the running server, execute

@@ -652,3 +652,49 @@ evidence for the configured endpoints/proxies, not a system-wide firewall.
 Save v4 already represents unlocked districts and per-tier drafts; widen its
 valid district range instead of rewriting existing profiles. Keep the existing
 quiz recommendation. A recorded intended chapter >=4 or B03 defeat opens State.
+
+## M7a: preserving live identities in Production
+
+The fixed, author-only `tools.probe_production` cases ran with Terraform 1.9.8,
+AWS 3.76.1, the unchanged Windows job and a fresh disposable synthetic state.
+All used backend-disabled init, a read-only lock and `plan -refresh=false`.
+Each finished with byte-identical input state and zero connections to the
+configured endpoint/proxy trap. This does not claim a machine-wide firewall.
+
+| Fixed case | Result | Seconds / peak committed bytes |
+| --- | --- | ---: |
+| Name change | The span is `["delete","create"]`; its anchor stays no-op. | 19.000 / 186,064,896 |
+| Name change with `prevent_destroy` | Real Terraform `Error: Instance cannot be destroyed`, naming `lifecycle.prevent_destroy`; no successful plan. | 15.734 / 195,137,536 |
+| Name change with `ignore_changes = [bucket]` | A real no-op hides the mismatch. The old `quest-bridge-live` ID is present on both sides. | 24.734 / 185,774,080 |
+| Four flat declarations rewritten in a child, no moves | Four root deletes and four module creates. | 17.891 / 192,815,104 |
+| Same rewrite with four moves | Four exact root `previous_address` values at the new module addresses, unchanged IDs, all `["no-op"]`; 0 add/change/destroy. | 17.781 / 193,298,432 |
+
+`depends_on` is in `configuration.root_module.resources`, not in the span's
+change row. Grade the declared dependency and the plan's absence of damage;
+neither a no-op nor this offline game demonstrates real execution order.
+The Bridge must repair the *declared* name, not merely suppress the difference.
+Guild Hall and Monolith require dev/prod inputs, a single local child source
+and a one-to-one match to every seeded identity; retaining a flat config,
+deleting resources or mapping only some addresses cannot pass.
+
+The Monolith's guild history is staged; the proposed four-create/four-destroy
+plan is real fixed evidence for the rewrite **without** moves, not the flat
+starter. Teach the difference between declarative `moved` and the older
+imperative `state mv` as a scored question. No state-editing command runs.
+Save v4 represents Chapter 5 and two-file drafts without a migration. A
+recorded intended chapter 5 or a B04 defeat unlocks Production permanently.
+Only first completions earn XP; the closing scene reads the current save.
+
+Before adding M7a cases, consolidate 12 duplicate positive Terraform runs
+(81.123 s of measured grading on the accepted M6 machine run). Use the same
+canonical submitted file checks and stage assertions on the real Standard
+campaign responses; preserve all negative registrations, boss receipts, L02's
+trusted override, L07's explicit validate/no-op and L08's no-plan path.
+The 12-quest baseline with those assertions passed in 313.62 s on the more
+heavily loaded host. Per-grade limits did not change.
+
+**Capture correction:** M6 `05-L07-fixture-state.png` shows **Guided**, not
+Expert. The capture walks all three tiers and returns to Guided before opening
+the viewer. Captures now check every visible tier selector against the active
+tier and log the latter per image. Production's gallery uses only the
+launcher's disposable profile so its closing scene can show real recorded stats.
