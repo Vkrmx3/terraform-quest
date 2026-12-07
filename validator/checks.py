@@ -1,6 +1,8 @@
 import ipaddress
 import json
 
+from .inputs import MAX_INSTANCES
+
 
 def matches(actual, required, unknown) -> bool:
     if unknown is True:
@@ -165,9 +167,89 @@ def wiring_error(plan, changes, bindings, check):
     return None
 
 
+def module_resources(module):
+    yield from module.get("resources", [])
+    for child in module.get("child_modules", []):
+        yield from module_resources(child)
+
+
+def guild_error(plan, changes, records, guilds):
+    docs = [r for r in records if r["kind"] == "data"]
+    resources = [r for r in records if r["kind"] == "resource"]
+    if (
+        len(resources) != 1
+        or resources[0].get("for_each") != "var.guilds"
+        or resources[0].get("bucket") != "each.value"
+    ):
+        return "Use one bucket declaration with for_each = var.guilds and bucket = each.value."
+    buckets = managed(changes, "aws_s3_bucket")
+    if (
+        len(buckets) != len(guilds)
+        or {r.get("index"): known(r, "bucket") for r in buckets} != guilds
+    ):
+        return "Plan one correctly named bucket at each guild key."
+    if len(docs) != 1 or "count" not in docs[0] or docs[0]["instances"] != len(guilds):
+        return "Count one local policy document per guild."
+    ref = f"data.aws_iam_policy_document.{docs[0]['name']}[*].json"
+    if not any(
+        r["kind"] == "output" and r["name"] == "roster" and r.get("value") == ref for r in records
+    ):
+        return "Output roster must return the counted documents' [*].json values."
+    output = plan.get("output_changes", {}).get("roster", {})
+    policies = output.get("after")
+    if (
+        not isinstance(policies, list)
+        or len(policies) != len(guilds)
+        or any(
+            not valid_policy(
+                raw, {"action": "s3:ListBucket", "resource": "arn:aws:s3:::" + guilds[key]}
+            )
+            for key, raw in zip(sorted(guilds), policies, strict=True)
+        )
+    ):
+        return "Each roster policy must allow only s3:ListBucket on its guild bucket ARN, in key order."
+    return None
+
+
+def module_error(plan, changes, records, check):
+    calls = plan.get("configuration", {}).get("root_module", {}).get("module_calls", {})
+    if len(calls) != 2 or any(c.get("source") != "./modules/bucket" for c in calls.values()):
+        return "Call the same ./modules/bucket module twice from the root."
+    child = [r for r in records if r["child"]]
+    inputs = {r["name"]: r for r in child if r["kind"] == "variable"}
+    if set(inputs) != {"name", "guild"} or any(v.get("type") != "string" for v in inputs.values()):
+        return "Declare name and guild in the module, each with type string."
+    if check["descriptions"] and any(not v.get("description") for v in inputs.values()):
+        return "Give each module variable a nonempty description."
+    resources = [r for r in child if r["kind"] == "resource"]
+    if len(resources) != 1 or resources[0].get("bucket") != "var.name":
+        return "Define one bucket inside the module and set bucket from var.name."
+    ref = f"aws_s3_bucket.{resources[0]['name']}.bucket"
+    if not any(
+        r["kind"] == "output" and r["name"] == "bucket_name" and r.get("value") == ref
+        for r in child
+    ):
+        return "Expose the child bucket's bucket attribute as output bucket_name."
+    buckets = managed(changes, "aws_s3_bucket")
+    if {r.get("module_address") for r in buckets} != {"module." + name for name in calls} or len(
+        buckets
+    ) != 2:
+        return "Plan exactly one bucket under each of the two module calls."
+    if {(known(r, "bucket"), (known(r, "tags") or {}).get("Guild")) for r in buckets} != {
+        (bucket, guild) for guild, bucket in check["guilds"].items()
+    }:
+        return "Give each guild its specified bucket name and matching Guild tag."
+    return None
+
+
 def check_plan(plan: dict, checks: list[dict], bindings=None, variables=None) -> list[str]:
     failures = []
     changes = plan.get("resource_changes", [])
+    addresses = {r["address"] for r in changes}
+    for values in (plan.get("planned_values", {}), plan.get("prior_state", {}).get("values", {})):
+        addresses.update(r["address"] for r in module_resources(values.get("root_module", {})))
+    if max(len(changes), len(addresses)) > MAX_INSTANCES:
+        return [f"A quest may plan at most {MAX_INSTANCES} resource and data instances."]
     for check in checks:
         if check["type"] == "plan_forbid_actions":
             for resource in changes:
@@ -213,6 +295,12 @@ def check_plan(plan: dict, checks: list[dict], bindings=None, variables=None) ->
                             )
         elif check["type"] == "plan_output":
             if error := output_error(plan, changes, check):
+                failures.append(error)
+        elif check["type"] == "guild_roster":
+            if error := guild_error(plan, changes, bindings["scale"], variables["guilds"]):
+                failures.append(error)
+        elif check["type"] == "bucket_module":
+            if error := module_error(plan, changes, bindings["scale"], check):
                 failures.append(error)
         elif error := wiring_error(plan, changes, bindings, check):
             failures.append(error)

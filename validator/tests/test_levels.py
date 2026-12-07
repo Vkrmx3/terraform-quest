@@ -4,10 +4,11 @@ import sys
 
 import pytest
 import yaml
+from fastapi.testclient import TestClient
 
+from validator.api import app
 from validator.inputs import Rejected, read_submission
 from validator.levels import LEVELS, load_level
-from validator.sandbox import submit
 
 
 def cases():
@@ -37,12 +38,32 @@ def cases():
             )
 
 
+@pytest.fixture(scope="module")
+def real_api():
+    with TestClient(app, base_url="http://127.0.0.1:8765") as http:
+        yield http
+
+
 @pytest.mark.parametrize(("spec", "directory", "expected"), list(cases()))
-def test_submission(spec, directory, expected, monkeypatch):
+def test_submission(spec, directory, expected, monkeypatch, real_api):
     # Ambient player settings must never reach Terraform.
     monkeypatch.setenv("AWS_PROFILE", "nonexistent-test-profile")
     monkeypatch.setenv("TF_CLI_ARGS_plan", "-invalid-test-option")
-    result = submit(spec, read_submission(directory))
+    files = read_submission(directory, spec.get("scale_policy") in {"module", "locked_module"})
+    level = spec["id"]
+    if "boss" in spec:
+        url = "/v1/bosses/" + level
+        token = real_api.get("/v1/levels/" + level).json()["receipt"]
+        for phase, key in enumerate(("evidence", "causes"), 1):
+            answers = [q["answer"] for q in spec["boss"][key]]
+            token = real_api.post(
+                url + "/answers", json={"phase": phase, "receipt": token, "answers": answers}
+            ).json()["receipt"]
+        reply = real_api.post(url + "/fix", json={"receipt": token, "files": files})
+    else:
+        reply = real_api.post("/v1/submissions", json={"level_id": level, "files": files})
+    assert reply.status_code == 200, reply.text
+    result = reply.json()
     final = result["stages"][-1]
     print(
         f"{spec['id']} {directory.name}: {final['name']}/{final['status']}; "
@@ -50,6 +71,9 @@ def test_submission(spec, directory, expected, monkeypatch):
     )
     if expected is None:
         assert result["passed"], result
+        if level == "L02":
+            plan = next(s["output"] for s in result["stages"] if s["name"] == "plan")
+            assert "village-signposts" in plan and "fallback-signpost" not in plan
         assert [s["name"] for s in result["stages"]] == [
             "safety",
             "fmt",

@@ -1,0 +1,59 @@
+schema_version: 1
+id: B03
+chapter: 3
+title: The Broken Module
+goal: Repair modules/bucket without changing the callers. Give name and guild documented string inputs, set the Guild tag and expose the bucket's bucket_name output. Destroy nothing.
+story: Two signed orders no longer fit the patternmaker's blueprint.
+concept_card: Terraform checks types and outputs. A useful description is part of the workshop contract.
+concepts: [module contracts, type diagnostics, variable documentation]
+starter_code: starter/modules/bucket/main.tf
+reference_solution: solution
+fixtures: fixtures
+scale_policy: locked_module
+allowed_resources: [aws_s3_bucket]
+checks:
+  - {type: bucket_module, descriptions: true, guilds: {amber: quest-amber-kit, moss: quest-moss-kit}}
+  - {type: plan_forbid_actions, actions: [delete, replace]}
+hints:
+  - Read the signed caller file in the file selector. It supplies text and reads bucket_name.
+  - Repair both input types in the child. Terraform does not require descriptions, but the patternmaker does.
+  - Give name and guild nonblank descriptions. Output bucket_name from the child resource's bucket attribute.
+tiers: {guided: commented_starter, standard: starter, expert: empty}
+trial: null
+boss:
+  symptom: Both guild orders stopped working after the shared blueprint was edited.
+  log: |
+    A. Original child, signed callers (Terraform plan):
+    Error: Invalid value for input variable
+    The given value is not suitable for module.amber.var.name declared at
+    modules\bucket\main.tf:2,1-16: a number is required.
+
+    The given value is not suitable for module.amber.var.guild declared at
+    modules\bucket\main.tf:7,1-17: a bool is required.
+
+    B. After correcting both input types (Terraform plan):
+    Error: Unsupported attribute
+    This object does not have an attribute named "bucket_name".
+
+    C. Workshop inspection, not a Terraform diagnostic:
+    The guild variable has no description.
+  evidence:
+    - prompt: "Page A: which part of the contract rejects the signed orders?"
+      choices: [The bucket region, The child input types, The local source path]
+      answer: 1
+    - prompt: "Page B: what do the callers try to read?"
+      choices: [A bucket_name output, A remote state file, A provider token]
+      answer: 0
+    - prompt: "Page C: who requires the missing description?"
+      choices: [AWS, Terraform init, The workshop]
+      answer: 2
+  causes:
+    - prompt: Both callers send text. Which child types fit the contract?
+      choices: [number and bool, string and string, bool and number]
+      answer: 1
+    - prompt: How should a caller discover the bucket name?
+      choices: [A literal in the caller, A child output of the bucket attribute, An external lookup]
+      answer: 1
+    - prompt: Where should the interface documentation live?
+      choices: [On both child variables, In a new caller, In the provider lock file]
+      answer: 0

@@ -1,0 +1,4 @@
+no-roster: [checks, "Count one local policy"]
+wrong-policy: [checks, "Each roster policy"]
+too-many: [safety, "count must be a literal"]
+other-data: [safety, "aws_iam_policy_document data source"]

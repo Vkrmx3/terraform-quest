@@ -25,7 +25,12 @@ def main() -> int:
     except ValueError as exc:
         parser.exit(2, f"{exc}\n")
     try:
-        result = submit(spec, read_submission(args.directory))
+        result = submit(
+            spec,
+            read_submission(
+                args.directory, spec.get("scale_policy") in {"module", "locked_module"}
+            ),
+        )
     except (OSError, ValueError) as exc:
         result = failure("safety", str(exc), "fail")
     print(json.dumps(result, indent=2))

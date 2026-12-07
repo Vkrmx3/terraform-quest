@@ -76,14 +76,23 @@ def _validate(request: dict) -> dict:
     variables = request.get("variable_values", {})
     try:
         bindings = scan(
-            files, request["allowed_resources"], variables, request.get("resource_attributes")
+            files,
+            request["allowed_resources"],
+            variables,
+            request.get("resource_attributes"),
+            request.get("scale_policy"),
+            request.get("caller_text"),
         )
     except Rejected as exc:
         stage("safety", "fail", str(exc))
         return {"passed": False, "stages": stages}
     stage("safety", "pass", "HCL and workspace passed the lite safety policy.")
+    if request.get("scale_policy") == "locked_module":
+        files = {"main.tf": request["caller_text"], **files}
     for name, text in files.items():
-        with Path(name).open("x", encoding="utf-8", newline="") as file:
+        target = Path(name)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        with target.open("x", encoding="utf-8", newline="") as file:
             file.write(text)
     if variables:
         # A player cannot supply a .tfvars.json file. Explicit -var-file overrides defaults.
@@ -91,6 +100,8 @@ def _validate(request: dict) -> dict:
             json.dump(variables, file)
 
     for name, args in STEPS:
+        if name == "fmt" and request.get("scale_policy") in {"module", "locked_module"}:
+            args = [*args, "-recursive"]
         if name == "plan" and variables:
             args = [*args, "-var-file=quest.tfvars.json"]
         run = terraform_step(name, args)

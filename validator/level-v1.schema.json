@@ -24,11 +24,22 @@
     "starter_code": {"$ref": "#/$defs/text"},
     "fixtures": {"$ref": "#/$defs/text"},
     "variable_fixture": {"const": "variables.tfvars.json"},
+    "scale_policy": {"enum": ["guilds", "module", "locked_module"]},
     "reference_solution": {"$ref": "#/$defs/text"},
     "allowed_resources": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/awsType"}},
     "resource_attributes": {"type": "object", "minProperties": 1, "propertyNames": {"$ref": "#/$defs/awsType"},
       "additionalProperties": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/text"}}},
     "checks": {"type": "array", "minItems": 1, "items": {"oneOf": [
+      {
+        "type": "object", "additionalProperties": false, "required": ["type"],
+        "properties": {"type": {"const": "guild_roster"}}
+      },
+      {
+        "type": "object", "additionalProperties": false, "required": ["type", "guilds", "descriptions"],
+        "properties": {"type": {"const": "bucket_module"}, "guilds": {"type": "object",
+          "minProperties": 2, "maxProperties": 2, "additionalProperties": {"type": "string"}},
+          "descriptions": {"type": "boolean"}}
+      },
       {
         "type": "object", "additionalProperties": false,
         "required": ["type", "resource_type", "count"],

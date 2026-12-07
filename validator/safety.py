@@ -6,7 +6,7 @@ from pathlib import Path
 from lark import Lark, Token, Tree
 from lark.exceptions import LarkError
 
-from .inputs import Rejected, check_files
+from .inputs import MAX_GUILDS, MAX_INSTANCES, MODULE_DIR, Rejected, check_files
 
 PURE_FUNCTIONS = {"format", "join", "lower", "replace", "trimspace", "upper"}
 AWS_KEY = re.compile(
@@ -79,17 +79,162 @@ def traversal(expr: Tree) -> str:
     return ""
 
 
+def term(expr):
+    return expr.children[0] if expr.data == "expr_term" and len(expr.children) == 1 else expr
+
+
+def calls(expr, name, argument):
+    node = term(expr)
+    if node.data != "function_call" or traversal(node.children[0]) != name:
+        return False
+    args = [
+        v
+        for v in node.children[-1].children
+        if isinstance(v, Tree) and v.data != "new_line_or_comment"
+    ]
+    return (
+        len(args) == 1
+        and traversal(args[0]) == argument
+        and not any(isinstance(v, Token) for v in node.children[-1].children)
+    )
+
+
+def scale_blocks(body, policy, child, variables, records, allowed_calls):
+    guilds = variables.get("guilds", {}) if policy == "guilds" else {}
+    if policy == "guilds" and (not isinstance(guilds, dict) or not 1 <= len(guilds) <= MAX_GUILDS):
+        raise Rejected("The quest must supply a bounded guild map.")
+    for block in body.children:
+        if block.data == "new_line_or_comment":
+            continue
+        if block.data != "block":
+            raise Rejected("Use quest declarations at the top level.")
+        kind = traversal(block.children[0])
+        labels = [literal(n) or "" for n in block.children[1:-1] if n.data != "new_line_or_comment"]
+        if not labels or not all(re.fullmatch(r"[a-z][a-z0-9_]*", label) for label in labels):
+            raise Rejected(f"Use literal quest labels for {kind}.")
+        name = labels[-1]
+        content = block.children[-1]
+        attributes = [a for a in content.children if a.data == "attribute"]
+        attrs = {traversal(a.children[0]): a.children[-1] for a in attributes}
+        if len(attrs) != len(attributes):
+            raise Rejected("Declare each attribute only once.")
+        nested = [n for n in content.children if n.data == "block"]
+        record = {"kind": kind, "name": name, "child": child, "instances": 1}
+        if kind == "resource" and labels[:-1] == ["aws_s3_bucket"] and (guilds or child):
+            permitted = {"for_each", "bucket"} if guilds else {"bucket", "tags"}
+        elif kind == "data":
+            if not guilds or labels[:-1] != ["aws_iam_policy_document"]:
+                raise Rejected(
+                    "Only the Barracks aws_iam_policy_document data source is permitted."
+                )
+            permitted = {"count"}
+            if len(nested) == 1:
+                stmt = nested[0]
+                if (
+                    len(stmt.children) == 2
+                    and traversal(stmt.children[0]) == "statement"
+                    and all(
+                        n.data == "new_line_or_comment"
+                        or (
+                            n.data == "attribute"
+                            and traversal(n.children[0]) in {"actions", "effect", "resources"}
+                        )
+                        for n in stmt.children[-1].children
+                    )
+                ):
+                    nested = []
+        elif kind == "module":
+            if child or guilds or len(labels) != 1:
+                raise Rejected("Only two root module calls are allowed; no nested modules.")
+            source = literal(attrs["source"]) if "source" in attrs else None
+            if source != "./" + MODULE_DIR:
+                raise Rejected(
+                    "Module source must be the literal ./modules/bucket inside this submission."
+                )
+            permitted = {"source", "name", "guild"}
+            if sum(r["kind"] == "module" for r in records) >= 2:
+                raise Rejected("Use at most two root module calls.")
+        elif (
+            kind == "variable"
+            and len(labels) == 1
+            and ((guilds and name == "guilds") or (child and name in {"name", "guild"}))
+        ):
+            permitted = {"type", "description"}
+            if "type" in attrs:
+                expr = attrs["type"]
+                if guilds and calls(expr, "map", "string"):
+                    allowed_calls.add(id(term(expr)))
+                elif guilds or traversal(expr) not in {"string", "bool", "number"}:
+                    raise Rejected("Use map(string) for guilds or a primitive child input type.")
+        elif kind == "output" and len(labels) == 1:
+            permitted = {"value", "description"}
+        else:
+            raise Rejected(f"The {kind} declaration is not allowed here.")
+        if nested:
+            raise Rejected(
+                f"Nested {traversal(nested[0].children[0])} blocks are not allowed here."
+            )
+        if set(attrs) - permitted:
+            raise Rejected(
+                f"{kind} attribute {min(set(attrs) - permitted)!r} is not needed for this quest."
+            )
+        for key, expr in attrs.items():
+            record[key if key != "name" else "input_name"] = traversal(expr)
+            if key == "description":
+                record[key] = (literal(expr) or "").strip()
+            if key == "for_each":
+                if traversal(expr) != "var.guilds":
+                    raise Rejected("for_each must use the quest's bounded var.guilds map directly.")
+                record["instances"] = len(guilds)
+            if key == "count":
+                node = term(expr)
+                digits = "".join(map(str, node.children))
+                if calls(expr, "length", "var.guilds"):
+                    record["instances"] = len(guilds)
+                elif node.data == "int_lit" and re.fullmatch(r"[0-4]", digits):
+                    record["instances"] = int(digits)
+                else:
+                    raise Rejected(
+                        f"count must be a literal 0..{MAX_GUILDS} or length(var.guilds)."
+                    )
+            if key == "value" and term(expr).data == "full_splat_expr_term":
+                base, splat = term(expr).children
+                if len(splat.children) == 1 and splat.children[0].data == "get_attr":
+                    record["value"] = (
+                        traversal(base) + "[*]." + traversal(splat.children[0].children[-1])
+                    )
+        records.append(record)
+    for node in body.iter_subtrees():
+        if node.data in {"for_tuple_expr", "for_object_expr"}:
+            raise Rejected("Comprehensions are not needed for this bounded quest.")
+        if node.data == "function_call":
+            if guilds and any(
+                calls(node, function, "var.guilds") for function in ("length", "values")
+            ):
+                allowed_calls.add(id(node))
+            if id(node) not in allowed_calls:
+                raise Rejected(
+                    f"Function {traversal(node.children[0])}() is not allowed in this level."
+                )
+
+
 def check_hcl(
     text: str,
     files: dict[str, str],
     allowed_resources: list[str],
     variables: Collection[str],
     resource_attributes: dict | None,
+    policy,
+    child,
+    records,
 ) -> dict:
     bindings = {}
     policy_calls = set()
     body = parser().parse(text).children[0]
-    for item in body.children:
+    scale_calls = set()
+    if policy:
+        scale_blocks(body, policy, child, variables, records, scale_calls)
+    for item in [] if policy else body.children:
         if item.data == "new_line_or_comment":
             continue
         if item.data != "block":
@@ -110,6 +255,7 @@ def check_hcl(
         if kind == "data":
             raise Rejected(f"The {first or 'requested'} data source is not allowed in lite mode.")
         if kind == "resource":
+            records.append({"kind": kind, "instances": 1, "child": False})
             if len(labels) != 2 or not literal(labels[1]) or first not in allowed_resources:
                 raise Rejected(
                     f"Resource type {first!r} is not allowed; use {', '.join(allowed_resources)}."
@@ -130,6 +276,8 @@ def check_hcl(
             name, expr = str(attribute.children[0].children[0]), attribute.children[-1]
             if kind == "resource" and name == "provider":
                 raise Rejected("Resource provider selection is locked to the quest AWS provider.")
+            if kind == "resource" and name in {"count", "for_each"}:
+                raise Rejected(f"Resource attribute {name!r} is not needed for this quest.")
             if kind == "resource" and resource_attributes is not None:
                 if name not in resource_attributes.get(first, ()):
                     raise Rejected(f"{first} attribute {name!r} is not needed for this quest.")
@@ -156,7 +304,7 @@ def check_hcl(
         if node.data == "string_part" and isinstance(node.children[0], Token):
             if "%{" in node.children[0] or node.children[0].type == "ESCAPED_INTERPOLATION":
                 raise Rejected("Template directives and escaped interpolations are not supported.")
-        if node.data == "function_call":
+        if node.data == "function_call" and id(node) not in scale_calls:
             check_call(node, files, id(node) in policy_calls)
     return bindings
 
@@ -166,16 +314,33 @@ def scan(
     allowed_resources: list[str],
     variables: Collection[str] = (),
     resource_attributes: dict | None = None,
+    policy=None,
+    caller=None,
 ) -> dict:
-    check_files(files)
+    modules = policy in {"module", "locked_module"}
+    check_files(files, modules)
+    if policy == "locked_module":
+        if not caller or any(not name.startswith(MODULE_DIR + "/") for name in files):
+            raise Rejected("The callers are read-only. Submit only files in modules/bucket.")
+        files = {"main.tf": caller, **files}
     if any(AWS_KEY.search(text) for text in files.values()):
         raise Rejected("Remove the AWS credential-shaped string. The quest supplies its provider.")
     bindings = {}
+    records = []
     for name, text in files.items():
         if name.endswith(".tf"):
             try:
                 bindings.update(
-                    check_hcl(text, files, allowed_resources, variables, resource_attributes)
+                    check_hcl(
+                        text,
+                        files,
+                        allowed_resources,
+                        variables,
+                        resource_attributes,
+                        policy,
+                        "/" in name,
+                        records,
+                    )
                 )
             except Rejected as exc:
                 raise Rejected(f"{name}: {exc}") from exc
@@ -183,4 +348,16 @@ def scan(
                 raise Rejected(
                     f"{name}: invalid or excessively nested HCL: {str(exc)[:500]}"
                 ) from exc
+    call_count = sum(r["kind"] == "module" for r in records)
+    if call_count and not any(n.startswith(MODULE_DIR + "/") and n.endswith(".tf") for n in files):
+        raise Rejected("Supply the local modules/bucket Terraform files.")
+    total = sum(
+        r["instances"] * (call_count if r["child"] else 1)
+        for r in records
+        if r["kind"] in {"resource", "data"}
+    )
+    if total > MAX_INSTANCES:
+        raise Rejected(f"A quest may plan at most {MAX_INSTANCES} resource and data instances.")
+    if policy:
+        bindings["scale"] = records
     return bindings

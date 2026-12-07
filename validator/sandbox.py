@@ -188,14 +188,17 @@ def run_worker(request: dict) -> dict:
 
 
 def submit(spec: dict, files: dict[str, str]) -> dict:
+    policy = spec.get("scale_policy")
     try:
-        check_files(files)
+        check_files(files, policy in {"module", "locked_module"})
     except (Rejected, UnicodeError) as exc:
         return failure("safety", str(exc), "fail")
     request = {
         "files": files,
         "allowed_resources": spec["allowed_resources"],
         "checks": spec["checks"],
+        "scale_policy": policy,
+        "caller_text": spec.get("caller_text"),
     }
     if "variable_values" in spec:
         request["variable_values"] = spec["variable_values"]

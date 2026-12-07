@@ -1,0 +1,24 @@
+schema_version: 1
+id: L06
+chapter: 3
+title: Workshop
+goal: >-
+  Call ./modules/bucket twice. Pass string inputs name and guild: quest-amber-kit / amber
+  and quest-moss-kit / moss. Set each bucket's Guild tag and expose its bucket name as child output bucket_name.
+story: The patternmaker needs one reusable blueprint for two guilds.
+concept_card: A module is a directory. Each call supplies its inputs and owns a separate instance.
+concepts: [local modules, inputs, outputs]
+starter_code: starter/main.tf
+reference_solution: solution
+fixtures: fixtures
+scale_policy: module
+allowed_resources: [aws_s3_bucket]
+checks:
+  - {type: bucket_module, descriptions: false, guilds: {amber: quest-amber-kit, moss: quest-moss-kit}}
+  - {type: plan_forbid_actions, actions: [delete, replace]}
+hints:
+  - Switch files in the Scroll. The root orders kits; the child holds the blueprint.
+  - Both module blocks need the same literal source, but different labels and inputs.
+  - Declare string inputs name and guild inside the child. Return the bucket's bucket attribute from output bucket_name.
+tiers: {guided: commented_starter, standard: starter, expert: empty}
+trial: null

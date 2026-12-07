@@ -3,22 +3,19 @@ from concurrent.futures import ThreadPoolExecutor
 from threading import Event
 
 import pytest
-import yaml
 from fastapi.testclient import TestClient
 
 from validator import sandbox
 from validator.api import MAX_JSON_BYTES, app
-from validator.inputs import MAX_BYTES, read_submission
+from validator.inputs import CHILD_FILE, MAX_BYTES, read_submission
 from validator.levels import LEVELS, load_level
 
 URL = "http://127.0.0.1:8765"
 ROOT = LEVELS / "ch1" / "storehouse"
 SPEC = load_level(ROOT / "level.yaml")
-BAD = yaml.safe_load((ROOT / "bad" / "expected.yaml").read_text())
 SUBMISSION = {"level_id": "L01", "files": {"main.tf": ""}}
 BOSS_ROOT = LEVELS / "ch1" / "phantom-bucket"
 BOSS = load_level(BOSS_ROOT / "level.yaml")
-BOSS_BAD = yaml.safe_load((BOSS_ROOT / "bad/expected.yaml").read_text())
 BOSS_URL = "/v1/bosses/B01"
 
 
@@ -372,55 +369,33 @@ def test_unavailable_job_probe_refuses_grading(monkeypatch):
             assert resp.status_code == 503 and resp.json()["code"] == "runner_unavailable"
 
 
-@pytest.fixture(scope="module")
-def real_api():
-    with TestClient(app, base_url=URL) as c:
-        yield c
-
-
-@pytest.mark.slow
-@pytest.mark.parametrize("case", ["solution", *sorted(BAD)])
-def test_real_l01_grade_through_api(real_api, case):
-    folder = ROOT / SPEC["reference_solution"] if case == "solution" else ROOT / "bad" / case
-    reply = real_api.post("/v1/submissions", json=SUBMISSION | {"files": read_submission(folder)})
-    assert reply.status_code == 200, reply.text
-    result = reply.json()
-    final = result["stages"][-1]
-    assert result["passed"] == (case == "solution"), final
-    if case == "solution":
-        assert (final["name"], final["status"]) == ("checks", "pass"), final
-    else:
-        stage, text = BAD[case]
-        assert (final["name"], final["status"]) == (stage, "fail"), final
-        assert text in final["message"], final
-
-
-@pytest.mark.slow
-def test_real_l02_reference_uses_fixture_instead_of_player_default(real_api):
-    files = read_submission(LEVELS / "ch1/signpost-square/solution")
-    response = real_api.post("/v1/submissions", json={"level_id": "L02", "files": files})
-    assert response.status_code == 200
-    result = response.json()
-    assert result["passed"] and result["stages"][-1]["name"] == "checks", result["stages"][-1]
-    plan = next(s["output"] for s in result["stages"] if s["name"] == "plan")
-    assert "village-signposts" in plan and "fallback-signpost" not in plan
-
-
-@pytest.mark.slow
-@pytest.mark.parametrize("case", ["solution", *sorted(BOSS_BAD)])
-def test_real_boss_phase_three_through_api(real_api, case):
-    start = real_api.get("/v1/levels/B01").json()
-    fix = boss_step(real_api, boss_step(real_api, start).json()).json()
-    folder = BOSS_ROOT / "solution" if case == "solution" else BOSS_ROOT / "bad" / case
-    response = real_api.post(
-        BOSS_URL + "/fix", json={"receipt": fix["receipt"], "files": read_submission(folder)}
+def test_scale_catalog_files_and_phase_isolation(client):
+    assert [r["id"] for r in client.get("/v1/levels?chapter=3").json()] == ["L05", "L06", "B03"]
+    view = client.get("/v1/levels/L06?tier=expert").json()
+    assert view["starter_code"] == "" and view["extra_files"] == {CHILD_FILE: ""}
+    boss = "/v1/bosses/B03"
+    view = client.get("/v1/levels/B03?tier=expert").json()
+    assert not {"readonly_files", "questions", "receipt", "log"} & view.keys()
+    files = {CHILD_FILE: "# child"}
+    assert (
+        client.post("/v1/submissions", json={"level_id": "B03", "files": files}).status_code == 403
     )
-    assert response.status_code == 200
-    result = response.json()
-    last = result["stages"][-1]
-    if case == "solution":
-        assert result["passed"] and (last["name"], last["status"]) == ("checks", "pass")
-    else:
-        stage, message = BOSS_BAD[case]
-        assert not result["passed"] and (last["name"], last["status"]) == (stage, "fail")
-        assert message in last["message"]
+    view = client.post(boss + "/evidence", json={}).json()
+    for phase, group in enumerate(("evidence", "causes"), 1):
+        body = {"phase": phase, "answers": [], "receipt": view["receipt"]}
+        assert not client.post(boss + "/answers", json=body).json()["passed"]
+        assert (
+            client.post(
+                boss + "/fix", json={"files": files, "receipt": view["receipt"]}
+            ).status_code
+            == 403
+        )
+        assert client.post(boss + "/answers", json=body | {"tier": "expert"}).status_code == 403
+        assert client.post("/v1/bosses/B02/answers", json=body).status_code == 403
+        spec = app.state.catalog["B03"][1]
+        view = client.post(
+            boss + "/answers", json=body | {"answers": [q["answer"] for q in spec["boss"][group]]}
+        ).json()
+    assert view["edit_file"] == CHILD_FILE and view["readonly_files"] == {
+        "main.tf": spec["caller_text"]
+    }

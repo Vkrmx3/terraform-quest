@@ -8,7 +8,7 @@ from contextlib import ExitStack, contextmanager
 from ctypes.wintypes import DWORD, HANDLE, LPCWSTR
 from pathlib import Path
 
-from .inputs import MAX_BYTES, Rejected, check_files, check_name
+from .inputs import MAX_BYTES, MODULE_DIR, Rejected, check_files, check_name
 
 kernel = C.WinDLL("kernel32", use_last_error=True)
 create_file = kernel.CreateFileW
@@ -63,19 +63,24 @@ def opened(path: Path, directory: bool):
             kernel.CloseHandle(handle)
 
 
-def read_directory(directory: Path) -> dict[str, str]:
+def read_directory(directory: Path, modules=False) -> dict[str, str]:
     directory = local_path(directory)
     files = {}
     remaining = MAX_BYTES
-    with ExitStack() as locks:
-        for component in [*reversed(directory.parents), directory]:
-            if component != Path(directory.anchor):
-                locks.enter_context(opened(component, True))
-        with os.scandir(directory) as entries:
+
+    def visit(folder, prefix):
+        nonlocal remaining
+        with os.scandir(folder) as entries:
             for entry in entries:
-                name = entry.name
-                check_name(name)
-                with opened(directory / name, False) as src:
+                name = prefix + entry.name
+                if modules and name in {"modules", MODULE_DIR}:
+                    with opened(folder / entry.name, True):
+                        visit(folder / entry.name, name + "/")
+                    continue
+                check_name(name, modules)
+                if prefix == "modules/":
+                    raise Rejected("Only the quest's bucket module directory is allowed.")
+                with opened(folder / entry.name, False) as src:
                     info = os.fstat(src.fileno())
                     if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
                         raise Rejected(
@@ -89,5 +94,11 @@ def read_directory(directory: Path) -> dict[str, str]:
                     if remaining < 0:
                         raise Rejected(f"Submission exceeds {MAX_BYTES:,} bytes in total.")
                     files[name] = data.decode("utf-8")
-    check_files(files)
+
+    with ExitStack() as locks:
+        for component in [*reversed(directory.parents), directory]:
+            if component != Path(directory.anchor):
+                locks.enter_context(opened(component, True))
+        visit(directory, "")
+    check_files(files, modules)
     return files

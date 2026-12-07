@@ -5,6 +5,8 @@ from pathlib import Path
 import yaml
 from jsonschema import Draft202012Validator
 
+from .inputs import MAX_GUILDS
+
 LEVELS = Path(__file__).resolve().parents[1] / "levels"
 SCHEMA = Draft202012Validator(
     json.loads(Path(__file__).with_name("level-v1.schema.json").read_text())
@@ -32,7 +34,18 @@ def load_level(path: Path) -> dict:
         if fixture.parent != folder or not fixture.is_file():
             raise ValueError(f"{path}: missing variable fixture inside the fixture directory.")
         values = json.loads(fixture.read_text(encoding="utf-8"))
-        if (
+        if spec.get("scale_policy") == "guilds":
+            guilds = values.get("guilds") if isinstance(values, dict) else None
+            if (
+                not isinstance(guilds, dict)
+                or set(values) != {"guilds"}
+                or not 1 <= len(guilds) <= MAX_GUILDS
+                or not all(isinstance(v, str) for v in guilds.values())
+            ):
+                raise ValueError(
+                    f"{fixture}: expected a guild map of at most {MAX_GUILDS} strings."
+                )
+        elif (
             not isinstance(values, dict)
             or not values
             or not all(
@@ -42,6 +55,10 @@ def load_level(path: Path) -> dict:
         ):
             raise ValueError(f"{fixture}: expected named string inputs.")
         spec["variable_values"] = values
+    if spec.get("scale_policy") == "locked_module":
+        spec["caller_text"] = (path.parent / spec["fixtures"] / "caller.tf").read_text(
+            encoding="utf-8"
+        )
     if "resource_attributes" in spec and set(spec["resource_attributes"]) != set(
         spec["allowed_resources"]
     ):

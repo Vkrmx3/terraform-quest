@@ -1,4 +1,4 @@
-"""Compare existing Chapter 1 HTTP exchanges at two local Git revisions."""
+"""Compare existing district and placement HTTP exchanges at two local Git revisions."""
 
 import hashlib
 import io
@@ -12,7 +12,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 
-def responses(root, placement=False):
+def responses(root, placement=False, wiring=False):
     sys.path.insert(0, str(root))
     from fastapi.testclient import TestClient
 
@@ -47,7 +47,12 @@ def responses(root, placement=False):
         for path in ("/health", "/v1/levels"):
             record("GET", path)
         tiers = ("guided", "standard", "expert")
-        for level in ("L01", "L02", "B01"):
+        ids = ["L01", "L02", "B01"]
+        if wiring:
+            ids.extend(["L03", "L04", "B02"])
+            record("GET", "/v1/levels?chapter=1")
+            record("GET", "/v1/levels?chapter=2")
+        for level in ids:
             url = f"/v1/levels/{level}"
             hint = f"/v1/hints/{level}"
             record("GET", url)
@@ -65,21 +70,22 @@ def responses(root, placement=False):
 
         files = {"main.tf": "# local wire fixture"}
         submit = "/v1/submissions"
-        for level in ("L01", "L02", "B01"):
-            post(submit, {"level_id": level, "files": files}, 403 if level == "B01" else 200)
-        base = "/v1/bosses/B01"
-        spec = api.app.state.catalog["B01"][1]["boss"]
-        for tier in tiers:
-            body = {"tier": tier}
-            receipt = post(base + "/evidence", body)["receipt"]
-            post(base + "/fix", body | {"files": files, "receipt": receipt}, 403)
-            for phase, group in enumerate(("evidence", "causes"), 1):
-                q = body | {"phase": phase, "receipt": receipt}
-                key = [item["answer"] for item in spec[group]]
-                post(base + "/answers", q | {"answers": []})
-                post(base + "/answers", q | {"answers": key, "receipt": "invalid"}, 403)
-                receipt = post(base + "/answers", q | {"answers": key})["receipt"]
-            post(base + "/fix", body | {"receipt": receipt, "files": files})
+        for level in ids:
+            post(submit, {"level_id": level, "files": files}, 403 if level.startswith("B") else 200)
+        for level in (i for i in ids if i.startswith("B")):
+            base = "/v1/bosses/" + level
+            spec = api.app.state.catalog[level][1]["boss"]
+            for tier in tiers:
+                body = {"tier": tier}
+                receipt = post(base + "/evidence", body)["receipt"]
+                post(base + "/fix", body | {"files": files, "receipt": receipt}, 403)
+                for phase, group in enumerate(("evidence", "causes"), 1):
+                    q = body | {"phase": phase, "receipt": receipt}
+                    key = [item["answer"] for item in spec[group]]
+                    post(base + "/answers", q | {"answers": []})
+                    post(base + "/answers", q | {"answers": key, "receipt": "invalid"}, 403)
+                    receipt = post(base + "/answers", q | {"answers": key})["receipt"]
+                post(base + "/fix", body | {"receipt": receipt, "files": files})
 
         record("GET", "/v1/levels/unknown", 404)
         post("/v1/bosses/L01/evidence", {}, 404)
@@ -147,10 +153,12 @@ def snapshot(revision, flags):
 
 if __name__ == "__main__":
     flags = sys.argv[3:]
-    if len(sys.argv) < 3 or flags not in ([], ["--placement"]):
-        sys.exit("Usage: python -m tools.compare_ch1_api BASE_COMMIT TESTED_COMMIT [--placement]")
+    if len(sys.argv) < 3 or flags not in ([], ["--placement"], ["--wiring"]):
+        sys.exit(
+            "Usage: python -m tools.compare_ch1_api BASE_COMMIT TESTED_COMMIT [--placement|--wiring]"
+        )
     if sys.argv[1] == "--snapshot":
-        print(json.dumps(responses(sys.argv[2], bool(flags))))
+        print(json.dumps(responses(sys.argv[2], bool(flags), flags == ["--wiring"])))
     else:
         before, after = (snapshot(ref, flags) for ref in sys.argv[1:3])
         if before != after:

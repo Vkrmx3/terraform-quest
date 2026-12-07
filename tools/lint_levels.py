@@ -13,15 +13,13 @@ ROOT = LEVELS.parent
 def main() -> None:
     for path in sorted(LEVELS.glob("ch*/*/level.yaml")):
         level = load_level(path)
-        folders = [
-            (path.parent / level["starter_code"]).parent,
-            path.parent / level["reference_solution"],
-        ]
+        folders = [path.parent / "starter", path.parent / level["reference_solution"]]
         for folder in folders:
             with tempfile.TemporaryDirectory() as work:
                 shutil.copyfile(ROOT / "tools/policy/runtime.tf", Path(work) / "quest_runtime.tf")
-                for source in folder.glob("*.tf"):
-                    shutil.copyfile(source, Path(work) / source.name)
+                shutil.copytree(folder, work, dirs_exist_ok=True)
+                if level.get("scale_policy") == "locked_module":
+                    (Path(work) / "main.tf").write_text(level["caller_text"], encoding="utf-8")
                 subprocess.run(
                     [ROOT / ".tools/bin/tflint.exe", f"--config={ROOT / 'tools/tflint.hcl'}"],
                     cwd=work,

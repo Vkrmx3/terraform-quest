@@ -1,0 +1,3 @@
+one-call: [checks, "module twice"]
+missing-output: [checks, "output bucket_name"]
+remote-source: [safety, "literal ./modules/bucket"]

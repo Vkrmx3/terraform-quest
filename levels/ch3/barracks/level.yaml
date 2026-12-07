@@ -1,0 +1,26 @@
+schema_version: 1
+id: L05
+chapter: 3
+title: Barracks
+goal: >-
+  Use for_each on var.guilds (a map of bucket names). Count one local aws_iam_policy_document
+  per guild; output roster as their [*].json, in key order. Each policy allows only
+  s3:ListBucket on its own bucket ARN.
+story: Two guilds need kits and a list of exactly what each may inspect.
+concept_card: for_each gives buckets stable guild keys. count numbers the local documents from zero.
+concepts: [count, for_each, local data sources]
+starter_code: starter/main.tf
+reference_solution: solution
+fixtures: fixtures
+variable_fixture: variables.tfvars.json
+scale_policy: guilds
+allowed_resources: [aws_s3_bucket]
+checks:
+  - {type: guild_roster}
+  - {type: plan_forbid_actions, actions: [delete, replace]}
+hints:
+  - The roster is supplied. Declare guilds as map(string); the values are bucket names.
+  - Use each.value for the bucket. length(var.guilds) counts kits; values(var.guilds) follows key order.
+  - In the counted document use values(var.guilds)[count.index] in the bucket ARN. Output all its json attributes.
+tiers: {guided: commented_starter, standard: starter, expert: empty}
+trial: null

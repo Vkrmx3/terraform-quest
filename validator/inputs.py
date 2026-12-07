@@ -2,6 +2,10 @@ import re
 from pathlib import Path
 
 MAX_BYTES = 100_000
+MODULE_DIR = "modules/bucket"
+CHILD_FILE = MODULE_DIR + "/main.tf"
+MAX_INSTANCES = 20
+MAX_GUILDS = 4
 NAME = re.compile(r"[a-z][a-z0-9_-]{0,62}\.(?:tf|txt|tftpl)")
 
 
@@ -13,7 +17,9 @@ class TooLarge(Rejected):
     """The decoded submission exceeded the shared byte budget."""
 
 
-def check_name(name: str) -> None:
+def check_name(name: str, modules=False) -> None:
+    if modules and isinstance(name, str) and name.startswith(MODULE_DIR + "/"):
+        name = name[len(MODULE_DIR) + 1 :]
     if not isinstance(name, str) or not NAME.fullmatch(name):
         raise Rejected("Use flat, lowercase .tf, .txt or .tftpl filenames.")
     if name in {"override.tf", "quest_runtime.tf"} or name.endswith("_override.tf"):
@@ -22,10 +28,10 @@ def check_name(name: str) -> None:
         raise Rejected(f"{name} is a reserved Windows device name.")
 
 
-def check_files(files: dict[str, str]) -> None:
+def check_files(files: dict[str, str], modules=False) -> None:
     total = 0
     for name, text in files.items():
-        check_name(name)
+        check_name(name, modules)
         if not isinstance(text, str) or "\0" in text:
             raise Rejected(f"{name} must be UTF-8 text without NUL bytes.")
         if len(text) > MAX_BYTES:
@@ -37,7 +43,7 @@ def check_files(files: dict[str, str]) -> None:
         raise Rejected("Submit at least one .tf file.")
 
 
-def read_submission(directory: Path) -> dict[str, str]:
+def read_submission(directory: Path, modules=False) -> dict[str, str]:
     from .winfiles import read_directory
 
-    return read_directory(directory)
+    return read_directory(directory, modules)

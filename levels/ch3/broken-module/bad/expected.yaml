@@ -1,0 +1,3 @@
+wrong-types: [plan, "Invalid value for input variable"]
+missing-output: [plan, "Unsupported attribute"]
+no-description: [checks, "nonempty description"]
