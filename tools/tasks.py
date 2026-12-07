@@ -23,6 +23,7 @@ def main() -> None:
         "--all", action="store_true", help="include real Terraform"
     )
     tasks.add_parser("lint")
+    tasks.add_parser("serve")
     args = parser.parse_args()
     if sys.platform != "win32" or platform.machine().lower() not in {"amd64", "x86_64"}:
         parser.exit(2, "Use x64 Windows.\n")
@@ -37,6 +38,8 @@ def main() -> None:
         run(py, "-m", "validator.sandbox")
     elif args.task == "test":
         run(py, "-m", "pytest", "-q", *([] if args.all else ["-m", "not slow"]))
+    elif args.task == "serve":
+        run(py, "-m", "validator")
     else:
         run(py, "-m", "ruff", "check", "validator", "tools")
         run(py, "-m", "ruff", "format", "--check", "validator", "tools")

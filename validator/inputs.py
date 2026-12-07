@@ -9,6 +9,10 @@ class Rejected(ValueError):
     """A submission cannot be safely processed."""
 
 
+class TooLarge(Rejected):
+    """The decoded submission exceeded the shared byte budget."""
+
+
 def check_name(name: str) -> None:
     if not isinstance(name, str) or not NAME.fullmatch(name):
         raise Rejected("Use flat, lowercase .tf, .txt or .tftpl filenames.")
@@ -25,10 +29,10 @@ def check_files(files: dict[str, str]) -> None:
         if not isinstance(text, str) or "\0" in text:
             raise Rejected(f"{name} must be UTF-8 text without NUL bytes.")
         if len(text) > MAX_BYTES:
-            raise Rejected(f"Submission exceeds {MAX_BYTES:,} bytes in total.")
+            raise TooLarge(f"Submission exceeds {MAX_BYTES:,} bytes in total.")
         total += len(name) + len(text.encode("utf-8"))
         if total > MAX_BYTES:
-            raise Rejected(f"Submission exceeds {MAX_BYTES:,} bytes in total.")
+            raise TooLarge(f"Submission exceeds {MAX_BYTES:,} bytes in total.")
     if not any(name.endswith(".tf") for name in files):
         raise Rejected("Submit at least one .tf file.")
 

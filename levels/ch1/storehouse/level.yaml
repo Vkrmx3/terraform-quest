@@ -2,6 +2,8 @@ schema_version: 1
 id: L01
 title: The Village Storehouse
 chapter: 1
+goal: Plan exactly one S3 bucket named village-storehouse.
+concept_card: A resource declares the bucket you want. Plan asks the AWS provider what would change without making that change.
 story: >
   The harvest is coming in, but the village has nowhere to keep it. The
   quartermaster has written village-storehouse on the key. Use the quest's

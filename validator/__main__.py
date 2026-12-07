@@ -9,6 +9,11 @@ from .sandbox import failure, submit
 
 
 def main() -> int:
+    if sys.platform == "win32" and len(sys.argv) == 1:
+        from .api import serve
+
+        serve()
+        return 0
     parser = argparse.ArgumentParser(description="Check a local submission without applying it.")
     parser.add_argument("level", help="Level ID, for example L01")
     parser.add_argument("directory", type=Path, help="Directory containing the submission files")
