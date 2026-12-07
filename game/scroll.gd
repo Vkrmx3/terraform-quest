@@ -1,11 +1,11 @@
 extends PanelContainer
 
-signal rebuilt(message: String)
+signal rebuilt(level: String, message: String)
 signal save_warning(message: String)
 
 const Save := preload("res://save_store.gd")
 const Feedback := preload("res://grade_view.gd")
-const LEVEL := "L01"
+var level_id := "L01"
 var store: Save
 var data: Dictionary
 var busy := false
@@ -30,15 +30,19 @@ func _ready() -> void:
 	$Debounce.timeout.connect(flush)
 	var colors := CodeHighlighter.new()
 	colors.symbol_color = Color("#e6eee9")
-	colors.add_keyword_color("resource", Color("#70d8af"))
+	colors.member_variable_color = Color("#d8ece6")
+	for keyword in ["resource", "variable", "locals", "output"]:
+		colors.add_keyword_color(keyword, Color("#70d8af"))
 	colors.add_color_region('"', '"', Color("#f1cf82"))
 	colors.add_color_region("#", "", Color("#96aba7"), true)
 	%Editor.syntax_highlighter = colors
 
 
-func open() -> void:
+func open(quest := "L01") -> void:
 	if busy:
 		return
+	flush()
+	level_id = quest
 	show()
 	%Tier.select(Save.TIERS.find(data.tier))
 	await _load_level()
@@ -85,12 +89,13 @@ func _load_level() -> void:
 	busy = true
 	cursor = ""
 	hints_left = 0
-	%Brief.text = "Consulting the Storehouse keeper..."
+	%Title.text = "Village Scroll  /  " + level_id
+	%Brief.text = "Consulting the keeper..."
 	%HintText.text = ""
 	%Editor.text = ""
 	%Output.text = ""
 	_controls()
-	var response: Dictionary = await $Api.fetch_level(data.tier)
+	var response: Dictionary = await $Api.fetch_level(level_id, data.tier)
 	if response.ok:
 		display_level(response.data)
 	else:
@@ -102,20 +107,21 @@ func _load_level() -> void:
 
 func display_level(content: Dictionary) -> void:
 	if (
-		content.get("id") != LEVEL
+		content.get("id") != level_id
 		or content.get("tier") != data.tier
 		or not content.get("starter_code") is String
 	):
 		%Output.text = "The checker returned the wrong level or tier."
 		return
 	starter = content.starter_code
+	%Title.text = "%s  /  %s" % [level_id, content.get("title", "Village Scroll")]
 	var lines := PackedStringArray([content.get("goal", "")])
 	if data.tier == "guided":
 		lines.append(str(content.get("story", "")).strip_edges())
 		lines.append(str(content.get("concept_card", "")))
 	%Brief.custom_minimum_size.y = 132 if data.tier == "guided" else 60
 	%Brief.text = "\n".join(lines)
-	%Editor.text = data.drafts.get(LEVEL, {}).get(data.tier, starter)
+	%Editor.text = data.drafts.get(level_id, {}).get(data.tier, starter)
 	hints_left = int(content.get("hint_count", 0))
 	cursor = ""
 	%HintText.text = "Choose Next hint for a nudge from the keeper."
@@ -128,9 +134,9 @@ func display_level(content: Dictionary) -> void:
 func _edited() -> void:
 	if not loaded or busy:
 		return
-	if not data.drafts.has(LEVEL):
-		data.drafts[LEVEL] = {}
-	data.drafts[LEVEL][data.tier] = %Editor.text
+	if not data.drafts.has(level_id):
+		data.drafts[level_id] = {}
+	data.drafts[level_id][data.tier] = %Editor.text
 	dirty = true
 	$Debounce.start()
 
@@ -146,7 +152,7 @@ func hint() -> void:
 		return
 	busy = true
 	_controls()
-	var response: Dictionary = await $Api.next_hint(data.tier, cursor)
+	var response: Dictionary = await $Api.next_hint(level_id, data.tier, cursor)
 	if response.ok:
 		display_hint(response.data)
 	else:
@@ -159,8 +165,8 @@ func display_hint(layer: Dictionary) -> void:
 	cursor = layer.cursor
 	hints_left = int(layer.remaining)
 	%HintText.text = "Hint %d (%d XP quote only): %s" % [layer.layer, layer.xp_cost, layer.hint]
-	if int(layer.layer) > int(data.hints_used.get(LEVEL, 0)):
-		data.hints_used[LEVEL] = int(layer.layer)
+	if int(layer.layer) > int(data.hints_used.get(level_id, 0)):
+		data.hints_used[level_id] = int(layer.layer)
 		dirty = true
 		flush()
 
@@ -172,19 +178,19 @@ func grade(apply: bool) -> Dictionary:
 	_controls()
 	flush()
 	%Output.text = "The checker is reading your spell. Plan only; nothing is deployed..."
-	var response: Dictionary = await $Api.submit(data.tier, %Editor.text)
+	var response: Dictionary = await $Api.submit(level_id, data.tier, %Editor.text)
 	busy = false
 	_controls()
 	if not response.ok:
 		%Output.text = response.message
 		return {}
-	var view := Feedback.present(response.data, apply)
+	var view := Feedback.present(response.data, apply, level_id)
 	%Output.text = view.text
 	if view.complete:
-		if record_completion and LEVEL not in data.completed:
-			data.completed.append(LEVEL)
+		if record_completion and level_id not in data.completed:
+			data.completed.append(level_id)
 			dirty = true
 		flush()
 		hide()
-		rebuilt.emit(view.text)
+		rebuilt.emit(level_id, view.text)
 	return response.data

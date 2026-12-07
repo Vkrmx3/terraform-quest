@@ -13,9 +13,9 @@ class CannedApi:
 	var submissions := 0
 	var sent_cursor := ""
 
-	func fetch_level(tier: String) -> Dictionary:
+	func fetch_level(level: String, tier: String) -> Dictionary:
 		var data := {
-			"id": "L01", "tier": tier, "goal": "Goal", "starter_code": "starter", "hint_count": 3
+			"id": level, "tier": tier, "goal": "Goal", "starter_code": "starter", "hint_count": 3
 		}
 		if tier == "guided":
 			data.starter_code = "# teaching note\nstarter"
@@ -27,7 +27,7 @@ class CannedApi:
 			data.hint_count = 0
 		return {"ok": true, "data": data}
 
-	func next_hint(_tier: String, cursor: String) -> Dictionary:
+	func next_hint(_level: String, _tier: String, cursor: String) -> Dictionary:
 		sent_cursor = cursor
 		return {
 			"ok": true,
@@ -35,7 +35,7 @@ class CannedApi:
 			{"hint": "second", "cursor": "receipt-B", "remaining": 1, "layer": 2, "xp_cost": 1}
 		}
 
-	func submit(_tier: String, _source: String) -> Dictionary:
+	func submit(_level: String, _tier: String, _source: String) -> Dictionary:
 		submissions += 1
 		await release
 		return {
@@ -181,6 +181,9 @@ func _run() -> void:
 	interact.pressed = true
 	village._input(interact)
 	check(not village.talking and not scroll.visible, "keeper is out of range at spawn")
+	village.player.position = village.ROAD_KEEPER + Vector2(30, 0)
+	village._input(interact)
+	check(not village.talking and not scroll.visible, "second keeper locked before a real pass")
 	await _test_walk(village)
 	village._input(interact)
 	village._physics_process(0)

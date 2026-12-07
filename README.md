@@ -1,9 +1,9 @@
 # Terraform Quest
 
-Rebuild the village Storehouse by planning a real AWS S3 bucket on your Windows PC.
+Rebuild the Storehouse and Signpost Square by planning real AWS S3 buckets on your Windows PC.
 There is no AWS account, cloud deployment, emulator or `apply`. The same plan-only
 grader is available from the village Scroll, the command line and the local HTTP
-API. Human confirmation of a passing Apply, reload and the other tiers is pending.
+API. Chapter 1 currently has two levels; the boss is not part of this slice.
 
 ## Set up on Windows
 
@@ -19,14 +19,17 @@ tools\tasks.cmd lint
 ```
 
 `test` runs fast checks, including the headless game, static rejections and Windows job enforcement.
-`test --all` also runs real Terraform, including L01's reference and all six bad
-cases through the API, plus a real preview and a failed Apply through Godot.
+`test --all` also runs real Terraform for both levels. A slow Godot test records
+a passing L01 in a disposable profile, restarts the game, checks the tier and
+draft, and previews L02 through the unlocked keeper. It never uses the player's save.
 Use `--all` for acceptance; CI does the same.
 
 In PowerShell, prefix the commands with `.\`. Setup uses Windows' built-in `curl.exe`,
 `tar.exe` and a PowerShell SHA-256 calculation. It installs a portable Python, locked
 wheels, Terraform, the AWS provider mirror, TFLint and portable Godot 4.4.1
 (official SHA-512) under `.tools`. GDScript lint has its own locked dependencies.
+On a repeat setup, pip verifies the cached wheels against their locks before
+trying a package index; an already complete cache needs no network.
 No installed
 Python, `just`, WSL, Docker, elevation, PATH/registry changes, services, firewall
 rules or execution-policy changes are needed. Setup ends with a real Job Object probe.
@@ -44,7 +47,7 @@ This mode does not contact a package index, GitHub or HashiCorp. Missing files a
 checksum mismatches are errors, never a reason to fall back to downloading. Tests,
 lint and submissions do not perform installation.
 
-## Play the Storehouse quest
+## Play the two village quests
 
 Close any standalone `serve`, then run `.\tools\tasks.cmd play` in PowerShell.
 The launcher owns the loopback socket, waits for a healthy checker, and opens
@@ -57,6 +60,11 @@ preview the actual planned changes. **Apply to village** grades the same plan;
 only a passing Apply rebuilds the on-screen storehouse. Nothing is deployed.
 Hints quote XP but never deduct it. Escape returns to the village.
 
+After the Storehouse is rebuilt, follow the road east to the purple-coated
+keeper at **Signpost Square**. Press **E** twice to open L02. The keeper supplies
+the input value; declare the variable in HCL rather than uploading a `.tfvars`
+file. Your Scroll keeps separate drafts and hint progress for each level.
+
 Godot saves the tier, revealed hint count, drafts by level/tier and completed
 levels under `user://saves` (normally the game's folder under `%APPDATA%\Godot\app_userdata`).
 **Restore starter** resets only the current tier's draft. For a headless launcher
@@ -64,8 +72,8 @@ check without your save, use `.\tools\tasks.cmd play --headless-smoke`.
 
 For developer screenshots, run `.\tools\tasks.cmd play --screenshots "D:\Quest captures"`
 with a **new or empty** output folder. This opens a real Godot window and captures
-only the game: the village, each tier, a Plan, a failed Apply at four window sizes,
-and the rebuilt storehouse after a passing grade. It uses a fresh temporary save
+only the game: both keepers, all tiers, a Plan, failed Applies at four window sizes,
+and both rebuilt landmarks after passing grades. It uses a fresh temporary save
 and suppresses completion recording, even there. It never uses the player's save.
 
 ## Local API
@@ -111,8 +119,8 @@ notepad "%USERPROFILE%\my-storehouse\main.tf"
 
 The JSON response shows the stages reached, feedback, and bounded Terraform output.
 A formatting warning does not fail a valid plan. Exit codes: `0` pass, `1` rejected
-submission, `2` unavailable runner or invalid invocation. Running the reference
-regressions never marks a quest complete.
+submission, `2` unavailable runner or invalid invocation. The CLI has no player
+progress or save file.
 
 **Isolation boundary:** a Windows Job Object limits the parser, Terraform and all
 provider children together. It is not a filesystem sandbox or a network firewall.
@@ -127,5 +135,5 @@ only commands that started, their seconds and the cumulative job peak in bytes.
 On a PC under memory or disk
 pressure, retry with spare capacity rather than extending the 30-second limit.
 
-See the [current plan](docs/terraform-quest-plan.md), [pins, measurements and decisions](docs/DECISIONS.md)
+See the [current plan](Claude%20outputs/terraform-quest-plan.md), [pins, measurements and decisions](docs/DECISIONS.md)
 and [level authoring guide](docs/level-authoring.md).

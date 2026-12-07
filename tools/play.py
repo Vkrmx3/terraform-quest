@@ -84,8 +84,11 @@ def play(smoke=False, screenshots=None):
             shutil.copyfile(
                 ROOT / "levels/ch1/storehouse/solution/main.tf", Path(temp) / "reference.tf"
             )
+            shutil.copyfile(
+                ROOT / "levels/ch1/signpost-square/solution/main.tf", Path(temp) / "signpost.tf"
+            )
             args += ["--script", "res://tests/screenshots.gd", "--", temp]
-            marker, timeout = b"Window captures complete; no level recorded.", 180
+            marker, timeout = b"Window captures complete; no level recorded.", 260
         game = subprocess.Popen(
             args,
             cwd=GAME,

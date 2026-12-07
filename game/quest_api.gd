@@ -13,19 +13,20 @@ func _ready() -> void:
 	body_size_limit = 512 * 1024
 
 
-func fetch_level(tier: String) -> Dictionary:
-	return await _send("/v1/levels/L01?tier=" + tier.uri_encode(), HTTPClient.METHOD_GET, {})
+func fetch_level(level: String, tier: String) -> Dictionary:
+	var route := "/v1/levels/%s?tier=%s" % [level.uri_encode(), tier.uri_encode()]
+	return await _send(route, HTTPClient.METHOD_GET, {})
 
 
-func next_hint(tier: String, cursor: String) -> Dictionary:
+func next_hint(level: String, tier: String, cursor: String) -> Dictionary:
 	var body := {"tier": tier}
 	if not cursor.is_empty():
 		body.cursor = cursor
-	return await _send("/v1/hints/L01", HTTPClient.METHOD_POST, body)
+	return await _send("/v1/hints/" + level.uri_encode(), HTTPClient.METHOD_POST, body)
 
 
-func submit(tier: String, source: String) -> Dictionary:
-	var body := {"level_id": "L01", "tier": tier, "files": {"main.tf": source}}
+func submit(level: String, tier: String, source: String) -> Dictionary:
+	var body := {"level_id": level, "tier": tier, "files": {"main.tf": source}}
 	return await _send("/v1/submissions", HTTPClient.METHOD_POST, body)
 
 

@@ -10,6 +10,7 @@ validates YAML against it locally. A level directory contains:
 | `goal`, `concept_card` | Optional public text. Give Expert players a self-contained goal and Guided players a short explanation. Older specs fall back to `story` and `concepts` respectively. |
 | `starter_code`, `fixtures`, `reference_solution` | Relative paths to the starter file, fixture directory and solution directory. Fixtures are empty for L01. |
 | `allowed_resources` | Explicit allowlist of AWS resource types for this quest. |
+| `variable_fixture` | Optional `variables.tfvars.json` inside `fixtures`. A nonempty object of named string inputs opts the level into the Signpost declaration policy. No such opt-in for L01. |
 | `checks` | Ordered typed checks, evaluated against `terraform show -json`. |
 | `hints`, `tiers`, `trial` | Three hints in increasing detail, the guided/standard/expert starter policies, and an optional trial. These are content, not progress records. |
 
@@ -18,6 +19,21 @@ must have the specified known `attributes`. Nested maps match the requested keys
 tag check need not prohibit extra tags. `plan_forbid_actions` rejects named actions and
 recognizes a replacement in either create/delete order. Do not assert on values that
 are unknown until apply.
+
+In L02, `plan_resource.bindings` also checks the HCL wiring: `var.bucket_name`
+means the attribute reads that input directly **and** its planned value matches
+the trusted fixture; `local.*` means a direct reference to a local of any name.
+Combine the latter with `attributes.tags` so a local must supply the actual tag
+map. The `plan_output` check names an output and a resource type/attribute.
+Terraform's `output_changes` must have the known value of that planned attribute,
+and the output configuration must reference it; a matching literal is not enough.
+
+The Signpost policy allows flat `variable`, `locals`, `output` and allowlisted
+resource blocks. The only input names are the fixture keys. `type` (string),
+`description`, `sensitive` and `default` are accepted on inputs, but the
+runner's explicit `-var-file` supplies every value and overrides all defaults.
+Outputs allow `value`, `description` and `sensitive`. Resource attributes are
+limited to `bucket` and `tags`; no nested blocks or player variable files.
 
 L01 accepts flat `.tf` files and optional `.txt`/`.tftpl` assets. Declare resources,
 not the AWS provider: the runner supplies it. `file()` and `templatefile()` need a

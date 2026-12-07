@@ -66,30 +66,51 @@ func _capture(name_of_frame: String, size: Vector2i) -> void:
 	print("%s: window %s; PNG %s" % [name_of_frame, window, image.get_size()])
 
 
-func _open_tiers() -> void:
-	Input.action_press("ui_right")
-	for tick in 34:
+func _walk(action: String, ticks: int) -> void:
+	Input.action_press(action)
+	for tick in ticks:
 		await physics_frame
-	Input.action_release("ui_right")
+	Input.action_release(action)
+
+
+func _interact() -> void:
 	var interact := InputEventKey.new()
 	interact.keycode = KEY_E
 	interact.pressed = true
 	village._input(interact)
+
+
+func _open_storehouse() -> void:
+	await _walk("ui_right", 34)
+	_interact()
 	_check(village.talking and not village.restored, "expected keeper and ruined storehouse")
 	await _capture("01-village", Vector2i(960, 640))
-	village._input(interact)
+	await _open_tiers("L01", 2)
+
+
+func _open_tiers(level: String, first: int) -> void:
+	_interact()
 	while scroll.busy:
 		await process_frame
-	_check(scroll.visible and scroll.loaded and scroll.data.tier == "guided", "Guided did not open")
-	await _capture("02-guided", Vector2i(960, 640))
+	_check(
+		(
+			scroll.visible
+			and scroll.loaded
+			and scroll.level_id == level
+			and scroll.data.tier == "guided"
+		),
+		level + " Guided did not open"
+	)
+	var prefix := "L02-" if level == "L02" else ""
+	await _capture("%02d-%sguided" % [first, prefix], Vector2i(960, 640))
 	for tier in [1, 2, 0]:
 		scroll.get_node("%Tier").select(tier)
 		await scroll._switch_tier(tier)
 		_check(scroll.loaded and scroll.data.tier == Save.TIERS[tier], "tier did not load")
 		if tier == 1:
-			await _capture("03-standard", Vector2i(971, 692))
+			await _capture("%02d-%sstandard" % [first + 1, prefix], Vector2i(971, 692))
 		elif tier == 2:
-			await _capture("04-expert", Vector2i(1152, 648))
+			await _capture("%02d-%sexpert" % [first + 2, prefix], Vector2i(1152, 648))
 
 
 func _grade(label: String, apply: bool, expect_pass: bool) -> bool:
@@ -113,29 +134,47 @@ func _grade(label: String, apply: bool, expect_pass: bool) -> bool:
 	)
 
 
-func _grades(reference: String) -> void:
-	if not await _grade("Plan starter", false, false):
-		return
-	_check("Plan: 1 to add" in scroll.get_node("%Output").text, "missing Terraform plan preview")
-	await _capture("05-plan", Vector2i(1152, 648))
-	if not await _grade("Apply starter", true, false):
+func _apply_frames(level: String, reference: String, first: int) -> void:
+	if not await _grade(level + " Apply starter", true, false):
 		return
 	await scroll.hint()
 	_check("Failed stage: checks" in scroll.get_node("%Output").text, "hint replaced failed result")
-	await _capture("06-failed-971x692", Vector2i(971, 692))
-	await _capture("07-failed-960x640", Vector2i(960, 640))
-	await _capture("08-failed-1152x648", Vector2i(1152, 648))
-	await _capture("09-failed-maximized", Vector2i.ZERO)
+	var prefix := "L02-" if level == "L02" else ""
+	await _capture("%02d-%sfailed-971x692" % [first, prefix], Vector2i(971, 692))
+	await _capture("%02d-%sfailed-960x640" % [first + 1, prefix], Vector2i(960, 640))
+	await _capture("%02d-%sfailed-1152x648" % [first + 2, prefix], Vector2i(1152, 648))
+	await _capture("%02d-%sfailed-maximized" % [first + 3, prefix], Vector2i.ZERO)
 	scroll.get_node("%Editor").text = reference
 	scroll._edited()
-	if not await _grade("Apply reference (display only)", true, true):
+	if not await _grade(level + " Apply reference (display only)", true, true):
 		return
 	_check(
-		village.restored and not scroll.visible, "passing Apply did not return to rebuilt village"
+		village.restored and (level != "L02" or village.sign_rebuilt) and not scroll.visible,
+		"passing Apply did not return to rebuilt village"
 	)
 	_check(scroll.data.completed.is_empty(), "completion recorded in memory")
 	_check(village.save.load_data().completed.is_empty(), "completion recorded in temporary save")
-	await _capture("10-rebuilt", Vector2i(960, 640))
+	await _capture("%02d-%srebuilt" % [first + 4, prefix], Vector2i(960, 640))
+
+
+func _village_route(reference: String, signpost: String) -> void:
+	await _open_storehouse()
+	if failed or not await _grade("L01 Plan starter", false, false):
+		return
+	_check("Plan: 1 to add" in scroll.get_node("%Output").text, "missing Terraform plan preview")
+	await _capture("05-plan", Vector2i(1152, 648))
+	await _apply_frames("L01", reference, 6)
+	if failed:
+		return
+	await _walk("ui_down", 22)
+	await _walk("ui_right", 85)
+	await _walk("ui_up", 19)
+	_interact()
+	if not _check(village.talking and village.nearby_level() == "L02", "road keeper not reached"):
+		return
+	await _open_tiers("L02", 11)
+	if not failed:
+		await _apply_frames("L02", signpost, 14)
 
 
 func _run() -> void:
@@ -147,7 +186,8 @@ func _run() -> void:
 	temp = args[0]
 	var profile := temp.path_join("profile")
 	var reference := FileAccess.get_file_as_string(temp.path_join("reference.tf"))
-	if reference.is_empty() or DirAccess.dir_exists_absolute(profile):
+	var signpost := FileAccess.get_file_as_string(temp.path_join("signpost.tf"))
+	if reference.is_empty() or signpost.is_empty() or DirAccess.dir_exists_absolute(profile):
 		printerr("Refusing capture without a fresh temporary profile and reference fixture.")
 		quit(1)
 		return
@@ -156,9 +196,7 @@ func _run() -> void:
 	scroll = village.get_node("HUD/Scroll")
 	scroll.record_completion = false
 	root.add_child(village)
-	await _open_tiers()
-	if not failed:
-		await _grades(reference)
+	await _village_route(reference, signpost)
 	if not failed:
 		print("Window captures complete; no level recorded.")
 	quit(1 if failed else 0)

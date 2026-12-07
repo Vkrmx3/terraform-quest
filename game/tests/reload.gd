@@ -33,10 +33,42 @@ func _reload(village, cases: Dictionary) -> bool:
 	if not village.restored or scroll.data.completed != ["L01"] or scroll.data.tier != "standard":
 		return false
 	await scroll.open()
-	return (
+	if not (
 		scroll.loaded
 		and scroll.get_node("%Editor").text == cases.draft
 		and scroll.get_node("%Tier").get_selected_id() == 1
+	):
+		return false
+	scroll.close()
+	village.player.position = village.ROAD_KEEPER + Vector2(40, 35)
+	var event := InputEventKey.new()
+	event.keycode = KEY_E
+	event.pressed = true
+	village._input(event)
+	village._input(event)
+	while scroll.busy:
+		await process_frame
+	if not scroll.visible or not scroll.loaded or scroll.level_id != "L02":
+		return false
+	var editor: CodeEdit = scroll.get_node("%Editor")
+	if not editor.text.begins_with("variable ") or editor.text == cases.draft:
+		return false
+	editor.text = cases.signpost
+	editor.text_changed.emit()
+	var grade: Dictionary = await scroll.grade(false)
+	if not grade.get("passed", false) or grade.stages[-1].name != "checks":
+		printerr(scroll.get_node("%Output").text)
+		return false
+	print(
+		(
+			"L02 reference through game: checks/pass; %s s; peak job %s bytes"
+			% [grade.elapsed_s, grade.peak_job_bytes]
+		)
+	)
+	return (
+		not village.sign_rebuilt
+		and village.save.load_data().completed == ["L01"]
+		and village.save.load_data().drafts.L01.standard == cases.draft
 	)
 
 

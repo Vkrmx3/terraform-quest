@@ -11,8 +11,13 @@ const ADVICE := {
 	"sandbox": "The checker stopped the spell. This is not a wrong answer.",
 }
 
+const REBUILT := {
+	"L01": "Keeper: The storehouse is rebuilt! The harvest has a home.",
+	"L02": "Road keeper: The signpost is rebuilt! The wayfinders can read their destination.",
+}
 
-static func present(grade: Dictionary, apply: bool) -> Dictionary:
+
+static func present(grade: Dictionary, apply: bool, level := "L01") -> Dictionary:
 	var invalid := {"text": "The checker returned an incomplete grade.", "complete": false}
 	if not grade.get("passed") is bool or not grade.get("stages") is Array:
 		return invalid
@@ -60,10 +65,9 @@ static func present(grade: Dictionary, apply: bool) -> Dictionary:
 		and grade.passed
 		and last_name == "checks"
 		and grade.stages[-1].status == "pass"
+		and level in REBUILT
 	):
-		return {
-			"text": "Keeper: The storehouse is rebuilt! The harvest has a home.", "complete": true
-		}
+		return {"text": REBUILT[level], "complete": true}
 	return invalid
 
 

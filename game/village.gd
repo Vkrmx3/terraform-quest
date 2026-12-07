@@ -2,6 +2,8 @@ extends Node2D
 
 const Save := preload("res://save_store.gd")
 const KEEPER := Vector2(490, 346)
+const ROAD_KEEPER := Vector2(754, 365)
+const SIGN := Rect2(769, 278, 82, 45)
 const GRASS := Rect2(0, 80, 960, 463)
 const PERSON := Rect2(-15, -31, 30, 50)
 const TREES := [65, 110, 150, 195, 735, 785, 840]
@@ -10,6 +12,7 @@ const ROOF := [Vector2(411, 194), Vector2(492, 143), Vector2(573, 194)]
 const RUIN := [Vector2(417, 196), Vector2(466, 162), Vector2(493, 200)]
 var save := Save.new()
 var restored := false
+var sign_rebuilt := false
 var notice := ""
 var talking := false
 var roof := ConvexPolygonShape2D.new()
@@ -21,7 +24,9 @@ func _ready() -> void:
 	scroll.store = save
 	scroll.data = save.load_data()
 	restored = "L01" in scroll.data.completed
+	sign_rebuilt = restored and "L02" in scroll.data.completed
 	_build_solids()
+	_update_progress()
 	scroll.visibility_changed.connect(_scroll_visibility_changed)
 	scroll.rebuilt.connect(_rebuilt)
 	scroll.save_warning.connect(func(message): notice = message)
@@ -31,6 +36,7 @@ func _ready() -> void:
 func _scroll_visibility_changed() -> void:
 	$HUD/Dimmer.visible = scroll.visible
 	$HUD/Title.visible = not scroll.visible
+	$HUD/Progress.visible = not scroll.visible
 	$HUD/Prompt.visible = not scroll.visible
 
 
@@ -58,6 +64,43 @@ func _build_solids() -> void:
 	for x in TREES:
 		_add_shape($Solids, crown, Vector2(x + 4, 215))
 		_add_rect($Solids, Rect2(x, 227, 8, 24))
+	if restored:
+		_open_square()
+
+
+func _open_square() -> void:
+	_add_rect($Solids, Rect2(ROAD_KEEPER + PERSON.position, PERSON.size))
+	_add_rect($Solids, SIGN)
+
+
+func _update_progress() -> void:
+	if sign_rebuilt:
+		$HUD/Progress.text = "2/2 rebuilt  |  Both village landmarks restored"
+	elif restored:
+		$HUD/Progress.text = "1/2 rebuilt  |  Next: Signpost Square (east)"
+	else:
+		$HUD/Progress.text = "0/2 rebuilt  |  Next: Storehouse"
+
+
+func nearby_level() -> String:
+	if player.position.distance_to(KEEPER) < 90:
+		return "L01"
+	if restored and player.position.distance_to(ROAD_KEEPER) < 90:
+		return "L02"
+	return ""
+
+
+func _dialogue(level: String) -> String:
+	if level == "L02":
+		if sign_rebuilt:
+			return "Road keeper: Both signs point the way. Your Scroll still holds the plan."
+		return "Road keeper: The road needs a destination and guild labels. Can you mend our sign?"
+	if restored:
+		return "Keeper: The harvest is safe. Follow the road east to Signpost Square."
+	return (
+		"Keeper: The harvest is here, but our storehouse lies in ruins. "
+		+ "The key reads village-storehouse. Can you plan us a new one?"
+	)
 
 
 func _physics_process(_delta: float) -> void:
@@ -70,25 +113,24 @@ func _physics_process(_delta: float) -> void:
 	)
 	player.velocity = move.limit_length() * 205
 	player.move_and_slide()
-	player.position = player.position.clamp(GRASS.position - PERSON.position, GRASS.end - PERSON.end)
-	if player.position.distance_to(KEEPER) >= 90:
+	player.position = player.position.clamp(
+		GRASS.position - PERSON.position, GRASS.end - PERSON.end
+	)
+	var level := nearby_level()
+	if level.is_empty():
 		talking = false
 	if talking:
-		$HUD/Prompt.text = (
-			"Keeper: The harvest is here, but our storehouse lies in ruins. "
-			+ "The key reads village-storehouse. Can you plan us a new one?\nE: Open your Scroll."
-		)
+		$HUD/Prompt.text = _dialogue(level) + "\nE: Open your Scroll."
 		queue_redraw()
 		return
-	$HUD/Prompt.text = (
-		notice
-		+ ("\n" if notice else "")
-		+ (
-			"E: Talk to the Storehouse keeper and open the Scroll."
-			if player.position.distance_to(KEEPER) < 90
-			else "Walk with arrow keys or WASD. Find the keeper by the storehouse."
-		)
-	)
+	var prompt := "Walk with arrow keys or WASD. Find the keeper by the storehouse."
+	if level == "L01":
+		prompt = "E: Talk to the Storehouse keeper."
+	elif level == "L02":
+		prompt = "E: Talk to the Signpost Square keeper."
+	elif restored:
+		prompt = "The road keeper is east of the storehouse, beside the signpost."
+	$HUD/Prompt.text = notice + ("\n" if notice else "") + prompt
 	queue_redraw()
 
 
@@ -97,11 +139,11 @@ func _input(event: InputEvent) -> void:
 		if scroll.visible and event.keycode == KEY_ESCAPE:
 			scroll.close()
 			get_viewport().set_input_as_handled()
-		elif not scroll.visible and event.keycode == KEY_E and player.position.distance_to(KEEPER) < 90:
+		elif not scroll.visible and event.keycode == KEY_E and not nearby_level().is_empty():
 			get_viewport().set_input_as_handled()
 			if talking:
 				talking = false
-				scroll.open()
+				scroll.open(nearby_level())
 			else:
 				talking = true
 
@@ -112,9 +154,14 @@ func _notification(what: int) -> void:
 		get_tree().quit()
 
 
-func _rebuilt(message: String) -> void:
-	restored = true
-	roof.points = PackedVector2Array(ROOF)
+func _rebuilt(level: String, message: String) -> void:
+	if level == "L01" and not restored:
+		restored = true
+		roof.points = PackedVector2Array(ROOF)
+		_open_square()
+	elif level == "L02" and restored:
+		sign_rebuilt = true
+	_update_progress()
 	notice = message if not scroll.dirty else message + " (Could not save progress.)"
 	queue_redraw()
 
@@ -123,6 +170,30 @@ func _person(at: Vector2, coat: Color) -> void:
 	draw_circle(at + Vector2(0, 4), 15, Color("#374a3e"))
 	draw_rect(Rect2(at - Vector2(9, 17), Vector2(18, 22)), coat)
 	draw_circle(at - Vector2(0, 22), 9, Color("#edc19b"))
+
+
+func _draw_square() -> void:
+	draw_string(ThemeDB.fallback_font, Vector2(720, 272), "Signpost Square")
+	if sign_rebuilt:
+		draw_rect(Rect2(803, 279, 10, 44), Color("#70533b"))
+		draw_colored_polygon(
+			PackedVector2Array(
+				[
+					Vector2(769, 278),
+					Vector2(837, 278),
+					Vector2(851, 287),
+					Vector2(837, 296),
+					Vector2(769, 296)
+				]
+			),
+			Color("#e6bc76")
+		)
+		draw_line(Vector2(782, 287), Vector2(828, 287), Color("#644d39"), 3)
+	else:
+		draw_line(Vector2(806, 321), Vector2(814, 301), Color("#655644"), 9)
+		draw_line(Vector2(775, 297), Vector2(840, 311), Color("#887662"), 12)
+	_person(ROAD_KEEPER, Color("#a78ccb"))
+	draw_string(ThemeDB.fallback_font, ROAD_KEEPER + Vector2(18, -12), "Road keeper")
 
 
 func _draw() -> void:
@@ -148,4 +219,6 @@ func _draw() -> void:
 	)
 	_person(KEEPER, Color("#e0ad5b"))
 	draw_string(ThemeDB.fallback_font, KEEPER + Vector2(20, -12), "Storehouse keeper")
+	if restored:
+		_draw_square()
 	_person(player.position, Color("#78cbe7"))
