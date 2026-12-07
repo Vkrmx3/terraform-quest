@@ -714,3 +714,43 @@ that evidence, not a claim of exit 0. Campaign grades and non-safety negative
 fixtures alone took 23 min 9.063 s, already beyond the 12-minute target.
 Keep the release coverage and the one-job-at-a-time checker; do not remove
 rejections or loosen a product limit to make the routine loop faster.
+
+## M7b: sustained grading latency
+
+Four identical ten-case rounds, serial, used the production job, fresh private
+workspaces and all normal checks. `tools.profile_grades` measures elapsed and
+aggregate user/kernel job CPU; the companion host samples contain only aggregate
+counters. Raw observations are in `docs/measurements/M7b`. All 40 final stages
+and messages matched. Four exceeded 20 s; L07 reached **29.156 s**, with no
+timeouts. Round medians in seconds (stage medians include only commands run):
+
+| Round | Grade wall | Job CPU | init | plan | show | Available RAM, median | Host CPU, median |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 11.921 | 7.891 | 1.385 | 5.024 | 2.593 | 2.36 GB | 49.9% |
+| 2 | 15.633 | 10.367 | 1.597 | 6.887 | 2.540 | 2.32 GB | 51.1% |
+| 3 | 11.454 | 7.641 | 1.388 | 5.129 | 2.210 | 2.26 GB | 42.8% |
+| 4 | 18.750 | 12.844 | 1.822 | 6.928 | 5.431 | 2.22 GB | 61.9% |
+
+`plan` and `show` grew most. The two Archives cases also validate separately
+to guard the offline import; round 1/4 validation medians were 3.986/5.073 s.
+The slowest in-process plan check took 1.058 **ms**. The late slowdown was
+not monotonic: round 3 was the quickest. The 833/10,000 CPU rate on 12
+logical processors was enforced throughout; job CPU/wall ranged 0.606-0.736.
+This confirms the cap is active, not that removing it would explain the tail.
+Mean host CPU was 71-73% during each of the four slowest jobs.
+
+All 40 jobs resolved their provider to the **same 259,505,152-byte file**
+as the unpacked mirror. The repository is on fixed NTFS `D:` and each private
+workspace in user-local temp on fixed NTFS `C:`; neither path is network or
+OneDrive. C:/D: p95 transfer latencies were 1.26/1.40 ms. Of 270 host samples,
+30 showed MsMpEng CPU and 29 read I/O; three of the four >20 s grades had
+neither during their sampled intervals. These counters do not identify
+scanned files; **no attribution to Defender or proof of per-file scanning**.
+
+**Decision: no product speed change.** Local temp, reusing the unpacked provider
+and skipping `show` after failed `plan` already happen (all four guarded
+replacement cases stopped at `plan`). Caching plans, sharing mutable workspaces,
+skipping import validation or removing limits would change the safety contract.
+There is no defensible before/after speedup to claim. Prefer a local disk and
+retry when the host is less busy; a sandbox timeout is not a wrong answer.
+No antivirus setting, exclusion or machine-wide configuration was changed.
