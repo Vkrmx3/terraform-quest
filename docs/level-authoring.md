@@ -7,6 +7,7 @@ validates YAML against it locally. A level directory contains:
 | Field | Meaning |
 | --- | --- |
 | `schema_version`, `id`, `chapter`, `title`, `story`, `concepts` | Version `1`, stable `Lnn` ID and player-facing description. |
+| `goal`, `concept_card` | Optional public text. Give Expert players a self-contained goal and Guided players a short explanation. Older specs fall back to `story` and `concepts` respectively. |
 | `starter_code`, `fixtures`, `reference_solution` | Relative paths to the starter file, fixture directory and solution directory. Fixtures are empty for L01. |
 | `allowed_resources` | Explicit allowlist of AWS resource types for this quest. |
 | `checks` | Ordered typed checks, evaluated against `terraform show -json`. |
@@ -32,3 +33,7 @@ or unrelated Terraform failure is **not** an acceptable negative result. Run
 Terraform invocations) and `tools\tasks.cmd lint` for formatting and
 authoring diagnostics. Keep fixtures on a local disk; Windows device names, hard
 links and reparse points (including junctions) are not valid player files.
+
+Put Guided-only starter notes in consecutive `#` lines at the very top of the
+starter. Standard removes just that preamble, not comments inside the HCL. The API
+serves the starter and fixture filenames, never `solution/`, `bad/` or the checks.
