@@ -412,3 +412,63 @@ explicit offline mode stays offline. The ordinary unelevated setup, lint, and
 full suite passed: **130 tests in 187.81 s**. See the
 [M4a hand-off](../Claude%20outputs/report-M4a.md) for reproduction and the
 remaining limits of the evidence.
+
+## M4b: the Phantom Bucket (2026-12-07)
+
+The well keeper appears west of the storehouse only after Signpost Square is
+rebuilt. Players first match five Terraform diagnostics, then answer three
+cause questions, then repair the file. The casebook uses the pinned
+`terraform validate -no-color` output from **separate trusted authoring
+fixtures**, including the source line and detail. One real run of the broken
+starter cannot produce all five errors: an earlier error can stop Terraform.
+In particular, the duplicate-provider page is historical evidence, **not** a
+reason to let a player's provider declaration through the scan. Live grading
+still validates during `plan`; it does not run an extra `validate`.
+
+The server issues an opaque receipt scoped to the boss, tier, phase and server
+process. A whole set must be right before the next receipt is issued. Neither
+the public question views nor incorrect responses contain the answer indices.
+Do not treat a hint cursor as a phase receipt or send boss files to the generic
+submission route. All real fixes use the existing single-job lock, input checks
+and L02's unchanged declaration policy. Check the planned bucket, its fixture
+binding, local tags and known output; forbid deletes and replacements. Nothing
+is applied. Saved completion is still just an ID, not an intermediate receipt:
+closing or changing tiers restarts the investigation but preserves that tier's
+repair draft. Expert must request the evidence with Plan. All tiers repair the
+broken file, not a blank one, after phase 2.
+
+| Phase 3 fixture | Last stage/status | Elapsed s | Peak job committed bytes |
+| --- | --- | ---: | ---: |
+| `solution` | checks/pass | 5.813 | 206,352,384 |
+| `argument` | safety/fail | 1.078 | 29,388,800 |
+| `incomplete-repair` | checks/fail | 5.703 | 201,891,840 |
+| `output-value` | init/fail | 1.875 | 56,336,384 |
+| `provider` | safety/fail | 1.047 | 29,442,048 |
+| `reference` | plan/fail | 3.812 | 186,859,520 |
+| `tag-type` | plan/fail | 4.172 | 195,276,800 |
+
+| Fresh `play` launch | Preview | Client wall s | Grading job s | Peak job committed bytes |
+| --- | --- | ---: | ---: | ---: |
+| B01 | First | 6.409 | 6.000 | 204,443,648 |
+| B01 | Repeat 1 | 6.425 | 6.062 | 203,898,880 |
+| B01 | Repeat 2 | 6.080 | 5.703 | 200,990,720 |
+| L02 | First | 6.705 | 6.328 | 197,382,144 |
+| L02 | Repeat 1 | 7.358 | 6.953 | 201,564,160 |
+| L02 | Repeat 2 | 6.118 | 5.765 | 195,211,264 |
+
+**No warm-up.** Each series started a fresh, exclusive loopback checker and
+Godot client; no provider ran before its first submission. Both first grades
+were below the 20 s trigger. A speculative job could occupy the one grade slot
+without a demonstrated saving. This is launcher-cold, not Windows-cache-cold:
+no reboot, cache purge or cross-machine timing. The 25.890 s L02 sample in M4a
+and the 19.015 s B01 grade late in the final window run remain reasons not to
+promise these timings elsewhere. The 30 s, 512,000,000-byte, eight-process,
+one-CPU and 100,000-byte limits and all tool pins are unchanged.
+
+The disposable reload test now records L01, L02 and B01 **only after real
+grades**, and a third Godot process verifies the defeat and repair draft from
+disk. Screenshots and timing runs never record completions. All 35
+[real-window frames](captures/M4b) were visually checked. The first gallery
+prompted a shorter Guided introduction and hint, full source context in the log
+and a frame showing the actual provider diagnostic. No human boss playthrough
+is claimed. See the [M4b hand-off](../Claude%20outputs/report-M4b.md).
