@@ -26,7 +26,16 @@ func _finish(village, cases: Dictionary) -> bool:
 	if not grade.get("passed", false):
 		printerr(scroll.get_node("%Output").text)
 		return false
-	return village.restored and not scroll.dirty and scroll.data.completed == ["L01"]
+	if (
+		not village.restored
+		or scroll.dirty
+		or scroll.data.completed != ["L01"]
+		or scroll.data.xp != 15
+	):
+		return false
+	await scroll.open()
+	var repeat: Dictionary = await scroll.grade(true)
+	return repeat.get("passed", false) and village.save.load_data().xp == 15
 
 
 func _reload(village, cases: Dictionary) -> bool:
@@ -137,12 +146,15 @@ func _run() -> void:
 	var village := Village.instantiate()
 	village.save = Save.new(profile)
 	root.add_child(village)
+	if village.journal.visible:
+		village.journal.leave()
 	if args[1] == "verify-boss":
 		var data: Dictionary = village.scroll.data
 		if (
 			not village.boss_defeated
 			or data.completed != ["L01", "L02", "B01"]
 			or data.tier != "standard"
+			or data.xp != 67.5
 			or data.drafts.L01.standard != cases.draft
 			or data.drafts.B01.standard != cases.boss.reference
 		):

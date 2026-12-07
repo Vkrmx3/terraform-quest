@@ -12,6 +12,7 @@ class CannedApi:
 	signal release
 	var submissions := 0
 	var sent_cursor := ""
+	var refuse_hint := false
 
 	func fetch_level(level: String, tier: String) -> Dictionary:
 		var data := {
@@ -29,6 +30,8 @@ class CannedApi:
 
 	func next_hint(_level: String, _tier: String, cursor: String) -> Dictionary:
 		sent_cursor = cursor
+		if refuse_hint:
+			return {"ok": false, "message": "Test checker unavailable."}
 		return {
 			"ok": true,
 			"data":
@@ -176,6 +179,14 @@ func _run() -> void:
 	api.name = "Api"
 	scroll.add_child(api)
 	root.add_child(village)
+	check(village.journal.visible and village.journal.page == "menu", "new profile sees placement")
+	village.journal.leave()
+	village.get_node("HUD/Settings").pressed.emit()
+	check(
+		village.journal.visible and village.scroll.data.placement.source == "manual",
+		"settings can reopen"
+	)
+	village.journal.leave()
 	var interact := InputEventKey.new()
 	interact.keycode = KEY_E
 	interact.pressed = true
@@ -206,11 +217,16 @@ func _run() -> void:
 		(
 			api.sent_cursor == "receipt-A"
 			and scroll.data.hints_used.L01 == 2
-			and "XP quote" in scroll.get_node("%HintText").text
+			and "0 XP left" in scroll.get_node("%HintText").text
+			and scroll.data.hint_requests == 1
 			and "Nothing is deployed" in scroll.get_node("%Output").text
 		),
 		"next layer uses server receipt"
 	)
+	api.refuse_hint = true
+	await scroll.hint()
+	check(scroll.data.xp == 0 and scroll.data.hint_requests == 1, "failed hint never charged")
+	api.refuse_hint = false
 	await scroll._switch_tier(1)
 	check(
 		scroll.get_node("%Editor").text == "starter" and scroll.cursor == "",

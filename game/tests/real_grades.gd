@@ -16,6 +16,7 @@ func _run() -> void:
 	var village := Village.instantiate()
 	village.save = Save.new(dir.path_join("test-save"))
 	root.add_child(village)
+	village.journal.leave()
 	var scroll = village.scroll
 	await scroll.open()
 	if not scroll.loaded:

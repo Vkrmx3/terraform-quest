@@ -16,6 +16,7 @@ func _run() -> void:
 	var village := Village.instantiate()
 	village.save = Save.new(args[0])
 	root.add_child(village)
+	village.journal.leave()
 	await village.scroll.open()
 	if not village.scroll.loaded:
 		printerr(village.scroll.get_node("%Output").text)

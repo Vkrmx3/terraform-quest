@@ -62,6 +62,9 @@ func close() -> void:
 func flush() -> void:
 	if not dirty:
 		return
+	if not record_completion:
+		dirty = false
+		return
 	dirty = store.store(data) != OK
 	if dirty:
 		var message := "Could not save your scroll to the user folder."
@@ -72,6 +75,11 @@ func flush() -> void:
 func _controls() -> void:
 	var quiz := phase in [1, 2]
 	var sealed := quiz and phase_receipt.is_empty()
+	var reading := quiz and not case_log.is_empty()
+	%Brief.size_flags_vertical = Control.SIZE_EXPAND_FILL if reading else Control.SIZE_FILL
+	%Workspace.size_flags_vertical = Control.SIZE_FILL if reading else Control.SIZE_EXPAND_FILL
+	%HintText.custom_minimum_size.y = 58 if reading else 80
+	%Output.custom_minimum_size.y = 54 if reading else 108
 	%Questions.visible = quiz
 	%Questions.set_locked(busy)
 	%Editor.visible = not quiz
@@ -146,7 +154,7 @@ func display_level(content: Dictionary) -> void:
 	%Editor.text = data.drafts.get(level_id, {}).get(data.tier, starter)
 	hints_left = int(content.get("hint_count", 0))
 	cursor = ""
-	%HintText.text = "Choose Next hint for a nudge from the keeper."
+	%HintText.text = "Ask the keeper for a nudge. Hints are available even at 0 XP."
 	%Output.text = "Edit main.tf, then Plan to preview your spell. Nothing is deployed."
 	if content.has("hint") and data.tier == "guided":
 		display_hint(content.hint)
@@ -211,21 +219,27 @@ func hint() -> void:
 	_controls()
 	var response: Dictionary = await $Api.next_hint(level_id, data.tier, cursor)
 	if response.ok:
-		display_hint(response.data)
+		display_hint(response.data, true)
 	else:
 		%HintText.text = response.message
 	busy = false
 	_controls()
 
 
-func display_hint(layer: Dictionary) -> void:
+func display_hint(layer: Dictionary, requested := false) -> void:
 	cursor = layer.cursor
 	hints_left = int(layer.remaining)
-	%HintText.text = "Hint %d (%d XP quote only): %s" % [layer.layer, layer.xp_cost, layer.hint]
+	var cost_note := "included"
+	if requested:
+		data.xp = maxf(0.0, float(data.xp) - float(layer.xp_cost))
+		data.hint_requests += 1
+		dirty = true
+		cost_note = "%s XP left" % Save.xp_text(data.xp)
+	%HintText.text = "Hint %d (%s): %s" % [layer.layer, cost_note, layer.hint]
 	if int(layer.layer) > int(data.hints_used.get(level_id, 0)):
 		data.hints_used[level_id] = int(layer.layer)
 		dirty = true
-		flush()
+	flush()
 
 
 func _investigate(check: bool) -> Dictionary:
@@ -273,10 +287,6 @@ func grade(apply: bool) -> Dictionary:
 	var view := Feedback.present(response.data, apply, level_id)
 	%Output.text = view.text
 	if view.complete:
-		if record_completion and level_id not in data.completed:
-			data.completed.append(level_id)
-			dirty = true
-		flush()
 		hide()
 		rebuilt.emit(level_id, view.text)
 	return response.data

@@ -21,6 +21,7 @@ var talking := false
 var roof := ConvexPolygonShape2D.new()
 @onready var player: CharacterBody2D = $Player
 @onready var scroll := $HUD/Scroll
+@onready var journal := $HUD/Journal
 
 
 func _ready() -> void:
@@ -32,16 +33,32 @@ func _ready() -> void:
 	_build_solids()
 	_update_progress()
 	scroll.visibility_changed.connect(_scroll_visibility_changed)
+	journal.visibility_changed.connect(_scroll_visibility_changed)
+	journal.preferences.connect(_preferences)
+	journal.summary_requested.connect(func(): journal.ending(scroll.data))
+	$HUD/Settings.pressed.connect(func(): journal.menu(scroll.data, boss_defeated))
 	scroll.rebuilt.connect(_rebuilt)
 	scroll.save_warning.connect(func(message): notice = message)
 	get_tree().auto_accept_quit = false
+	if scroll.data.placement.is_empty():
+		journal.menu(scroll.data, boss_defeated)
+
+
+func _preferences(tier: String, placement: Dictionary) -> void:
+	if scroll.data.tier != tier or scroll.data.placement != placement:
+		scroll.data.tier = tier
+		scroll.data.placement = placement
+		scroll.dirty = true
+		scroll.flush()
 
 
 func _scroll_visibility_changed() -> void:
-	$HUD/Dimmer.visible = scroll.visible
-	$HUD/Title.visible = not scroll.visible
-	$HUD/Progress.visible = not scroll.visible
-	$HUD/Prompt.visible = not scroll.visible
+	var modal: bool = scroll.visible or journal.visible
+	$HUD/Dimmer.visible = modal
+	for control in [$HUD/Title, $HUD/Progress, $HUD/Prompt, $HUD/Settings]:
+		control.visible = not modal
+	if not modal:
+		_update_progress()
 
 
 func _add_shape(body: PhysicsBody2D, shape: Shape2D, at: Vector2) -> void:
@@ -93,6 +110,7 @@ func _update_progress() -> void:
 		$HUD/Progress.text = "1/2 rebuilt  |  Next: Signpost Square (east)"
 	else:
 		$HUD/Progress.text = "0/2 rebuilt  |  Next: Storehouse"
+	$HUD/Progress.text = "%s XP   |   %s" % [Save.xp_text(scroll.data.xp), $HUD/Progress.text]
 
 
 func nearby_level() -> String:
@@ -123,7 +141,7 @@ func _dialogue(level: String) -> String:
 
 
 func _physics_process(_delta: float) -> void:
-	if scroll.visible:
+	if scroll.visible or journal.visible:
 		return
 	var move := Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
 	move += Vector2(
@@ -159,6 +177,11 @@ func _physics_process(_delta: float) -> void:
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
+		if journal.visible:
+			if event.keycode == KEY_ESCAPE:
+				journal.leave()
+				get_viewport().set_input_as_handled()
+			return
 		if scroll.visible and event.keycode == KEY_ESCAPE:
 			scroll.close()
 			get_viewport().set_input_as_handled()
@@ -178,6 +201,7 @@ func _notification(what: int) -> void:
 
 
 func _rebuilt(level: String, message: String) -> void:
+	var first := true
 	if level == "L01" and not restored:
 		restored = true
 		roof.points = PackedVector2Array(ROOF)
@@ -185,11 +209,22 @@ func _rebuilt(level: String, message: String) -> void:
 	elif level == "L02" and restored and not sign_rebuilt:
 		sign_rebuilt = true
 		_open_well()
-	elif level == "B01" and sign_rebuilt:
+	elif level == "B01" and sign_rebuilt and not boss_defeated:
 		boss_defeated = true
+	else:
+		first = false
+	if first and level not in scroll.data.completed:
+		var multiplier: float = {"guided": 1.0, "standard": 1.5, "expert": 2.0}[scroll.data.tier]
+		scroll.data.xp += (25 if level == "B01" else 10) * multiplier
+		if scroll.record_completion:
+			scroll.data.completed.append(level)
+		scroll.dirty = true
+		scroll.flush()
 	_update_progress()
 	notice = message if not scroll.dirty else message + " (Could not save progress.)"
 	queue_redraw()
+	if first and boss_defeated:
+		journal.ending(scroll.data)
 
 
 func _person(at: Vector2, coat: Color) -> void:

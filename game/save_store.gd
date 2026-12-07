@@ -10,7 +10,54 @@ func _init(directory := "user://saves") -> void:
 
 
 static func fresh() -> Dictionary:
-	return {"version": 1, "tier": "guided", "completed": [], "hints_used": {}, "drafts": {}}
+	return {
+		"version": 2,
+		"tier": "guided",
+		"completed": [],
+		"hints_used": {},
+		"drafts": {},
+		"xp": 0.0,
+		"hint_requests": 0,
+		"placement": {}
+	}
+
+
+static func xp_text(xp: float) -> String:
+	return str(int(xp)) if xp == floor(xp) else "%.1f" % xp
+
+
+static func manual_placement(tier: String, source := "manual") -> Dictionary:
+	return {
+		"recommended_tier": tier, "intended_chapter": 1, "starting_chapter": 1, "source": source
+	}
+
+
+static func _valid_progress(data: Dictionary) -> bool:
+	var xp: Variant = data.get("xp")
+	var count: Variant = data.get("hint_requests")
+	var place: Variant = data.get("placement")
+	if (
+		typeof(xp) not in [TYPE_INT, TYPE_FLOAT]
+		or not is_finite(xp)
+		or xp < 0
+		or xp * 2 != floor(xp * 2)
+		or typeof(count) not in [TYPE_INT, TYPE_FLOAT]
+		or count < 0
+		or count != int(count)
+		or not place is Dictionary
+	):
+		return false
+	return (
+		place.is_empty()
+		or (
+			place.get("source") in ["manual", "legacy", "quiz"]
+			and place.get("recommended_tier") in TIERS
+			and typeof(place.get("intended_chapter")) in [TYPE_INT, TYPE_FLOAT]
+			and (place.intended_chapter == 1 or place.intended_chapter == 3)
+			and typeof(place.get("starting_chapter")) in [TYPE_INT, TYPE_FLOAT]
+			and place.starting_chapter == 1
+		)
+	)
 
 
 func _generations() -> PackedStringArray:
@@ -32,7 +79,7 @@ static func _valid(value: Variant) -> bool:
 	if (
 		not value is Dictionary
 		or typeof(value.get("version")) not in [TYPE_INT, TYPE_FLOAT]
-		or value.version != 1
+		or (value.version != 1 and value.version != 2)
 		or value.get("tier") not in TIERS
 	):
 		return false
@@ -59,7 +106,7 @@ static func _valid(value: Variant) -> bool:
 		for tier in drafts:
 			if tier not in TIERS or not drafts[tier] is String:
 				return false
-	return true
+	return value.version == 1 or _valid_progress(value)
 
 
 func load_data() -> Dictionary:
@@ -72,16 +119,29 @@ func load_data() -> Dictionary:
 		var json := JSON.new()
 		if json.parse(file.get_as_text()) == OK and _valid(json.data):
 			var data: Dictionary = json.data
-			data.version = int(data.version)
+			file.close()
 			for level in data.hints_used:
 				data.hints_used[level] = int(data.hints_used[level])
+			if data.version == 1:
+				data.version = 2
+				data.xp = 0.0
+				data.hint_requests = 0
+				data.placement = manual_placement(data.tier, "legacy")
+				store(data)
+			else:
+				data.version = 2
+				data.xp = float(data.xp)
+				data.hint_requests = int(data.hint_requests)
+				if not data.placement.is_empty():
+					data.placement.intended_chapter = int(data.placement.intended_chapter)
+					data.placement.starting_chapter = int(data.placement.starting_chapter)
 			return data
 	return fresh()
 
 
 func store(data: Dictionary) -> Error:
 	var text := JSON.stringify(data)
-	if not _valid(data) or text.to_utf8_buffer().size() > MAX_SAVE_BYTES:
+	if not _valid(data) or data.version != 2 or text.to_utf8_buffer().size() > MAX_SAVE_BYTES:
 		return ERR_INVALID_DATA
 	var err := DirAccess.make_dir_recursive_absolute(folder)
 	if err != OK:

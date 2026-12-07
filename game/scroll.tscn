@@ -81,6 +81,7 @@ theme_override_styles/normal = SubResource("ReadingPanel")
 theme_override_colors/default_color = Color(0.96, 0.97, 0.92, 1)
 
 [node name="Workspace" type="HBoxContainer" parent="Margin/Rows"]
+unique_name_in_owner = true
 size_flags_vertical = 3
 theme_override_constants/separation = 14
 
@@ -160,7 +161,7 @@ text = "Keeper's hint"
 
 [node name="Hint" type="Button" parent="Margin/Rows/Workspace/Feedback/HintSection/Heading"]
 unique_name_in_owner = true
-text = "Next hint"
+text = "Next hint (1 XP)"
 
 [node name="HintText" type="RichTextLabel" parent="Margin/Rows/Workspace/Feedback/HintSection"]
 unique_name_in_owner = true

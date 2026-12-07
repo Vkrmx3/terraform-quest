@@ -1,7 +1,8 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene load_steps=4 format=3]
 
 [ext_resource type="Script" path="res://village.gd" id="1"]
 [ext_resource type="PackedScene" path="res://scroll.tscn" id="2"]
+[ext_resource type="PackedScene" path="res://journal.tscn" id="3"]
 
 [node name="Village" type="Node2D"]
 script = ExtResource("1")
@@ -16,16 +17,22 @@ motion_mode = 1
 
 [node name="Title" type="Label" parent="HUD"]
 offset_left = 26.0
-offset_top = 18.0
+offset_top = 4.0
 theme_override_font_sizes/font_size = 27
 text = "Terraform Quest   /   Harvest Village"
 
 [node name="Progress" type="Label" parent="HUD"]
-offset_left = 516.0
-offset_top = 23.0
+offset_left = 26.0
+offset_top = 44.0
 offset_right = 934.0
-horizontal_alignment = 2
 theme_override_colors/font_color = Color(1, 0.90, 0.69, 1)
+
+[node name="Settings" type="Button" parent="HUD"]
+offset_left = 836.0
+offset_top = 10.0
+offset_right = 934.0
+offset_bottom = 45.0
+text = "Settings"
 
 [node name="Prompt" type="Label" parent="HUD"]
 offset_left = 26.0
@@ -40,3 +47,5 @@ anchor_bottom = 1.0
 color = Color(0.025, 0.05, 0.045, 0.65)
 
 [node name="Scroll" parent="HUD" instance=ExtResource("2")]
+
+[node name="Journal" parent="HUD" instance=ExtResource("3")]

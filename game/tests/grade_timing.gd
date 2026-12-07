@@ -44,6 +44,7 @@ func _run() -> void:
 	village.save = Save.new(temp.path_join("profile"))
 	village.get_node("HUD/Scroll").record_completion = false
 	root.add_child(village)
+	village.journal.leave()
 	if not await _measure(village, cases):
 		quit(1)
 		return
