@@ -24,7 +24,11 @@ def main() -> None:
     )
     tasks.add_parser("lint")
     tasks.add_parser("serve")
-    tasks.add_parser("play").add_argument("--headless-smoke", action="store_true")
+    mode = tasks.add_parser("play").add_mutually_exclusive_group()
+    mode.add_argument("--headless-smoke", action="store_true")
+    mode.add_argument(
+        "--screenshots", type=Path, metavar="FOLDER", help="capture a disposable game"
+    )
     args = parser.parse_args()
     if sys.platform != "win32" or platform.machine().lower() not in {"amd64", "x86_64"}:
         parser.exit(2, "Use x64 Windows.\n")
@@ -47,7 +51,7 @@ def main() -> None:
         from tools.play import play
 
         try:
-            play(args.headless_smoke)
+            play(args.headless_smoke, args.screenshots)
         except (RuntimeError, OSError) as exc:
             parser.exit(1, f"{exc}\n")
     else:

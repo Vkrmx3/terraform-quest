@@ -3,7 +3,7 @@
 Rebuild the village Storehouse by planning a real AWS S3 bucket on your Windows PC.
 There is no AWS account, cloud deployment, emulator or `apply`. The same plan-only
 grader is available from the village Scroll, the command line and the local HTTP
-API. The first Godot slice is built and headless-tested, awaiting human playthrough.
+API. Human confirmation of a passing Apply, reload and the other tiers is pending.
 
 ## Set up on Windows
 
@@ -61,6 +61,12 @@ Godot saves the tier, revealed hint count, drafts by level/tier and completed
 levels under `user://saves` (normally the game's folder under `%APPDATA%\Godot\app_userdata`).
 **Restore starter** resets only the current tier's draft. For a headless launcher
 check without your save, use `.\tools\tasks.cmd play --headless-smoke`.
+
+For developer screenshots, run `.\tools\tasks.cmd play --screenshots "D:\Quest captures"`
+with a **new or empty** output folder. This opens a real Godot window and captures
+only the game: the village, each tier, a Plan, a failed Apply at four window sizes,
+and the rebuilt storehouse after a passing grade. It uses a fresh temporary save
+and suppresses completion recording, even there. It never uses the player's save.
 
 ## Local API
 

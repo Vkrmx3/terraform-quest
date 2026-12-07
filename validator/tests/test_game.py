@@ -82,6 +82,14 @@ def test_launcher_leaves_an_existing_listener_alone(monkeypatch):
             pass
 
 
+def test_screenshots_do_not_overwrite_existing_files(tmp_path):
+    existing = tmp_path / "01-village.png"
+    existing.write_bytes(b"keep")
+    with pytest.raises(RuntimeError, match="new or empty"):
+        play.play(screenshots=tmp_path)
+    assert existing.read_bytes() == b"keep"
+
+
 @pytest.mark.slow
 def test_real_grades_from_headless_godot_scroll(tmp_path):
     root = LEVELS / "ch1" / "storehouse"

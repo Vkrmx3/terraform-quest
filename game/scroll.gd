@@ -14,6 +14,7 @@ var dirty := false
 var starter := ""
 var cursor := ""
 var hints_left := 0
+var record_completion := true
 
 
 func _ready() -> void:
@@ -28,6 +29,7 @@ func _ready() -> void:
 	%Editor.text_changed.connect(_edited)
 	$Debounce.timeout.connect(flush)
 	var colors := CodeHighlighter.new()
+	colors.symbol_color = Color("#e6eee9")
 	colors.add_keyword_color("resource", Color("#70d8af"))
 	colors.add_color_region('"', '"', Color("#f1cf82"))
 	colors.add_color_region("#", "", Color("#96aba7"), true)
@@ -111,6 +113,7 @@ func display_level(content: Dictionary) -> void:
 	if data.tier == "guided":
 		lines.append(str(content.get("story", "")).strip_edges())
 		lines.append(str(content.get("concept_card", "")))
+	%Brief.custom_minimum_size.y = 132 if data.tier == "guided" else 60
 	%Brief.text = "\n".join(lines)
 	%Editor.text = data.drafts.get(LEVEL, {}).get(data.tier, starter)
 	hints_left = int(content.get("hint_count", 0))
@@ -178,7 +181,7 @@ func grade(apply: bool) -> Dictionary:
 	var view := Feedback.present(response.data, apply)
 	%Output.text = view.text
 	if view.complete:
-		if LEVEL not in data.completed:
+		if record_completion and LEVEL not in data.completed:
 			data.completed.append(LEVEL)
 			dirty = true
 		flush()

@@ -71,7 +71,7 @@ text = "Quest brief"
 
 [node name="Brief" type="RichTextLabel" parent="Margin/Rows"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 100)
+custom_minimum_size = Vector2(0, 60)
 focus_mode = 2
 selection_enabled = true
 theme_override_styles/normal = SubResource("ReadingPanel")
@@ -93,6 +93,7 @@ text = "main.tf"
 unique_name_in_owner = true
 size_flags_vertical = 3
 custom_minimum_size = Vector2(0, 105)
+theme_override_colors/line_number_color = Color(0.72, 0.79, 0.77, 1)
 gutters_draw_line_numbers = true
 indent_use_spaces = true
 indent_size = 2

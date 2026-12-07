@@ -2,6 +2,7 @@
 
 import http.client
 import json
+import shutil
 import socket
 import subprocess
 import tempfile
@@ -63,35 +64,54 @@ def checker():
                 raise RuntimeError("The checker did not finish its shutdown before the deadline.")
 
 
-def play(smoke=False):
+def play(smoke=False, screenshots=None):
     godot = executable()
     if not godot.is_file():
         raise RuntimeError("Portable Godot is missing. Run tools\\tasks.cmd setup.")
+    if screenshots is not None:
+        screenshots = Path(screenshots).resolve()
+        if screenshots.exists() and (not screenshots.is_dir() or any(screenshots.iterdir())):
+            raise RuntimeError("Choose a new or empty screenshots folder; nothing was overwritten.")
     with checker(), tempfile.TemporaryDirectory(prefix="quest-play-") as temp:
         args = [godot, "--path", GAME]
+        marker = timeout = None
         if smoke:
             args += ["--headless", "--script", "res://tests/smoke.gd", "--", temp]
+            marker, timeout = b"Village, L01 Scroll and loopback checker ready", 50
+        elif screenshots is not None:
+            frames = Path(temp) / "frames"
+            frames.mkdir()
+            shutil.copyfile(
+                ROOT / "levels/ch1/storehouse/solution/main.tf", Path(temp) / "reference.tf"
+            )
+            args += ["--script", "res://tests/screenshots.gd", "--", temp]
+            marker, timeout = b"Window captures complete; no level recorded.", 180
         game = subprocess.Popen(
             args,
             cwd=GAME,
-            stdout=subprocess.PIPE if smoke else None,
-            stderr=subprocess.STDOUT if smoke else None,
+            stdout=subprocess.PIPE if marker else None,
+            stderr=subprocess.STDOUT if marker else None,
         )
         try:
-            output, _ = game.communicate(timeout=50 if smoke else None)
-            if smoke:
+            output, _ = game.communicate(timeout=timeout)
+            if marker:
                 print(output.decode("utf-8", "replace"), end="")
-                if (
-                    b"Village, L01 Scroll and loopback checker ready" not in output
-                    or b"ERROR:" in output
-                ):
+                if marker not in output or b"ERROR:" in output:
                     raise RuntimeError(
-                        "The headless village did not report a successful L01 fetch."
+                        "Godot did not finish the requested play check successfully."
                     )
             if game.returncode:
                 raise RuntimeError(f"Godot exited with status {game.returncode}.")
+            if screenshots is not None:
+                screenshots.mkdir(parents=True, exist_ok=True)
+                for frame in sorted(frames.glob("*.png")):
+                    with frame.open("rb") as src, (screenshots / frame.name).open("xb") as dst:
+                        shutil.copyfileobj(src, dst)
+                print(f"Captured game PNGs: {screenshots}")
         except subprocess.TimeoutExpired as exc:
-            raise RuntimeError("The headless village smoke did not finish.") from exc
+            raise RuntimeError(
+                "The requested play check did not finish before its deadline."
+            ) from exc
         finally:
             if game.poll() is None:
                 game.terminate()
@@ -102,8 +122,11 @@ if __name__ == "__main__":
     import argparse
 
     parser = argparse.ArgumentParser()
-    parser.add_argument("--headless-smoke", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--headless-smoke", action="store_true")
+    mode.add_argument("--screenshots", type=Path, metavar="FOLDER")
+    args = parser.parse_args()
     try:
-        play(parser.parse_args().headless_smoke)
+        play(args.headless_smoke, args.screenshots)
     except (OSError, RuntimeError) as exc:
         parser.exit(1, f"{exc}\n")
