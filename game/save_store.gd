@@ -19,6 +19,9 @@ static func fresh() -> Dictionary:
 		"completed": [],
 		"hints_used": {},
 		"drafts": {},
+		"trials": [],
+		"trial_drafts": {},
+		"trial_hints": {},
 		"xp": 0.0,
 		"hint_requests": 0,
 		"placement": {}
@@ -118,6 +121,38 @@ static func _valid_draft(value: Variant, level: Variant, version: int) -> bool:
 	return true
 
 
+static func _valid_trials(data: Dictionary) -> bool:
+	var earned: Variant = data.get("trials", [])
+	if not earned is Array:
+		return false
+	var seen := {}
+	for level in earned:
+		if level not in data.completed or level in seen:
+			return false
+		seen[level] = true
+	for field in ["trial_drafts", "trial_hints"]:
+		var entries: Variant = data.get(field, {})
+		if not entries is Dictionary:
+			return false
+		for level in entries:
+			if level not in data.completed or not entries[level] is Dictionary:
+				return false
+			for tier in entries[level]:
+				var item: Variant = entries[level][tier]
+				if tier not in TIERS:
+					return false
+				if field == "trial_drafts":
+					if not _valid_draft(item, level, 4):
+						return false
+				elif (
+					tier == "expert"
+					or typeof(item) not in [TYPE_INT, TYPE_FLOAT]
+					or item not in [1, 2, 3]
+				):
+					return false
+	return true
+
+
 func _generations() -> PackedStringArray:
 	var files := PackedStringArray()
 	if DirAccess.dir_exists_absolute(folder):
@@ -152,6 +187,8 @@ static func _valid(value: Variant) -> bool:
 	for level in value.completed:
 		if not level is String:
 			return false
+	if not _valid_trials(value):
+		return false
 	for count in value.hints_used.values():
 		if (
 			typeof(count) not in [TYPE_INT, TYPE_FLOAT]
@@ -203,6 +240,9 @@ func load_data() -> Dictionary:
 					unlocked.append(int(number))
 			data.unlocked_chapters = unlocked
 			data.version = 4
+			data.trials = data.get("trials", [])
+			data.trial_drafts = data.get("trial_drafts", {})
+			data.trial_hints = data.get("trial_hints", {})
 			unlock_earned_chapters(data)
 			if migrating:
 				store(data)

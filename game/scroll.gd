@@ -5,7 +5,10 @@ signal save_warning(message: String)
 
 const Save := preload("res://save_store.gd")
 const Feedback := preload("res://grade_view.gd")
+const TRIAL_XP := 5
 var level_id := "L01"
+var veteran := false
+var trial_ids: Array = []
 var store: Save
 var data: Dictionary
 var busy := false
@@ -34,6 +37,7 @@ func _ready() -> void:
 	%Tier.item_selected.connect(_switch_tier)
 	%FileSelect.item_selected.connect(_select_file)
 	%Close.pressed.connect(close)
+	%Trial.pressed.connect(_toggle_trial)
 	%StateView.pressed.connect(read_state)
 	%Plan.pressed.connect(grade.bind(false))
 	%Apply.pressed.connect(grade.bind(true))
@@ -74,6 +78,7 @@ func open(quest := "L01") -> void:
 		return
 	flush()
 	level_id = quest
+	veteran = false
 	show()
 	%Tier.select(Save.TIERS.find(data.tier))
 	await _load_level()
@@ -124,6 +129,11 @@ func _controls() -> void:
 	%Apply.visible = not sealed
 	%Apply.disabled = busy or not loaded or (quiz and not %Questions.complete())
 	%Apply.text = ["Apply to village", "Check matches", "Check causes", _repair_label()][phase]
+	if veteran:
+		%Apply.text = "Apply trial"
+	%Trial.visible = level_id in data.completed and level_id in trial_ids
+	%Trial.disabled = busy or (not loaded and not veteran)
+	%Trial.text = "Base quest" if veteran else "Veteran trial"
 	%Reset.visible = not quiz
 	%Reset.disabled = busy or not loaded or file_key in readonly_files
 	%HintSection.visible = data.tier != "expert" and not viewing_state
@@ -131,6 +141,14 @@ func _controls() -> void:
 	%Editor.editable = loaded and not busy and file_key not in readonly_files
 	%Tier.disabled = busy
 	%Close.disabled = busy
+
+
+func _toggle_trial() -> void:
+	if busy or level_id not in data.completed or level_id not in trial_ids:
+		return
+	flush()
+	veteran = not veteran
+	await _load_level()
 
 
 func _switch_tier(index: int) -> void:
@@ -162,15 +180,27 @@ func _load_level() -> void:
 	%LockPick.clear()
 	%File.text = "main.tf"
 	%BriefTitle.text = "Quest brief"
+	if veteran:
+		%BriefTitle.text = (
+			"Veteran trial  /  already earned"
+			if level_id in data.trials
+			else "Veteran trial  /  optional, 5 XP once"
+		)
 	%Title.text = "Village Scroll  /  " + level_id
 	%Brief.text = "Consulting the keeper..."
 	%HintText.text = ""
 	%Editor.text = ""
 	%Output.text = ""
 	_controls()
-	var response: Dictionary = await $Api.fetch_level(level_id, data.tier)
+	var response: Dictionary = await $Api.fetch_level(level_id, data.tier, veteran)
 	if response.ok:
 		display_level(response.data)
+		if veteran:
+			await _restore_trial_hints()
+		elif level_id in data.completed and trial_ids.is_empty():
+			var catalog: Dictionary = await $Api.trials()
+			if catalog.ok:
+				trial_ids = catalog.data.get("levels", [])
 	else:
 		%Brief.text = "The scroll could not open this quest."
 		%Output.text = response.message
@@ -182,6 +212,7 @@ func display_level(content: Dictionary) -> void:
 	if (
 		content.get("id") != level_id
 		or content.get("tier") != data.tier
+		or (content.get("kind") == "trial") != veteran
 		or not content.get("starter_code") is String
 	):
 		%Output.text = "The checker returned the wrong level or tier."
@@ -230,7 +261,8 @@ func _open_files(content: Dictionary) -> void:
 	originals.merge(content.get("extra_files", {}))
 	readonly_files = content.get("readonly_files", {}).duplicate()
 	sources = originals.duplicate()
-	var draft: Variant = data.drafts.get(level_id, {}).get(data.tier)
+	var drafts: Dictionary = data.trial_drafts if veteran else data.drafts
+	var draft: Variant = drafts.get(level_id, {}).get(data.tier)
 	if draft is String:
 		sources[file_key] = draft
 	elif draft is Dictionary:
@@ -296,10 +328,11 @@ func _display_phase(view: Dictionary) -> void:
 func _edited() -> void:
 	if not loaded or busy or phase in [1, 2] or file_key in readonly_files:
 		return
-	if not data.drafts.has(level_id):
-		data.drafts[level_id] = {}
+	var drafts: Dictionary = data.trial_drafts if veteran else data.drafts
+	if not drafts.has(level_id):
+		drafts[level_id] = {}
 	sources[file_key] = %Editor.text
-	data.drafts[level_id][data.tier] = (
+	drafts[level_id][data.tier] = (
 		sources.duplicate() if sources.size() + readonly_files.size() > 1 else %Editor.text
 	)
 	dirty = true
@@ -346,7 +379,7 @@ func hint() -> void:
 		return
 	busy = true
 	_controls()
-	var response: Dictionary = await $Api.next_hint(level_id, data.tier, cursor)
+	var response: Dictionary = await $Api.next_hint(level_id, data.tier, cursor, veteran)
 	if response.ok:
 		display_hint(response.data, true)
 	else:
@@ -355,17 +388,36 @@ func hint() -> void:
 	_controls()
 
 
+func _restore_trial_hints() -> void:
+	if not loaded or data.tier == "expert":
+		return
+	var paid := int(data.trial_hints.get(level_id, {}).get(data.tier, 0))
+	for index in range(3 - hints_left, paid):
+		var response: Dictionary = await $Api.next_hint(level_id, data.tier, cursor, true)
+		if not response.ok:
+			%HintText.text = response.message
+			return
+		display_hint(response.data)
+
+
 func display_hint(layer: Dictionary, requested := false) -> void:
 	cursor = layer.cursor
 	hints_left = int(layer.remaining)
 	var cost_note := "included"
-	if requested:
+	var prior := int(data.trial_hints.get(level_id, {}).get(data.tier, 0)) if veteran else 0
+	if requested and (not veteran or int(layer.layer) > prior):
 		data.xp = maxf(0.0, float(data.xp) - float(layer.xp_cost))
 		data.hint_requests += 1
 		dirty = true
 		cost_note = "%s XP left" % Save.xp_text(data.xp)
 	%HintText.text = "Hint %d (%s): %s" % [layer.layer, cost_note, layer.hint]
-	if int(layer.layer) > int(data.hints_used.get(level_id, 0)):
+	if veteran:
+		if int(layer.layer) > prior:
+			if level_id not in data.trial_hints:
+				data.trial_hints[level_id] = {}
+			data.trial_hints[level_id][data.tier] = int(layer.layer)
+			dirty = true
+	elif int(layer.layer) > int(data.hints_used.get(level_id, 0)):
 		data.hints_used[level_id] = int(layer.layer)
 		dirty = true
 	flush()
@@ -413,7 +465,7 @@ func grade(apply: bool) -> Dictionary:
 		var files := sources.duplicate()
 		if %LockRow.visible and %LockPick.selected > 0:
 			files["lock-answer.txt"] = str(%LockPick.selected - 1)
-		response = await $Api.submit(level_id, data.tier, files)
+		response = await $Api.submit(level_id, data.tier, files, veteran)
 	busy = false
 	_controls()
 	if not response.ok:
@@ -421,7 +473,16 @@ func grade(apply: bool) -> Dictionary:
 		return {}
 	var view := Feedback.present(response.data, apply, level_id)
 	%Output.text = view.text
-	if view.complete:
+	if view.complete and veteran:
+		%Output.text = "Veteran trial passed. Already earned; no additional XP."
+		if record_completion and level_id in data.completed and level_id not in data.trials:
+			data.trials.append(level_id)
+			data.xp += TRIAL_XP
+			%BriefTitle.text = "Veteran trial  /  already earned"
+			%Output.text = "Veteran trial passed! +%d XP. Base quest progress is unchanged." % TRIAL_XP
+			dirty = true
+			flush()
+	elif view.complete:
 		hide()
 		rebuilt.emit(level_id, view.text)
 	return response.data

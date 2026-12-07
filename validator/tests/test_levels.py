@@ -1,4 +1,5 @@
 import json
+import os
 import subprocess
 import sys
 
@@ -6,6 +7,7 @@ import pytest
 import yaml
 from fastapi.testclient import TestClient
 
+from tools.play import trial_cases
 from validator.api import app
 from validator.inputs import Rejected, read_submission, uses_modules
 from validator.levels import LEVELS, load_level
@@ -77,6 +79,37 @@ def test_input_link_is_rejected_without_reading_target(tmp_path):
     (directory / "name.txt").hardlink_to(target)
     with pytest.raises(Rejected, match="regular file"):
         read_submission(directory)
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize(
+    ("level", "message"),
+    [
+        ("L02", "planned aws_s3_bucket.tags"),
+        ("L03", "10.42.255.0/24"),
+        ("L06", "Wire root output 'amber_kit'"),
+        ("L07", "Add output 'record_id'"),
+        ("L09", "Protect both anchor and span"),
+    ],
+)
+def test_veteran_trial_through_real_api(real_api, level, message):
+    cases = trial_cases()[level]
+    for name in ("bad", "reference"):
+        for run in ("cold", "warm") if os.getenv("QUEST_TRIAL_PAIRS") == "1" else ("first",):
+            reply = real_api.post(f"/v1/trials/{level}/submissions", json={"files": cases[name]})
+            assert reply.status_code == 200, reply.text
+            result = reply.json()
+            last = result["stages"][-1]
+            print(
+                f"Trial {level} {name} {run}: {last['name']}/{last['status']}; "
+                f"{result.get('elapsed_s')} s; peak job {result.get('peak_job_bytes')} bytes"
+            )
+            assert result["passed"] == (name == "reference") and last["name"] == "checks", result
+            assert result["peak_job_bytes"] and {"plan", "show"} <= {
+                row["stage"] for row in result["timings"]
+            }
+            if name == "bad":
+                assert last["status"] == "fail" and message in last["message"]
 
 
 def test_unknown_schema_version_is_not_silently_graded(tmp_path):

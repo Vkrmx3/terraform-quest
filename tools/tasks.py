@@ -31,6 +31,12 @@ def main() -> None:
         "--screenshots", type=Path, metavar="FOLDER", help="capture a disposable game"
     )
     mode.add_argument(
+        "--trial-screenshots",
+        type=Path,
+        metavar="FOLDER",
+        help="capture veteran trials and check choice layouts",
+    )
+    mode.add_argument(
         "--grade-timing", choices=("L02", "B01"), help="measure three real previews in a fresh game"
     )
     play_task.add_argument(
@@ -58,7 +64,13 @@ def main() -> None:
         from tools.play import play
 
         try:
-            play(args.headless_smoke, args.screenshots, args.grade_timing, args.chapter)
+            play(
+                args.headless_smoke,
+                args.screenshots,
+                args.grade_timing,
+                args.chapter,
+                args.trial_screenshots,
+            )
         except (RuntimeError, OSError) as exc:
             parser.exit(1, f"{exc}\n")
     else:

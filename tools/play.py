@@ -13,7 +13,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from validator.api import HOST, PORT, local_server
-from validator.inputs import CHILD_FILE, read_submission
+from validator.inputs import CHILD_FILE, read_submission, uses_modules
 from validator.levels import LEVELS, load_level
 from validator.placement import Placement
 
@@ -103,12 +103,42 @@ def chapter_cases():
     }
 
 
-def play(smoke=False, screenshots=None, grade_timing=None, chapter=1):
+def trial_cases():
+    cases = {}
+    for path in sorted(LEVELS.glob("ch*/*/level.yaml")):
+        spec = load_level(path)
+        if not spec.get("trial"):
+            continue
+        folder = path.parent / "trial"
+        modules = uses_modules(spec)
+        bad = read_submission(path.parent / spec["reference_solution"], modules)
+        if (folder / "bad.tf").is_file():
+            bad["main.tf"] += "\n" + (folder / "bad.tf").read_text(encoding="utf-8")
+        cases[spec["id"]] = {"bad": bad, "reference": read_submission(folder / "solution", modules)}
+    return cases
+
+
+def trial_test_data(choices=False):
+    base = (LEVELS / "ch1/signpost-square/solution/main.tf").read_text(encoding="utf-8")
+    data = {"trials": trial_cases(), "base": base}
+    if choices:
+        data["placement"] = list(Placement().by_id.values())
+        data["bosses"] = {
+            spec["id"]: [[q["answer"] for q in spec["boss"][k]] for k in ("evidence", "causes")]
+            for path in sorted(LEVELS.glob("ch*/*/level.yaml"))
+            if "boss" in (spec := load_level(path))
+        }
+    return data
+
+
+def play(smoke=False, screenshots=None, grade_timing=None, chapter=1, trial_screenshots=None):
     godot = executable()
     if not godot.is_file():
         raise RuntimeError("Portable Godot is missing. Run tools\\tasks.cmd setup.")
     if chapter != 1 and screenshots is None:
         raise RuntimeError("--chapter selects the district for --screenshots.")
+    if trial_screenshots is not None:
+        screenshots = trial_screenshots
     if screenshots is not None:
         screenshots = Path(screenshots).resolve()
         if screenshots.exists() and (not screenshots.is_dir() or any(screenshots.iterdir())):
@@ -131,9 +161,15 @@ def play(smoke=False, screenshots=None, grade_timing=None, chapter=1):
         elif screenshots is not None:
             frames = Path(temp) / "frames"
             frames.mkdir()
-            (Path(temp) / "cases.json").write_text(json.dumps(chapter_cases()), encoding="utf-8")
-            args += ["--script", "res://tests/screenshots.gd", "--", temp, str(chapter)]
-            marker, timeout = b"Window captures complete; disposable profile only.", 300
+            if trial_screenshots is None:
+                cases = chapter_cases()
+                args += ["--script", "res://tests/screenshots.gd", "--", temp, str(chapter)]
+                marker, timeout = b"Window captures complete; disposable profile only.", 300
+            else:
+                cases = trial_test_data(choices=True)
+                args += ["--script", "res://tests/trial_run.gd", "--", temp]
+                marker, timeout = b"Veteran trials verified; disposable profile only.", 600
+            (Path(temp) / "cases.json").write_text(json.dumps(cases), encoding="utf-8")
         game = subprocess.Popen(
             args,
             cwd=GAME,
@@ -144,18 +180,18 @@ def play(smoke=False, screenshots=None, grade_timing=None, chapter=1):
             output, _ = game.communicate(timeout=timeout)
             if marker:
                 print(output.decode("utf-8", "replace"), end="")
-                if marker not in output or b"ERROR:" in output:
-                    raise RuntimeError(
-                        "Godot did not finish the requested play check successfully."
-                    )
-            if game.returncode:
-                raise RuntimeError(f"Godot exited with status {game.returncode}.")
-            if screenshots is not None:
+            checked = not marker or (marker in output and b"ERROR:" not in output)
+            finished = checked and not game.returncode
+            if screenshots is not None and (finished or trial_screenshots is not None):
                 screenshots.mkdir(parents=True, exist_ok=True)
                 for frame in sorted(frames.glob("*.png")):
                     with frame.open("rb") as src, (screenshots / frame.name).open("xb") as dst:
                         shutil.copyfileobj(src, dst)
-                print(f"Captured game PNGs: {screenshots}")
+                print(f"{'Captured' if finished else 'Partial'} game PNGs: {screenshots}")
+            if not checked:
+                raise RuntimeError("Godot did not finish the requested play check successfully.")
+            if game.returncode:
+                raise RuntimeError(f"Godot exited with status {game.returncode}.")
         except subprocess.TimeoutExpired as exc:
             raise RuntimeError(
                 "The requested play check did not finish before its deadline."
@@ -173,10 +209,17 @@ if __name__ == "__main__":
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--headless-smoke", action="store_true")
     mode.add_argument("--screenshots", type=Path, metavar="FOLDER")
+    mode.add_argument("--trial-screenshots", type=Path, metavar="FOLDER")
     mode.add_argument("--grade-timing", choices=("L02", "B01"))
     parser.add_argument("--chapter", type=int, choices=range(1, 6), default=1)
     args = parser.parse_args()
     try:
-        play(args.headless_smoke, args.screenshots, args.grade_timing, args.chapter)
+        play(
+            args.headless_smoke,
+            args.screenshots,
+            args.grade_timing,
+            args.chapter,
+            args.trial_screenshots,
+        )
     except (OSError, RuntimeError) as exc:
         parser.exit(1, f"{exc}\n")

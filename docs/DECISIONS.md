@@ -754,3 +754,23 @@ skipping import validation or removing limits would change the safety contract.
 There is no defensible before/after speedup to claim. Prefer a local disk and
 retry when the host is less busy; a sandbox timeout is not a wrong answer.
 No antivirus setting, exclusion or machine-wide configuration was changed.
+
+### Optional trials and saves
+
+One trial per chapter: the Signpost exports the resource's actual tag map;
+the Road Network computes the last /24; the Workshop connects two public
+module outputs to the right deliveries; the Archives exposes the already-bound
+ID; the Bridge protects both ends without masking drift. These extend each
+level's existing lesson, not its provider surface. Only the Archives scanner
+needs an exception: one named output with one exact traversal. The ordinary
+Archives scanner, seed contract and pre-plan validate remain intact.
+
+Progression stays in the player's save. The Scroll offers a separate trial
+only for a completed base level. The local API is still a stateless checker:
+calling its new trial routes directly evaluates files but cannot grant XP
+or update the village. A passing **Apply**, not Plan, awards **5 XP once**
+across tiers. That's half a Guided base level; optional work cannot unlock
+districts or change the 15-quest ending count. Version 4 gains optional
+`trials`, `trial_drafts` and `trial_hints`; absent fields default empty.
+Drafts and purchased hint depths are per trial and tier. On reopening, replay
+already-earned layers for fresh checker receipts without charging twice.

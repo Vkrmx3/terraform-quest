@@ -146,6 +146,13 @@ def test_launcher_leaves_an_existing_listener_alone(monkeypatch):
             pass
 
 
+@pytest.mark.slow
+def test_veteran_trials_actual_scroll_and_save(tmp_path):
+    (tmp_path / "cases.json").write_text(json.dumps(play.trial_test_data()), encoding="utf-8")
+    with play.checker():
+        engine(tmp_path, "trial_run", "Veteran trials verified; disposable profile only.", 520)
+
+
 def test_screenshots_do_not_overwrite_existing_files(tmp_path):
     existing = tmp_path / "01-village.png"
     existing.write_bytes(b"keep")

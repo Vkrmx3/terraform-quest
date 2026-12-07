@@ -153,6 +153,7 @@ func _present(view: Dictionary) -> void:
 		for index in view.question.choices.size():
 			var choice := Button.new()
 			choice.text = view.question.choices[index]
+			choice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			choice.toggle_mode = true
 			choice.button_group = group
 			choice.alignment = HORIZONTAL_ALIGNMENT_LEFT

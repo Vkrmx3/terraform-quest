@@ -59,6 +59,13 @@ size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 24
 theme_override_colors/font_color = Color(1, 0.90, 0.69, 1)
 text = "Village Scroll  /  L01"
+autowrap_mode = 3
+
+[node name="Trial" type="Button" parent="Margin/Rows/Top"]
+unique_name_in_owner = true
+visible = false
+text = "Veteran trial"
+tooltip_text = "Optional challenge after the base quest; 5 XP once across all tiers."
 
 [node name="StateView" type="Button" parent="Margin/Rows/Top"]
 unique_name_in_owner = true
@@ -100,6 +107,7 @@ unique_name_in_owner = true
 size_flags_horizontal = 3
 fit_to_longest_item = false
 clip_text = true
+autowrap_mode = 3
 
 [node name="Workspace" type="HBoxContainer" parent="Margin/Rows"]
 unique_name_in_owner = true
@@ -133,6 +141,7 @@ autowrap_mode = 3
 [node name="Pick" type="OptionButton" parent="Margin/Rows/Workspace/Source/Questions"]
 fit_to_longest_item = false
 clip_text = true
+autowrap_mode = 3
 
 [node name="Pager" type="HBoxContainer" parent="Margin/Rows/Workspace/Source/Questions"]
 theme_override_constants/separation = 10

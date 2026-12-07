@@ -13,8 +13,13 @@ func _ready() -> void:
 	body_size_limit = 512 * 1024
 
 
-func fetch_level(level: String, tier: String) -> Dictionary:
-	var route := "/v1/levels/%s?tier=%s" % [level.uri_encode(), tier.uri_encode()]
+func trials() -> Dictionary:
+	return await _send("/v1/trials", HTTPClient.METHOD_GET, {})
+
+
+func fetch_level(level: String, tier: String, veteran := false) -> Dictionary:
+	var group := "trials" if veteran else "levels"
+	var route := "/v1/%s/%s?tier=%s" % [group, level.uri_encode(), tier.uri_encode()]
 	return await _send(route, HTTPClient.METHOD_GET, {})
 
 
@@ -22,14 +27,21 @@ func fixture_state() -> Dictionary:
 	return await _send("/v1/levels/L07/state", HTTPClient.METHOD_GET, {})
 
 
-func next_hint(level: String, tier: String, cursor: String) -> Dictionary:
+func next_hint(level: String, tier: String, cursor: String, veteran := false) -> Dictionary:
 	var body := {"tier": tier}
 	if not cursor.is_empty():
 		body.cursor = cursor
-	return await _send("/v1/hints/" + level.uri_encode(), HTTPClient.METHOD_POST, body)
+	var route := ("/v1/trials/%s/hints" if veteran else "/v1/hints/%s") % level.uri_encode()
+	return await _send(route, HTTPClient.METHOD_POST, body)
 
 
-func submit(level: String, tier: String, files: Dictionary) -> Dictionary:
+func submit(level: String, tier: String, files: Dictionary, veteran := false) -> Dictionary:
+	if veteran:
+		return await _send(
+			"/v1/trials/%s/submissions" % level.uri_encode(),
+			HTTPClient.METHOD_POST,
+			{"tier": tier, "files": files}
+		)
 	var body := {"level_id": level, "tier": tier, "files": files}
 	return await _send("/v1/submissions", HTTPClient.METHOD_POST, body)
 

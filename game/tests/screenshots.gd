@@ -29,6 +29,7 @@ func _check_layout() -> void:
 	var controls: Array = scroll.find_children("*", "Label")
 	for id in [
 		"Tier",
+		"Trial",
 		"Close",
 		"StateView",
 		"LockPick",

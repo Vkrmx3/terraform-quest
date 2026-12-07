@@ -14,7 +14,7 @@ class CannedApi:
 	var sent_cursor := ""
 	var refuse_hint := false
 
-	func fetch_level(level: String, tier: String) -> Dictionary:
+	func fetch_level(level: String, tier: String, _veteran := false) -> Dictionary:
 		var data := {
 			"id": level, "tier": tier, "goal": "Goal", "starter_code": "starter", "hint_count": 3
 		}
@@ -30,7 +30,7 @@ class CannedApi:
 			data.extra_files = {Save.CHILD_FILE: "" if tier == "expert" else "# child starter"}
 		return {"ok": true, "data": data}
 
-	func next_hint(_level: String, _tier: String, cursor: String) -> Dictionary:
+	func next_hint(_level: String, _tier: String, cursor: String, _veteran := false) -> Dictionary:
 		sent_cursor = cursor
 		if refuse_hint:
 			return {"ok": false, "message": "Test checker unavailable."}
@@ -40,7 +40,7 @@ class CannedApi:
 			{"hint": "second", "cursor": "receipt-B", "remaining": 1, "layer": 2, "xp_cost": 1}
 		}
 
-	func submit(_level: String, _tier: String, _files: Dictionary) -> Dictionary:
+	func submit(_level: String, _tier: String, _files: Dictionary, _veteran := false) -> Dictionary:
 		submissions += 1
 		await release
 		return {
@@ -73,6 +73,16 @@ func _test_save(dir: String) -> void:
 	check(store.store(data) == OK, "first save")
 	data.drafts.L01.standard = "updated\n"
 	check(store.store(data) == OK and store.load_data() == data, "atomic replacement round trip")
+	var prior_store := Save.new(dir.path_join("pretrial-v4"))
+	var pretrial := data.duplicate(true)
+	for field in ["trials", "trial_hints", "trial_drafts"]:
+		pretrial.erase(field)
+	check(
+		prior_store.store(pretrial) == OK and prior_store.load_data() == data,
+		"existing v4 progress starts with empty optional trial fields"
+	)
+	pretrial.trials = ["L02"]
+	check(prior_store.store(pretrial) != OK, "trial reward cannot precede base completion")
 	var names := DirAccess.get_files_at(dir)
 	check(names.size() == 1, "one published save after replacement")
 	var prior := dir.path_join("save-0000000000000001.json")
