@@ -255,9 +255,22 @@ def submission(body: Annotated[Submission, Depends(json_body(Submission, MAX_JSO
         app.state.grade_lock.release()
 
 
-def serve():
+def local_server():
     import uvicorn
 
-    uvicorn.run(
-        app, host=HOST, port=PORT, workers=1, proxy_headers=False, ws="none", access_log=False
+    return uvicorn.Server(
+        uvicorn.Config(
+            app,
+            host=HOST,
+            port=PORT,
+            workers=1,
+            proxy_headers=False,
+            ws="none",
+            access_log=False,
+            timeout_graceful_shutdown=35,
+        )
     )
+
+
+def serve():
+    local_server().run()

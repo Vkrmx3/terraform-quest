@@ -2,8 +2,8 @@
 
 Rebuild the village Storehouse by planning a real AWS S3 bucket on your Windows PC.
 There is no AWS account, cloud deployment, emulator or `apply`. The same plan-only
-grader is available from the command line and a local HTTP API. There is one quest;
-there is no Godot client or player save yet.
+grader is available from the village Scroll, the command line and the local HTTP
+API. The first Godot slice is built and headless-tested, awaiting human playthrough.
 
 ## Set up on Windows
 
@@ -18,19 +18,22 @@ tools\tasks.cmd test --all
 tools\tasks.cmd lint
 ```
 
-`test` runs fast checks, including static rejections and Windows job enforcement.
+`test` runs fast checks, including the headless game, static rejections and Windows job enforcement.
 `test --all` also runs real Terraform, including L01's reference and all six bad
-cases through the API. Use `--all` for acceptance; CI does the same.
+cases through the API, plus a real preview and a failed Apply through Godot.
+Use `--all` for acceptance; CI does the same.
 
 In PowerShell, prefix the commands with `.\`. Setup uses Windows' built-in `curl.exe`,
 `tar.exe` and a PowerShell SHA-256 calculation. It installs a portable Python, locked
-wheels, Terraform, the AWS provider mirror and TFLint under `.tools`. No installed
+wheels, Terraform, the AWS provider mirror, TFLint and portable Godot 4.4.1
+(official SHA-512) under `.tools`. GDScript lint has its own locked dependencies.
+No installed
 Python, `just`, WSL, Docker, elevation, PATH/registry changes, services, firewall
 rules or execution-policy changes are needed. Setup ends with a real Job Object probe.
 
 **Offline installation:** after a successful online setup, copy the **entire**
 `.tools\downloads` directory to the offline machine, alongside a matching checkout.
-It contains the CPython archive, Windows wheels and three tool archives. Use the
+It contains the CPython archive, Windows wheels and four tool archives. Use the
 directory itself (spaces are fine):
 
 ```bat
@@ -40,6 +43,24 @@ tools\tasks.cmd setup --offline "D:\Transfer\Quest downloads"
 This mode does not contact a package index, GitHub or HashiCorp. Missing files and
 checksum mismatches are errors, never a reason to fall back to downloading. Tests,
 lint and submissions do not perform installation.
+
+## Play the Storehouse quest
+
+Close any standalone `serve`, then run `.\tools\tasks.cmd play` in PowerShell.
+The launcher owns the loopback socket, waits for a healthy checker, and opens
+the village. Closing the game stops its checker. An occupied port is an error;
+the launcher never takes over or stops an existing server.
+
+Walk with arrows or WASD to the gold-coated keeper. Press **E** to talk, then
+**E** again to open the Scroll. Choose a tier, edit `main.tf`, and **Plan** to
+preview the actual planned changes. **Apply to village** grades the same plan;
+only a passing Apply rebuilds the on-screen storehouse. Nothing is deployed.
+Hints quote XP but never deduct it. Escape returns to the village.
+
+Godot saves the tier, revealed hint count, drafts by level/tier and completed
+levels under `user://saves` (normally the game's folder under `%APPDATA%\Godot\app_userdata`).
+**Restore starter** resets only the current tier's draft. For a headless launcher
+check without your save, use `.\tools\tasks.cmd play --headless-smoke`.
 
 ## Local API
 

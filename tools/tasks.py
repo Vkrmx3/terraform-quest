@@ -24,6 +24,7 @@ def main() -> None:
     )
     tasks.add_parser("lint")
     tasks.add_parser("serve")
+    tasks.add_parser("play").add_argument("--headless-smoke", action="store_true")
     args = parser.parse_args()
     if sys.platform != "win32" or platform.machine().lower() not in {"amd64", "x86_64"}:
         parser.exit(2, "Use x64 Windows.\n")
@@ -40,6 +41,15 @@ def main() -> None:
         run(py, "-m", "pytest", "-q", *([] if args.all else ["-m", "not slow"]))
     elif args.task == "serve":
         run(py, "-m", "validator")
+    elif args.task == "play":
+        # Keep the checker in this process, even if a terminal closes the launcher.
+        sys.path.insert(0, str(ROOT))
+        from tools.play import play
+
+        try:
+            play(args.headless_smoke)
+        except (RuntimeError, OSError) as exc:
+            parser.exit(1, f"{exc}\n")
     else:
         run(py, "-m", "ruff", "check", "validator", "tools")
         run(py, "-m", "ruff", "format", "--check", "validator", "tools")
@@ -47,6 +57,15 @@ def main() -> None:
             run(BIN / "terraform.exe", "fmt", "-check", "-recursive", folder)
         run(BIN / "tflint.exe", "--chdir=tools/policy", f"--config={ROOT / 'tools/tflint.hcl'}")
         run(py, "-m", "tools.lint_levels")
+        run(
+            py,
+            "-I",
+            "-S",
+            "-c",
+            "import runpy,sys; sys.path.insert(0,sys.argv.pop(1)); runpy.run_module('gdtoolkit.linter',run_name='__main__')",
+            str(ROOT / ".tools" / "gdstyle"),
+            "game",
+        )
 
 
 if __name__ == "__main__":

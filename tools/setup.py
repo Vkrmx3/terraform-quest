@@ -89,6 +89,11 @@ def install_wheels(bundle: Path | None) -> None:
         + "\n",
         encoding="utf-8",
     )
+    install_locked(requirements, bundle)
+    install_locked(ROOT / "tools" / "gdlint.lock", bundle, TOOLS / "gdstyle")
+
+
+def install_locked(requirements: Path, bundle: Path | None, target: Path | None = None) -> None:
     env = {**os.environ, "PIP_CONFIG_FILE": os.devnull, "PIP_DISABLE_PIP_VERSION_CHECK": "1"}
     pip = [
         sys.executable,
@@ -118,6 +123,7 @@ def install_wheels(bundle: Path | None) -> None:
             "--no-index",
             "--find-links",
             str(CACHE),
+            *(["--target", str(target), "--upgrade"] if target else []),
             *locked,
         ],
         env=env,
