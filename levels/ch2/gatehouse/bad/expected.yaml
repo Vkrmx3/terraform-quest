@@ -1,0 +1,5 @@
+open-port: [checks, from_port must be 443]
+wildcard-action: [checks, allow only s3:GetObject]
+wildcard-resource: [checks, allow only s3:GetObject]
+wrong-trust: [checks, allow only sts:AssumeRole]
+unattached: [checks, Wire aws_iam_role_policy.role directly]

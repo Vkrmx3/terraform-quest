@@ -220,6 +220,27 @@ def test_boss_receipts_do_not_cross_phases_routes_or_tiers(client):
     assert client.post("/v1/bosses/L02/evidence", json={}).status_code == 404
 
 
+def test_second_district_is_additive_and_uses_its_own_phase_receipts(client):
+    assert [r["id"] for r in client.get("/v1/levels?chapter=2").json()] == ["L03", "L04", "B02"]
+    boss = "/v1/bosses/B02"
+    assert client.post("/v1/submissions", json=SUBMISSION | {"level_id": "B02"}).status_code == 403
+    start = client.get("/v1/levels/B02?tier=expert").json()
+    assert "log" not in start and "receipt" not in start
+    start = client.post(boss + "/evidence", json={"tier": "expert"}).json()
+    assert "Error: Cycle:" in start["log"] and "answer" not in start["questions"][0]
+    request = {"tier": "expert", "phase": 1, "answers": [], "receipt": start["receipt"]}
+    assert not client.post(boss + "/answers", json=request).json()["passed"]
+    assert client.post(BOSS_URL + "/answers", json=request).status_code == 403
+    assert client.post(boss + "/answers", json=request | {"phase": 2}).status_code == 403
+    assert (
+        client.post(
+            boss + "/fix",
+            json={"tier": "expert", "receipt": start["receipt"], "files": {"main.tf": ""}},
+        ).status_code
+        == 403
+    )
+
+
 @pytest.mark.parametrize(
     "method,path,kwargs,status,code",
     [

@@ -1,0 +1,36 @@
+schema_version: 1
+id: L04
+chapter: 2
+title: Gatehouse
+story: The gatekeeper needs one secure entrance and permission to read one manifest, not the whole storehouse.
+goal: In one 10.42.0.0/16 VPC, allow only inbound TCP 443 from 10.42.1.0/24 using a separate rule. Trust only ec2.amazonaws.com to assume one role. Attach one role policy allowing only s3:GetObject on arn:aws:s3:::village-gate/manifest.json.
+concept_card: Network rules decide who can connect. A role's trust policy decides who may assume it; its permissions decide what that principal may do.
+concepts: [security groups, IAM trust, least privilege]
+starter_code: starter/main.tf
+fixtures: fixtures
+reference_solution: solution
+allowed_resources: [aws_vpc, aws_security_group, aws_security_group_rule, aws_iam_role, aws_iam_role_policy]
+resource_attributes:
+  aws_vpc: [cidr_block]
+  aws_security_group: [name, description, vpc_id]
+  aws_security_group_rule: [type, from_port, to_port, protocol, cidr_blocks, security_group_id]
+  aws_iam_role: [name, assume_role_policy]
+  aws_iam_role_policy: [name, role, policy]
+checks:
+  - {type: plan_resource, resource_type: aws_vpc, count: 1, attributes: {cidr_block: 10.42.0.0/16}}
+  - {type: plan_resource, resource_type: aws_security_group, count: 1}
+  - {type: plan_resource, resource_type: aws_security_group_rule, count: 1, attributes: {type: ingress, from_port: 443, to_port: 443, protocol: tcp, cidr_blocks: [10.42.1.0/24]}}
+  - {type: plan_resource, resource_type: aws_iam_role, count: 1}
+  - {type: plan_resource, resource_type: aws_iam_role_policy, count: 1}
+  - {type: plan_reference, resource_type: aws_security_group, attribute: vpc_id, target_type: aws_vpc, target_attribute: id}
+  - {type: plan_reference, resource_type: aws_security_group_rule, attribute: security_group_id, target_type: aws_security_group, target_attribute: id}
+  - {type: plan_reference, resource_type: aws_iam_role_policy, attribute: role, target_type: aws_iam_role, target_attribute: name}
+  - {type: iam_policy, resource_type: aws_iam_role, attribute: assume_role_policy, action: "sts:AssumeRole", service: ec2.amazonaws.com}
+  - {type: iam_policy, resource_type: aws_iam_role_policy, attribute: policy, action: "s3:GetObject", resource: "arn:aws:s3:::village-gate/manifest.json"}
+  - {type: plan_forbid_actions, actions: [delete, replace]}
+hints:
+  - Check the port range and who may reach it. The gate and the manifest need different kinds of permission.
+  - Attach the rule to the group's id and the policy to the role's name. Build policy JSON with jsonencode.
+  - Use policy version 2012-10-17. Trust one Service for sts:AssumeRole; grant one Action on the manifest's exact Resource ARN.
+tiers: {guided: commented_starter, standard: starter, expert: empty}
+trial: null

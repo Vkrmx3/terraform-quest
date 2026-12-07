@@ -42,12 +42,15 @@ def load_level(path: Path) -> dict:
         ):
             raise ValueError(f"{fixture}: expected named string inputs.")
         spec["variable_values"] = values
+    if "resource_attributes" in spec and set(spec["resource_attributes"]) != set(
+        spec["allowed_resources"]
+    ):
+        raise ValueError(f"{path}: every allowed resource needs its own attribute allowlist.")
     for check in spec["checks"]:
-        if (
-            check["type"] in {"plan_resource", "plan_output"}
-            and check["resource_type"] not in spec["allowed_resources"]
-        ):
+        if "resource_type" in check and check["resource_type"] not in spec["allowed_resources"]:
             raise ValueError(f"{path}: check uses a resource outside allowed_resources.")
+        if "target_type" in check and check["target_type"] not in spec["allowed_resources"]:
+            raise ValueError(f"{path}: reference target is outside allowed_resources.")
         for ref in check.get("bindings", {}).values():
             if not spec.get("variable_values") or (
                 ref.startswith("var.") and ref[4:] not in spec["variable_values"]

@@ -1,0 +1,3 @@
+typed-id: [checks, Wire aws_subnet.vpc_id directly]
+outside-vpc: [checks, subnet wholly inside]
+missing-junction: [checks, Expected 1 aws_route_table_association]

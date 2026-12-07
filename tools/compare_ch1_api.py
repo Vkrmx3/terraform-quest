@@ -1,8 +1,9 @@
-"""Compare the pre-placement Chapter 1 HTTP contract at two local Git revisions."""
+"""Compare existing Chapter 1 HTTP exchanges at two local Git revisions."""
 
 import hashlib
 import io
 import json
+import random
 import subprocess
 import sys
 import tempfile
@@ -11,7 +12,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 
-def responses(root):
+def responses(root, placement=False):
     sys.path.insert(0, str(root))
     from fastapi.testclient import TestClient
 
@@ -93,13 +94,46 @@ def responses(root):
         with api.app.state.grade_lock:
             post(submit, request, 409)
             post(base + "/fix", body | {"receipt": receipt, "files": files}, 409)
+        if placement:
+            quiz_responses(api, post)
         api.app.state.probe = {"passed": False, "stages": [{"message": "probe unavailable"}]}
         record("GET", "/health", 503)
         post(submit, request, 503)
     return rows
 
 
-def snapshot(revision):
+def quiz_responses(api, post):
+    from validator import placement
+
+    rng = random.Random(842)
+    start, answer = "/v1/placement/start", "/v1/placement/answer"
+    with (
+        patch.object(placement.secrets, "choice", rng.choice),
+        patch.object(placement.secrets, "SystemRandom", return_value=rng),
+        patch.object(
+            placement.secrets, "token_urlsafe", side_effect=lambda n: rng.randbytes(n).hex()
+        ),
+    ):
+        post(start, {"tier": "expert"}, 422)
+        post(answer, {"receipt": "missing", "choice": 0}, 409)
+        for hits in (0, 3, 6):
+            view = post(start, {})
+            for i in range(6):
+                q = view["question"]
+                private = api.app.state.placement.by_id[q["id"]]
+                key = q["choices"].index(private["choices"][private["answer"]])
+                body = {
+                    "receipt": view["receipt"],
+                    "choice": key if i < hits else (key + 1) % len(q["choices"]),
+                }
+                if i == 0:
+                    post(answer, body | {"choice": -1}, 422)
+                view = post(answer, body)
+                if i == 0:
+                    post(answer, body, 409)
+
+
+def snapshot(revision, flags):
     archive = subprocess.check_output(
         ["git", "archive", "--format=zip", revision, "validator", "levels", "tools/versions.toml"]
     )
@@ -107,17 +141,18 @@ def snapshot(revision):
         with zipfile.ZipFile(io.BytesIO(archive)) as files:
             files.extractall(root)
         return json.loads(
-            subprocess.check_output([sys.executable, "-I", __file__, "--snapshot", root])
+            subprocess.check_output([sys.executable, "-I", __file__, "--snapshot", root, *flags])
         )
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 3:
-        sys.exit("Usage: python -m tools.compare_ch1_api BASE_COMMIT TESTED_COMMIT")
+    flags = sys.argv[3:]
+    if len(sys.argv) < 3 or flags not in ([], ["--placement"]):
+        sys.exit("Usage: python -m tools.compare_ch1_api BASE_COMMIT TESTED_COMMIT [--placement]")
     if sys.argv[1] == "--snapshot":
-        print(json.dumps(responses(sys.argv[2])))
+        print(json.dumps(responses(sys.argv[2], bool(flags))))
     else:
-        before, after = (snapshot(ref) for ref in sys.argv[1:])
+        before, after = (snapshot(ref, flags) for ref in sys.argv[1:3])
         if before != after:
             changed = [a[:2] for a, b in zip(before, after, strict=False) if a != b]
             sys.exit(f"Changed HTTP exchanges: {changed}; counts: {len(before)}, {len(after)}")

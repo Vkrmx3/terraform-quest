@@ -1,0 +1,4 @@
+inline-rules: [safety, Nested ingress]
+key-in-note: [safety, AWS credential-shaped string]
+one-way: [checks, each group must receive HTTPS from the other]
+still-cycle: [plan, "Error: Cycle:"]

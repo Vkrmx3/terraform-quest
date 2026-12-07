@@ -75,7 +75,9 @@ def _validate(request: dict) -> dict:
     }
     variables = request.get("variable_values", {})
     try:
-        bindings = scan(files, request["allowed_resources"], variables)
+        bindings = scan(
+            files, request["allowed_resources"], variables, request.get("resource_attributes")
+        )
     except Rejected as exc:
         stage("safety", "fail", str(exc))
         return {"passed": False, "stages": stages}

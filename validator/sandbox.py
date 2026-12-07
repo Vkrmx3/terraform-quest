@@ -199,6 +199,8 @@ def submit(spec: dict, files: dict[str, str]) -> dict:
     }
     if "variable_values" in spec:
         request["variable_values"] = spec["variable_values"]
+    if "resource_attributes" in spec:
+        request["resource_attributes"] = spec["resource_attributes"]
     return run_worker(request)
 
 

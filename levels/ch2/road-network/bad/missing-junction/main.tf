@@ -1,0 +1,12 @@
+resource "aws_vpc" "roads" {
+  cidr_block = "10.42.0.0/16"
+}
+
+resource "aws_subnet" "lane" {
+  vpc_id     = aws_vpc.roads.id
+  cidr_block = "10.42.1.0/24"
+}
+
+resource "aws_route_table" "signs" {
+  vpc_id = aws_vpc.roads.id
+}

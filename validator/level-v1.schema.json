@@ -26,6 +26,8 @@
     "variable_fixture": {"const": "variables.tfvars.json"},
     "reference_solution": {"$ref": "#/$defs/text"},
     "allowed_resources": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/awsType"}},
+    "resource_attributes": {"type": "object", "minProperties": 1, "propertyNames": {"$ref": "#/$defs/awsType"},
+      "additionalProperties": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/text"}}},
     "checks": {"type": "array", "minItems": 1, "items": {"oneOf": [
       {
         "type": "object", "additionalProperties": false,
@@ -44,6 +46,27 @@
           "type": {"const": "plan_output"}, "name": {"$ref": "#/$defs/text"},
           "resource_type": {"$ref": "#/$defs/awsType"}, "attribute": {"$ref": "#/$defs/text"}
         }
+      },
+      {
+        "type": "object", "additionalProperties": false,
+        "required": ["type", "resource_type", "attribute", "target_type", "target_attribute"],
+        "properties": {"type": {"const": "plan_reference"}, "resource_type": {"$ref": "#/$defs/awsType"},
+          "attribute": {"$ref": "#/$defs/text"}, "target_type": {"$ref": "#/$defs/awsType"}, "target_attribute": {"$ref": "#/$defs/text"}}
+      },
+      {
+        "type": "object", "additionalProperties": false, "required": ["type", "prefix"],
+        "properties": {"type": {"const": "subnet_in_vpc"}, "prefix": {"type": "integer", "minimum": 0, "maximum": 32}}
+      },
+      {
+        "type": "object", "additionalProperties": false, "required": ["type"],
+        "properties": {"type": {"const": "reciprocal_rules"}}
+      },
+      {
+        "type": "object", "additionalProperties": false, "required": ["type", "resource_type", "attribute", "action"],
+        "oneOf": [{"required": ["service"]}, {"required": ["resource"]}],
+        "properties": {"type": {"const": "iam_policy"}, "resource_type": {"$ref": "#/$defs/awsType"},
+          "attribute": {"$ref": "#/$defs/text"}, "action": {"$ref": "#/$defs/text"},
+          "resource": {"$ref": "#/$defs/text"}, "service": {"$ref": "#/$defs/text"}}
       },
       {
         "type": "object", "additionalProperties": false, "required": ["type", "actions"],

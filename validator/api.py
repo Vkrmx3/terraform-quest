@@ -206,8 +206,10 @@ def summary(spec):
 
 
 @app.get("/v1/levels")
-def levels():
-    entries = [summary(spec) for _, spec in app.state.catalog.values()]
+def levels(chapter: int = 1):
+    entries = [
+        summary(spec) for _, spec in app.state.catalog.values() if spec["chapter"] == chapter
+    ]
     return sorted(entries, key=lambda e: (e["chapter"], e["kind"] == "boss", e["id"]))
 
 

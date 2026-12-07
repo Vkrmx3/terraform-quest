@@ -1,0 +1,58 @@
+schema_version: 1
+id: B02
+chapter: 2
+title: The Circular Gate
+story: The east and west wardens each wait for the other. The old crew also wrote a credential in the repair notes.
+goal: Place two security groups in one 10.42.0.0/16 VPC. Create two separate inbound TCP 443 rules, one from each group to the other. Remove the credential, keep the quest provider, and destroy nothing.
+concept_card: A rule can depend on two groups without either group depending on the rule. A comment is still part of a submitted file.
+concepts: [dependency cycles, separate rules, credential hygiene]
+starter_code: starter/main.tf
+fixtures: fixtures
+reference_solution: solution
+allowed_resources: [aws_vpc, aws_security_group, aws_security_group_rule]
+resource_attributes:
+  aws_vpc: [cidr_block]
+  aws_security_group: [name, description, vpc_id]
+  aws_security_group_rule: [type, from_port, to_port, protocol, security_group_id, source_security_group_id]
+checks:
+  - {type: plan_resource, resource_type: aws_vpc, count: 1, attributes: {cidr_block: 10.42.0.0/16}}
+  - {type: plan_resource, resource_type: aws_security_group, count: 2}
+  - {type: plan_resource, resource_type: aws_security_group_rule, count: 2, attributes: {type: ingress, from_port: 443, to_port: 443, protocol: tcp}}
+  - {type: plan_reference, resource_type: aws_security_group, attribute: vpc_id, target_type: aws_vpc, target_attribute: id}
+  - {type: reciprocal_rules}
+  - {type: plan_forbid_actions, actions: [delete, replace]}
+hints:
+  - Trace the arrows between the two groups. Check the repair notes as well as the HCL.
+  - Create both groups first. Let each separate rule refer to a destination group and a source group.
+  - Swap security_group_id and source_security_group_id on the second HTTPS rule. Remove the example credential entirely.
+tiers: {guided: commented_starter, standard: starter, expert: empty}
+trial: null
+boss:
+  symptom: Neither gate can be planned first.
+  log: |
+    A. Archived Terraform 1.9.8 diagnostic (credential-free copy of the old inline rules):
+
+    Error: Cycle: aws_security_group.west, aws_security_group.east
+
+    East's inline rule needs west.id; west's inline rule needs east.id.
+
+    B. Live safety scan of the crew's original notes:
+
+    Remove the AWS credential-shaped string. The quest supplies its provider.
+  evidence:
+    - prompt: "Page A: which objects appear in Terraform's cycle?"
+      choices: [The VPC and subnet, The two security groups, The IAM role and policy]
+      answer: 1
+    - prompt: "Page B: where did the scanner find the example credential?"
+      choices: [In the submitted repair notes, In an AWS account, In the installed provider]
+      answer: 0
+  causes:
+    - prompt: Why can't either original group be planned first?
+      choices: [Both use port 443, Both use one VPC, Each needs the other's ID]
+      answer: 2
+    - prompt: Which repair preserves access without rebuilding the cycle?
+      choices: [Paste fixed IDs, Separate rules from groups, Remove both rules]
+      answer: 1
+    - prompt: The quest supplies its provider. What belongs in the repair notes?
+      choices: [A real secret, No credential material, A different access key]
+      answer: 1

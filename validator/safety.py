@@ -9,6 +9,10 @@ from lark.exceptions import LarkError
 from .inputs import Rejected, check_files
 
 PURE_FUNCTIONS = {"format", "join", "lower", "replace", "trimspace", "upper"}
+AWS_KEY = re.compile(
+    r"(?<![A-Za-z0-9])(?:AKIA|ASIA)[A-Z0-9]{16}(?![A-Za-z0-9])"
+    r"|(?<![A-Za-z0-9/+])[A-Za-z0-9/+=]{40}(?![A-Za-z0-9/+])"
+)
 SIGNPOST_ATTRIBUTES = {
     "variable": {"type", "default", "description", "sensitive"},
     "output": {"value", "description", "sensitive"},
@@ -39,9 +43,9 @@ def literal(node) -> str | None:
     return "".join(parts)
 
 
-def check_call(call: Tree, files: dict[str, str]) -> None:
+def check_call(call: Tree, files: dict[str, str], policy_json: bool) -> None:
     name = str(call.children[0].children[0])
-    if name in PURE_FUNCTIONS:
+    if name in PURE_FUNCTIONS or (policy_json and name == "jsonencode"):
         return
     if name not in {"file", "templatefile"}:
         raise Rejected(f"Function {name}() is not allowed in this level.")
@@ -76,9 +80,14 @@ def traversal(expr: Tree) -> str:
 
 
 def check_hcl(
-    text: str, files: dict[str, str], allowed_resources: list[str], variables: Collection[str]
+    text: str,
+    files: dict[str, str],
+    allowed_resources: list[str],
+    variables: Collection[str],
+    resource_attributes: dict | None,
 ) -> dict:
     bindings = {}
+    policy_calls = set()
     body = parser().parse(text).children[0]
     for item in body.children:
         if item.data == "new_line_or_comment":
@@ -121,13 +130,22 @@ def check_hcl(
             name, expr = str(attribute.children[0].children[0]), attribute.children[-1]
             if kind == "resource" and name == "provider":
                 raise Rejected("Resource provider selection is locked to the quest AWS provider.")
+            if kind == "resource" and resource_attributes is not None:
+                if name not in resource_attributes.get(first, ()):
+                    raise Rejected(f"{first} attribute {name!r} is not needed for this quest.")
+                attrs[name] = traversal(expr)
+                if (first, name) in {
+                    ("aws_iam_role", "assume_role_policy"),
+                    ("aws_iam_role_policy", "policy"),
+                }:
+                    policy_calls.update(id(call) for call in expr.find_data("function_call"))
             if variables:
                 if kind in SIGNPOST_ATTRIBUTES and name not in SIGNPOST_ATTRIBUTES[kind]:
                     raise Rejected(f"{kind} attribute {name!r} is not needed for this quest.")
                 if kind == "variable" and name == "type" and traversal(expr) != "string":
                     raise Rejected("Quest input variables must have string type.")
                 attrs[name] = traversal(expr)
-        if variables and kind == "resource":
+        if (variables or resource_attributes is not None) and kind == "resource":
             bindings[f"{first}.{literal(labels[1])}"] = attrs
 
     for node in body.iter_subtrees():
@@ -139,19 +157,26 @@ def check_hcl(
             if "%{" in node.children[0] or node.children[0].type == "ESCAPED_INTERPOLATION":
                 raise Rejected("Template directives and escaped interpolations are not supported.")
         if node.data == "function_call":
-            check_call(node, files)
+            check_call(node, files, id(node) in policy_calls)
     return bindings
 
 
 def scan(
-    files: dict[str, str], allowed_resources: list[str], variables: Collection[str] = ()
+    files: dict[str, str],
+    allowed_resources: list[str],
+    variables: Collection[str] = (),
+    resource_attributes: dict | None = None,
 ) -> dict:
     check_files(files)
+    if any(AWS_KEY.search(text) for text in files.values()):
+        raise Rejected("Remove the AWS credential-shaped string. The quest supplies its provider.")
     bindings = {}
     for name, text in files.items():
         if name.endswith(".tf"):
             try:
-                bindings.update(check_hcl(text, files, allowed_resources, variables))
+                bindings.update(
+                    check_hcl(text, files, allowed_resources, variables, resource_attributes)
+                )
             except Rejected as exc:
                 raise Rejected(f"{name}: {exc}") from exc
             except (LarkError, RecursionError) as exc:
