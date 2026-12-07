@@ -766,6 +766,14 @@ The host was not controlled (74.3/70.0/59.9/61.8% CPU); this is evidence of
 lower client cost and observed grade times, not a guaranteed 14% speedup or
 an explanation for the original API-only tail.
 
+The final M7b routine run passed (257 tests, 119.39 s pytest). The release
+run at `3e9f683` did **not**: 307 passed, 21 failed, 38 min 40.148 s launcher
+wall. Those 21 tests encountered 24 actual grade deadlines (18 at/after `show`,
+6 during `plan`), including both old campaign grades and new trials. The
+client correctly withheld credit for infrastructure errors. See the per-grade
+diagnostics in `docs\measurements\M7b\release-summary.txt`. The release gate
+remains open; the client saving CPU does not guarantee a 30 s grade.
+
 ### Optional trials and saves
 
 One trial per chapter: the Signpost exports the resource's actual tag map;

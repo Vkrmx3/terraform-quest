@@ -1,0 +1,44 @@
+M7b release run (unelevated Windows, one invocation, no retries)
+Tested revision: 3e9f683922bc2ac0630d31849c021d055d4d912e
+Command from repo root: $env:QUEST_WHOLE_GAME='1'; $env:PYTEST_ADDOPTS='-s --durations=20'; .\tools\tasks.cmd test --all
+QUEST_TRIAL_PAIRS was unset. Output was redirected to a plain log.
+Preflight: 11.1% average host CPU, 3070 MiB minimum available RAM.
+Started: 2026-12-07T21:48:55.4832817Z
+Finished: 2026-12-07T22:27:36.1325146Z
+Launcher: 2320.147761 s; exit 1
+Pytest: 21 failed, 307 passed in 2314.98s (0:38:34)
+Raw log: m7b-full.log (79752 bytes)
+SHA-256: 4F5F19C0AB5E67E7FA2E196661021380E1E5E94F3D36ED6FC114D222591D3E3A
+
+Each row is one unexpected grade deadline, not necessarily a separate test.
+All rows reported a sandbox error instead of the expected grading result.
+The last command was interrupted except on line 93: show had finished,
+but the job as a whole exceeded its 30 s limit before returning a grade.
+Line numbers in the raw log distinguish original diagnostics from pytest
+reprinting a client's output.
+
+log_line,case,last_command,command_s,wall_s,peak_job_bytes
+28,Guided campaign B03,show,3.516,30.031,206295040
+42,Standard campaign L02,plan,18.687,30.109,172290048
+55,Expert campaign L01,plan,14.968,30.125,155844608
+66,L02 trial client base Apply,show,2.485,30.047,208560128
+90,L06 trial client bad,show,5.828,30.047,202498048
+93,L06 trial client reference,show,7.547,30.031,196108288
+107,L07 trial client bad,show,3.187,30.046,209846272
+110,L07 trial client reference,plan,10.906,30.047,202387456
+124,L09 trial client bad,plan,16.0,30.047,197500928
+127,L09 trial client reference,show,2.922,30.031,208470016
+143,L01 client restart setup,show,6.797,30.047,202584064
+860,L03 outside-vpc,show,4.078,30.031,199024640
+902,B03 no-description,show,5.406,30.047,212525056
+944,L06 missing-output,show,3.578,30.047,195792896
+986,B04 delete-only,show,9.656,30.063,191782912
+1028,B04 new-address,plan,17.375,30.062,207740928
+1070,B04 replace,show,6.219,30.078,197152768
+1112,L10 swapped-inputs,show,1.719,30.047,201748480
+1154,L10 unmapped,show,0.5,30.047,195223552
+1190,L02 trial API bad,show,5.141,30.047,195461120
+1229,L07 trial API bad,show,3.062,30.078,206340096
+1268,L09 trial API bad,show,6.969,30.078,199659520
+1307,L06 trial API reference,show,5.703,30.032,196022272
+1342,L07 trial API reference,plan,11.844,30.047,196268032
