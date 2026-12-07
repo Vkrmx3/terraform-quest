@@ -1,0 +1,25 @@
+{
+  "version": 4,
+  "terraform_version": "1.9.8",
+  "serial": 1,
+  "lineage": "322cac24-e20c-4cce-b55c-6e9b9bd4471b",
+  "outputs": {},
+  "resources": [{
+    "mode": "managed",
+    "type": "aws_s3_bucket",
+    "name": "records",
+    "provider": "provider[\"registry.terraform.io/hashicorp/aws\"]",
+    "instances": [{
+      "schema_version": 0,
+      "attributes": {
+        "id": "quest-archive-records",
+        "bucket": "quest-archive-records",
+        "acl": "private",
+        "force_destroy": false,
+        "tags": {},
+        "tags_all": {}
+      },
+      "sensitive_attributes": []
+    }]
+  }]
+}
