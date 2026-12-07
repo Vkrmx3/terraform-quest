@@ -46,10 +46,7 @@ func menu(data: Dictionary, chapter_done: bool) -> void:
 	%Kicker.text = "HARVEST VILLAGE  /  FIELD JOURNAL"
 	var first: bool = profile.placement.is_empty()
 	%Heading.text = "Welcome to Terraform Quest" if first else "Village settings"
-	%Intro.text = (
-		"Answer six questions to find your tier, or choose one below. "
-		+ "Your answers never change your XP."
-	)
+	%Intro.text = "Find your tier in six questions, or pick one below. The quiz never changes XP."
 	%Tier.select(Save.TIERS.find(profile.tier))
 	%Note.text = "Only Chapter 1 is playable. You can retake placement at any time."
 	if not first and profile.placement.source == "quiz":
@@ -108,10 +105,8 @@ func _request(action: String, body: Dictionary) -> void:
 	else:
 		following = response.data
 		page = "answered"
-		%Note.text = (
-			"Answer %d recorded. You chose: %s"
-			% [int(question.number), question.question.choices[selected]]
-		)
+		%Intro.text = "Answer %d recorded." % int(question.number)
+		%Note.text = "You chose: %s" % question.question.choices[selected]
 		%Primary.text = "See recommendation" if following.has("result") else "Next question"
 		_buttons()
 

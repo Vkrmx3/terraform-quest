@@ -38,6 +38,9 @@ func _check_layout() -> void:
 		var book: RichTextLabel = scroll.get_node("%Brief")
 		var notes: Control = scroll.get_node("%Workspace")
 		_check(book.size.y > notes.size.y, "casebook is smaller than the field notes")
+		if scroll.data.tier == "guided":
+			var hint: RichTextLabel = scroll.get_node("%HintText")
+			_check(not hint.get_v_scroll_bar().is_visible_in_tree(), "included hint is clipped")
 		print(
 			(
 				"Casebook/notes: %d/%d logical px; %d visible lines"

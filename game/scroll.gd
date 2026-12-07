@@ -78,7 +78,6 @@ func _controls() -> void:
 	var reading := quiz and not case_log.is_empty()
 	%Brief.size_flags_vertical = Control.SIZE_EXPAND_FILL if reading else Control.SIZE_FILL
 	%Workspace.size_flags_vertical = Control.SIZE_FILL if reading else Control.SIZE_EXPAND_FILL
-	%HintText.custom_minimum_size.y = 58 if reading else 80
 	%Output.custom_minimum_size.y = 54 if reading else 108
 	%Questions.visible = quiz
 	%Questions.set_locked(busy)

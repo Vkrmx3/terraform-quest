@@ -119,6 +119,6 @@ if __name__ == "__main__":
     else:
         before, after = (snapshot(ref) for ref in sys.argv[1:])
         if before != after:
-            changed = [a[:2] for a, b in zip(before, after) if a != b]
+            changed = [a[:2] for a, b in zip(before, after, strict=False) if a != b]
             sys.exit(f"Changed HTTP exchanges: {changed}; counts: {len(before)}, {len(after)}")
         print(f"{len(before)} identical requests and byte-identical HTTP status/body pairs.")
