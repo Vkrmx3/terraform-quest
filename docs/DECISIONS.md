@@ -338,3 +338,26 @@ This is not windowed/GPU memory or a kernel peak for the game. The full suite
 started with **660 MiB** available: **79 passed in 126.64 s**. All lint passed.
 No automated run submitted a passing Apply or completed L01 for the player.
 The human exit criterion and checklist are in the [M3 hand-off](../Claude%20outputs/report-M3.md).
+
+## M3-fix1: first playthrough fixes (2026-12-07)
+
+- The Scroll is an opaque panel over a dimmed village; both village HUD labels are
+  hidden until it closes. Keep the editor beside separate, labelled hint and result
+  panes. The brief and diagnostics scroll independently. Guided gets room for its
+  story and concept card; Standard and Expert give the extra height to the editor.
+  The rendered hint and failure text measured **16.54:1** against their backgrounds.
+- A floating Godot `CharacterBody2D` slides against static tree crowns and trunks,
+  the keeper, and the storehouse walls and roof. The roof collision follows its
+  ruined/rebuilt state. Clamp the whole character silhouette to the grass rectangle;
+  the road is scenery, not a movement restriction.
+- The developer-only `play --screenshots FOLDER` opens a real window. Inject a
+  fresh temporary save **before** the village enters the scene tree and disable
+  recording completions, not grading. A real passing plan can therefore display
+  the rebuild without recording L01 in memory or on disk. Save only Godot's
+  rendered viewport after drawing, not the Windows desktop. Publish PNGs only
+  after a successful run and do not overwrite existing output.
+- No version, API, or runner limit changed. The 35 s Uvicorn *shutdown* timeout
+  introduced in M3 is separate from the unchanged 30 s grading deadline.
+  Full suite: **80 passed in 100.97 s**. The
+  [fix report](../Claude%20outputs/report-M3-fix1.md) includes the exact API
+  diff, [window captures](captures/M3-fix1), and the still-pending human checks.
