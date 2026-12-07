@@ -6,9 +6,36 @@ from fastapi.testclient import TestClient
 from tools.probe_state import Trap
 from validator import sandbox
 from validator.api import app
+from validator.checks import check_plan, seed_identity
 from validator.inputs import Rejected, read_submission
 from validator.levels import LEVELS, find_level
 from validator.safety import scan
+
+
+def test_unchanged_state_alone_does_not_prove_the_resource_declares_its_bucket():
+    spec = find_level("L07")
+    address, bucket = seed_identity(spec["seed"])
+    obj = {"bucket": bucket, "id": bucket}
+    plan = {
+        "resource_changes": [
+            {
+                "address": address,
+                "change": {
+                    "actions": ["no-op"],
+                    "before": obj,
+                    "after": obj,
+                },
+            }
+        ]
+    }
+    declared = {"kind": "resource", "name": address}
+    assert (
+        "explicitly"
+        in check_plan(plan, spec["checks"], {"state": [declared]}, seed=spec["seed"])[0]
+    )
+    assert not check_plan(
+        plan, spec["checks"], {"state": [declared | {"bucket": bucket}]}, seed=spec["seed"]
+    )
 
 
 @pytest.mark.parametrize(

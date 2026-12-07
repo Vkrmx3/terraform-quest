@@ -291,12 +291,20 @@ def check_plan(
                 and changes[0]["address"] == address
                 and changes[0]["change"]["actions"] == ["no-op"]
                 and all(
-                    (changes[0]["change"].get(side) or {}).get("id") == bucket
+                    (changes[0]["change"].get(side) or {}).get(key) == bucket
                     for side in ("before", "after")
+                    for key in ("id", "bucket")
                 )
             ):
                 failures.append(
                     f"Keep {address} ({bucket}) unchanged: the seeded plan must show no-op, not create, replace or destroy."
+                )
+            elif not any(
+                r["kind"] == "resource" and r["name"] == address and r.get("bucket") == bucket
+                for r in bindings["state"]
+            ):
+                failures.append(
+                    f"Set bucket explicitly to {bucket}; do not rely on the saved name."
                 )
         elif check["type"] == "plan_forbid_actions":
             for resource in changes:
