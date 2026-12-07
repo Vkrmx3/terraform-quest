@@ -1,6 +1,6 @@
 # Terraform Quest: Architecture Plan
 
-Date: 2026-12-05 (revision 3: Windows only, no admin rights, no WSL, Docker or LocalStack; M1b closure task)
+Date: 2026-12-07 (revision 4: Windows only, no admin rights, no WSL, Docker or LocalStack; next task M2)
 
 ## Instructions for the coding assistant (start here)
 
@@ -8,7 +8,7 @@ You are my coding assistant for a project called "Terraform Quest". This file is
 
 **Where to read from.** Everything is on disk in this repository, and you read it directly. Do not ask me to paste anything. This plan is `Claude outputs\terraform-quest-plan.md`, and `docs\terraform-quest-plan.md` only points to it. Your own decisions and measurements are in `docs\DECISIONS.md`. Any later prompt from me may also arrive as a file in `Claude outputs\`; when I say "read the next task", open the newest `.md` file there that is not this plan. Re-read this file at the start of every milestone.
 
-**Status.** M0 and M1 are built. M1b (the Windows-native validator) is built and committed, but it is **not accepted**: `tools\tasks.cmd test` gave 41 passed and 7 failed, all seven as timeouts on a machine with only about 440 MiB of free memory. Passing real submissions took 15 to 22 s of the 30 s budget, which is too little headroom. A review of the code found the runner sound: it fails closed, and timeouts are never counted as correct rejections.
+**Status.** M0, M1 and M1b are built and accepted. M1b closed on unelevated Windows: `tools\tasks.cmd test --all` gave 49 passed, `lint` passed, AWS provider stays at 3.76.1, the CPU cap stays, and the separate `validate` command is removed (plan validates). A typical grade takes about 6 s and peaks near 195 MB of the 512 MB cap. These limits are fixed: 30 s, 512,000,000 bytes, 8 processes, 100,000 submitted bytes. Never change them; if you think one is wrong, show numbers and ask.
 
 **New hard constraints. They override anything else in this file or in the existing code.** Every player and every developer machine runs Windows, has no admin rights, and has no WSL2, Docker or Linux. Everything must install and run from a normal user folder: no installers that need elevation, no registry or PATH edits, no services, no firewall changes.
 
@@ -22,22 +22,28 @@ You are my coding assistant for a project called "Terraform Quest". This file is
 6. Use real AWS resource types with fake credentials. Docker and LocalStack are not available, so never depend on them. Never read my real AWS credentials or config. The game is fully local: no AWS account, no cloud deployment, no network calls during play.
 7. Pin versions (Terraform, AWS provider, Python, Godot) and say which you chose.
 8. Keep `docs/DECISIONS.md` up to date with every architectural decision you make.
+9. Read everything from disk in this repository; never ask me to paste anything.
 
-**Your next task: close M1b (speed and memory headroom, no new features)**
+**Task hand-off protocol (so work can run without me typing prompts)**
 
-Do not start M2. Do not change the 30 s deadline, the 512,000,000 byte memory cap, the process cap or any test expectation. If you think a limit is wrong, show me numbers and ask.
+- This section names exactly one current task with a **Task ID**. Re-read this file now and whenever it changes (check its modified time).
+- Before starting, look for `Claude outputs\report-<Task ID>.md`. If it exists, that task is already done: do nothing, say so in one line, and wait for this file to change.
+- If it does not exist, do the task. When you finish (or when you are blocked), write `Claude outputs\report-<Task ID>.md` containing: what you built, the commit hash, the exact test commands and their output, measurements, decisions, anything that failed or that you could not verify, and questions for me. Then stop. Do not start the next milestone yourself and do not edit the task section of this file: I review your report and write the next task.
+- A failing or unverified acceptance gate is reported as such. Never report a milestone as accepted unless every exit criterion was shown to pass.
 
-1. Record, per Terraform stage, elapsed time and peak job memory (the job's peak memory counter) and report both from `tools.measure`.
-2. Measure the level 1 reference with the separate `validate` stage removed (`plan` already validates). Keep the stage only if error messages for the bad cases get worse. Report before and after numbers.
-3. Run one diagnostic with the CPU hard cap switched off and report how much of the time it explains. The cap stays in the product.
-4. Mark the tests that run real Terraform as `slow`. `tools\tasks.cmd test` runs the fast set and `tools\tasks.cmd test --all` runs everything.
-5. Copy this plan into `docs\terraform-quest-plan.md` as the real file, not a pointer, and commit it.
-6. Judge a newer AWS provider only with your harness. Say how many of the planned levels cannot be taught on 3.76.1 (for example S3 versioning and encryption, which need separate resources from provider 4.0). Measure the last 4.x release the same way and report it. Keep 3.76.1 unless I decide otherwise.
-7. Update `docs\DECISIONS.md` with the numbers and what you changed.
+**Your current task. Task ID: M2. Local API**
 
-Exit criteria: `tools\tasks.cmd setup`, `test --all` and `lint` pass on this machine with no admin rights; if memory is low and tests still time out, say exactly which ones and what peak memory and time they showed, and do not call the milestone done.
+Implement milestone M2 from the plan: Local API.
 
-**When this is done:** stop, summarise the numbers and what you decided, show the test output, and wait for my next prompt. Use the milestone prompt template near the end of this file for later milestones.
+- FastAPI service bound to `127.0.0.1` only, started by a launch script (`tools\tasks.cmd serve`) from the repository, using only packages already pinned in `uv.lock` unless you tell me first. No admin rights, no service install, no firewall change.
+- Routes: list levels; get one level with its tier (Guided, Standard, Expert) controlling what starter code and hints are visible; submit a solution; get the next hint (three layers, never reveal a later layer early). Return the validator's stage results as JSON exactly as it produces them.
+- Submissions go through the existing Windows runner only. Reject oversize or malformed requests before they reach it. Allow one grading job at a time and answer busy requests with a clear error; never start a second job in parallel.
+- Do not add player progress or save files yet (M3). Never apply. Never change the validator limits.
+- Tests: fast tests for routes and error cases that do not run Terraform, plus `slow` tests that grade level 1's solution and its six bad cases through the API.
+
+Exit criterion: `curl` can fetch level 1, submit its reference solution and get a passing result, submit each bad case and get its expected failing stage, and `tools\tasks.cmd test --all` and `lint` pass on this Windows machine without admin rights.
+
+Record decisions and measurements in `docs/DECISIONS.md`, write `Claude outputs\report-M2.md` as described above, and stop. If memory is low and tests time out, report exactly which ones and do not call the milestone done.
 
 ## Vision and goals
 
@@ -304,8 +310,8 @@ Build a playable vertical slice first. Each milestone ends with something that r
 
 1. **M0, Repo and tooling. Done** (Linux and WSL2 version; replaced in M1b by the Windows task runner).
 2. **M1, Validator core. Done** (safety scan, plan stage, plan checks, level 1 with six bad cases). Its Linux sandbox is superseded by M1b.
-3. **M1b, Windows-native validator. Built, acceptance open.** Job Object runner, Windows tool setup without `just` or admin, provider version measurement, offline bundle option. Closure task: speed and memory headroom, with all tests passing. Exit: setup, test and lint pass on a Windows machine without admin rights, and the runner refuses to start without its limits.
-4. **M2, Local API.** FastAPI routes for levels, submissions and hints, serving tiers. Exit: `curl` can fetch level 1 and submit a solution.
+3. **M1b, Windows-native validator. Done and accepted** (49 tests pass, AWS 3.76.1, about 6 s per grade). Job Object runner, Windows tool setup without `just` or admin, provider version measurement, offline bundle option.
+4. **M2, Local API. Next.** FastAPI routes for levels, submissions and hints, serving tiers. Exit: `curl` can fetch level 1 and submit a solution.
 5. **M3, Godot slice.** One village scene, one NPC, the Scroll editor, plan and apply buttons, result panel and a save file, wired to the local API. Exit: a human can finish level 1 in the game.
 6. **M4, Chapter 1 complete.** Level 2 (widen the scan for variables, outputs and locals), the Phantom Bucket boss, placement quiz, tiers and the hint system. Exit: the 45-minute chapter 1 playthrough works on all three tiers.
 7. **M5, Chapters 2 and 3.** Levels 3 to 6 (widen the scan for nested blocks, local-only data sources and modules) and the Circular Gate and Broken Module bosses. Exit: every solution passes and every bad case fails in CI.
