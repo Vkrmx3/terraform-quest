@@ -3,8 +3,10 @@ id: L04
 chapter: 2
 title: Gatehouse
 story: The gatekeeper needs one secure entrance and permission to read one manifest, not the whole storehouse.
-goal: In one 10.42.0.0/16 VPC, allow only inbound TCP 443 from 10.42.1.0/24 using a separate rule. Trust only ec2.amazonaws.com to assume one role. Attach one role policy allowing only s3:GetObject on arn:aws:s3:::village-gate/manifest.json.
-concept_card: Network rules decide who can connect. A role's trust policy decides who may assume it; its permissions decide what that principal may do.
+goal: >-
+  In a 10.42.0.0/16 VPC, give one security group a separate rule for inbound TCP 443 only from 10.42.1.0/24.
+  Trust only ec2.amazonaws.com. Use 2012-10-17 policies; attach by role name and allow only s3:GetObject on arn:aws:s3:::village-gate/manifest.json
+concept_card: A trust policy says who can assume the role. Its permissions say what they can do.
 concepts: [security groups, IAM trust, least privilege]
 starter_code: starter/main.tf
 fixtures: fixtures

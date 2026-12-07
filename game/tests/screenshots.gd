@@ -34,6 +34,9 @@ func _check_layout() -> void:
 	for path in ["Pick", "Pager/Back", "Pager/Next"]:
 		controls.append(scroll.get_node("%Questions").get_node(path))
 	_check_controls(panel, controls)
+	if village.chapter == 2 and scroll.phase in [0, 3]:
+		var brief: RichTextLabel = scroll.get_node("%Brief")
+		_check(not brief.get_v_scroll_bar().is_visible_in_tree(), "Wiring quest goal is clipped")
 	if scroll.phase == 1 and not scroll.case_log.is_empty():
 		var book: RichTextLabel = scroll.get_node("%Brief")
 		var notes: Control = scroll.get_node("%Workspace")

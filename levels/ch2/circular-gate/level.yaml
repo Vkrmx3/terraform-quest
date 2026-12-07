@@ -31,13 +31,11 @@ boss:
   symptom: Neither gate can be planned first.
   log: |
     A. Archived Terraform 1.9.8 diagnostic (credential-free copy of the old inline rules):
-
     Error: Cycle: aws_security_group.west, aws_security_group.east
 
     East's inline rule needs west.id; west's inline rule needs east.id.
 
     B. Live safety scan of the crew's original notes:
-
     Remove the AWS credential-shaped string. The quest supplies its provider.
   evidence:
     - prompt: "Page A: which objects appear in Terraform's cycle?"

@@ -376,6 +376,13 @@ func _draw() -> void:
 	_person(player.position, Color("#78cbe7"))
 
 
+func _wiring_label(at: Vector2, text: String) -> void:
+	var font := ThemeDB.fallback_font
+	var top := at - Vector2(3, font.get_ascent(16))
+	draw_rect(Rect2(top, font.get_string_size(text) + Vector2(6, 0)), Color("#263b43"))
+	draw_string(font, at, text)
+
+
 func _draw_wiring() -> void:
 	var ink := Color("#263b43")
 	var brass := Color("#e5b767")
@@ -388,23 +395,23 @@ func _draw_wiring() -> void:
 		draw_line(Vector2(482, 227), Vector2(542, 246), lit, 5)
 	for dot in [Vector2(442, 227), Vector2(542, 209), Vector2(542, 246)]:
 		draw_circle(dot, 6, brass)
-	draw_string(ThemeDB.fallback_font, Vector2(426, 288), "Road Network")
+	_wiring_label(Vector2(426, 288), "Road Network")
 	_person(KEEPER, brass)
-	draw_string(ThemeDB.fallback_font, KEEPER + Vector2(20, -12), "Roadwright")
+	_wiring_label(KEEPER + Vector2(20, -12), "Roadwright")
 	if restored:
-		draw_string(ThemeDB.fallback_font, SIGN.position + Vector2(-2, -10), "Gatehouse")
+		_wiring_label(SIGN.position + Vector2(-2, -10), "Gatehouse")
 		draw_rect(SIGN, Color("#655d53"))
 		draw_rect(SIGN.grow(-5), ink)
 		for x in [782, 805, 828]:
 			draw_line(Vector2(x, 285), Vector2(x, 316), brass, 4)
 		draw_circle(Vector2(809, 300), 8, lit if sign_rebuilt else Color("#be816e"))
 		_person(ROAD_KEEPER, Color("#e18e6b"))
-		draw_string(ThemeDB.fallback_font, ROAD_KEEPER + Vector2(18, -12), "Gatekeeper")
+		_wiring_label(ROAD_KEEPER + Vector2(18, -12), "Gatekeeper")
 	if sign_rebuilt:
-		draw_string(ThemeDB.fallback_font, WELL.position + Vector2(-12, -10), "Circular Gate")
+		_wiring_label(WELL.position + Vector2(-12, -10), "Circular Gate")
 		draw_rect(WELL, ink)
 		for center in [Vector2(202, 291), Vector2(239, 291)]:
 			draw_circle(center, 16, brass)
 			draw_circle(center, 11, lit if boss_defeated else Color("#665473"))
 		_person(WELL_KEEPER, Color("#bc9bde"))
-		draw_string(ThemeDB.fallback_font, WELL_KEEPER + Vector2(18, -12), "West warden")
+		_wiring_label(WELL_KEEPER + Vector2(18, -12), "West warden")

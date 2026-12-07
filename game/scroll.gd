@@ -37,6 +37,8 @@ func _ready() -> void:
 	var colors := CodeHighlighter.new()
 	colors.symbol_color = Color("#e6eee9")
 	colors.member_variable_color = Color("#d8ece6")
+	colors.number_color = Color("#9ddbf0")
+	colors.function_color = Color("#acd9b3")
 	for keyword in ["resource", "variable", "locals", "output"]:
 		colors.add_keyword_color(keyword, Color("#70d8af"))
 	colors.add_color_region('"', '"', Color("#f1cf82"))
@@ -149,8 +151,9 @@ func display_level(content: Dictionary) -> void:
 	if data.tier == "guided":
 		lines.append(str(content.get("story", "")).strip_edges())
 		lines.append(str(content.get("concept_card", "")))
-	%Brief.custom_minimum_size.y = 132 if data.tier == "guided" else 60
+	var minimum := 132 if data.tier == "guided" else 60
 	%Brief.text = "\n".join(lines)
+	%Brief.custom_minimum_size.y = clampi(%Brief.get_content_height() + 16, minimum, 174)
 	%Editor.text = data.drafts.get(level_id, {}).get(data.tier, starter)
 	hints_left = int(content.get("hint_count", 0))
 	cursor = ""
