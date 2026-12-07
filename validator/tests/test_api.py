@@ -98,6 +98,52 @@ def boss_questions(phase):
     return [q["answer"] for q in BOSS["boss"]["evidence" if phase == 1 else "causes"]]
 
 
+@pytest.mark.parametrize(
+    ("hits", "expected_tier", "chapter"),
+    [([False] * 6, "guided", 1), ([True, False] * 3, "standard", 1), ([True] * 6, "expert", 3)],
+)
+def test_placement_adapts_without_repeating_or_returning_answers(
+    client, hits, expected_tier, chapter
+):
+    quiz = app.state.placement
+    bands = list(quiz.bank)
+    band, seen = 1, set()
+    view = client.post("/v1/placement/start", json={}).json()
+    for number, correct in enumerate(hits, 1):
+        question = view["question"]
+        assert view["number"] == number and view["total"] == 6
+        assert set(question) == {"id", "prompt", "choices"} and question["id"] not in seen
+        seen.add(question["id"])
+        private = quiz.by_id[question["id"]]
+        assert private in quiz.bank[bands[band]]
+        key = question["choices"].index(private["choices"][private["answer"]])
+        chosen = key if correct else (key + 1) % len(question["choices"])
+        reply = client.post(
+            "/v1/placement/answer", json={"receipt": view["receipt"], "choice": chosen}
+        )
+        assert reply.status_code == 200
+        view = reply.json()
+        band = min(2, max(0, band + (1 if correct else -1)))
+    assert view == {
+        "result": {
+            "recommended_tier": expected_tier,
+            "intended_chapter": chapter,
+            "starting_chapter": 1,
+        }
+    }
+
+
+def test_placement_rejects_replays_invalid_choices_and_client_selected_scores(client):
+    start, answer = "/v1/placement/start", "/v1/placement/answer"
+    assert client.post(start, json={"tier": "expert"}).status_code == 422
+    body = {"receipt": client.post(start, json={}).json()["receipt"], "choice": 0}
+    assert client.post(answer, json=body | {"choice": -1}).json()["code"] == "invalid_choice"
+    assert client.post(answer, json=body | {"hits": 6}).status_code == 422
+    assert client.post(answer, json=body | {"receipt": "x" * 1025}).status_code == 413
+    assert client.post(answer, json=body).status_code == 200
+    assert client.post(answer, json=body).json()["code"] == "quiz_expired"
+
+
 def boss_step(client, view, tier="standard", choices=None):
     phase = view["phase"]
     body = {

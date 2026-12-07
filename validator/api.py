@@ -19,6 +19,7 @@ from starlette.exceptions import HTTPException
 from . import sandbox
 from .inputs import MAX_BYTES, Rejected, TooLarge, check_files
 from .levels import LEVELS, load_level
+from .placement import Placement
 
 HOST, PORT = "127.0.0.1", 8765
 # A single submitted byte can occupy six bytes in JSON (e.g. \u0009).
@@ -52,6 +53,15 @@ class Answers(Body):
 class Repair(Body):
     receipt: str
     files: dict[str, str]
+
+
+class QuizStart(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+
+class QuizAnswer(QuizStart):
+    receipt: str
+    choice: int
 
 
 def problem(status, code, message):
@@ -114,6 +124,7 @@ async def lifespan(app):
     app.state.catalog = catalog
     app.state.hint_key = secrets.token_bytes(32)
     app.state.grade_lock = Lock()
+    app.state.placement = Placement()
     with (sandbox.ROOT / "tools" / "versions.toml").open("rb") as f:
         pins = tomllib.load(f)
     app.state.versions = {k: pins[k]["version"] for k in ("terraform", "aws")}
@@ -162,6 +173,23 @@ def ready():
 def health():
     ready()
     return {"versions": app.state.versions, "runner": "ready"}
+
+
+@app.post("/v1/placement/start")
+def quiz_start(_: Annotated[QuizStart, Depends(json_body(QuizStart, 1024))]):
+    return app.state.placement.start()
+
+
+@app.post("/v1/placement/answer")
+def quiz_answer(body: Annotated[QuizAnswer, Depends(json_body(QuizAnswer, 1024))]):
+    try:
+        return app.state.placement.answer(body.receipt, body.choice)
+    except KeyError as exc:
+        raise problem(
+            409, "quiz_expired", "This question is no longer active. Restart the quiz."
+        ) from exc
+    except ValueError as exc:
+        raise problem(422, "invalid_choice", str(exc)) from exc
 
 
 def level_entry(level_id):

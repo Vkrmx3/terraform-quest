@@ -1,0 +1,87 @@
+easy:
+  - id: p01
+    prompt: You just opened a Terraform configuration in a fresh directory. Which command installs its declared providers?
+    choices: [terraform plan, terraform init, terraform fmt]
+    answer: 1
+  - id: p02
+    prompt: Which command previews proposed infrastructure changes without applying them?
+    choices: [terraform apply, terraform output, terraform plan]
+    answer: 2
+  - id: p03
+    prompt: Outside this game, what does applying a saved Terraform plan do?
+    choices: [Attempts the changes in that plan, Formats the HCL source, Only prints the differences]
+    answer: 0
+  - id: p04
+    prompt: In a resource declaration, which label specifies the kind of object Terraform manages?
+    choices: [The second label, The first label, The file name]
+    answer: 1
+  - id: p05
+    prompt: Which block declares a named input that a caller can supply?
+    choices: [output, locals, variable]
+    answer: 2
+  - id: p06
+    prompt: Which block exposes a named result from a Terraform module?
+    choices: [output, provider, variable]
+    answer: 0
+  - id: p07
+    prompt: What is Terraform state primarily used for?
+    choices: [Installing the CLI, Mapping managed objects to their addresses, Formatting source files]
+    answer: 1
+standard:
+  - id: p08
+    prompt: In resource "aws_s3_bucket" "harvest", what does harvest name?
+    choices: [The AWS account, The installed provider version, The resource inside its module]
+    answer: 2
+  - id: p09
+    prompt: How does an expression read an input declared as variable "bucket_name"?
+    choices: [var.bucket_name, local.bucket_name, output.bucket_name]
+    answer: 0
+  - id: p10
+    prompt: An output must report the planned name of aws_s3_bucket.hut. Which expression reads its bucket attribute?
+    choices: ['"aws_s3_bucket.hut.bucket"', aws_s3_bucket.hut.bucket, var.hut]
+    answer: 1
+  - id: p11
+    prompt: A resource has count = 3. Which numeric indices identify its instances?
+    choices: ['1, 2 and 3', 'Only index 3', '0, 1 and 2']
+    answer: 2
+  - id: p12
+    prompt: A child module exposes output "url". How does its caller read it from module "site"?
+    choices: [module.site.url, var.site.url, output.site.url]
+    answer: 0
+  - id: p13
+    prompt: An argument reads another resource's attribute. How does Terraform normally learn the ordering?
+    choices: [From alphabetical file order, From the expression reference, From the editor line number]
+    answer: 1
+  - id: p14
+    prompt: Which expression reads labels defined inside a locals block?
+    choices: [locals.labels, var.labels, local.labels]
+    answer: 2
+hard:
+  - id: p15
+    prompt: A for_each map loses key east but keeps west unchanged. Which instance address remains stable?
+    choices: ['The instance keyed by "west"', 'Only index 0', 'Neither address']
+    answer: 0
+  - id: p16
+    prompt: A resource uses count and reads a list by count.index. What can removing the first list element change?
+    choices: [The provider source address, Which values belong to the remaining indices, The HCL variable name]
+    answer: 1
+  - id: p17
+    prompt: When must the keys of a resource's for_each map be known?
+    choices: [Only when output is printed, Only after all resources are created, Before Terraform performs remote actions]
+    answer: 2
+  - id: p18
+    prompt: One resource must wait for another's behavior, but cannot reference a value from it. What expresses that dependency?
+    choices: [depends_on, A later line in the file, A shared resource label]
+    answer: 0
+  - id: p19
+    prompt: What does removing an object's binding with terraform state rm do by itself?
+    choices: [Destroys the remote object, Makes Terraform forget the binding without destroying the object, Creates a replacement immediately]
+    answer: 1
+  - id: p20
+    prompt: Two calls to the same module source have different call labels. How are their resources addressed?
+    choices: [They share a single address, By source file line only, Under their separate module call addresses]
+    answer: 2
+  - id: p21
+    prompt: A for_each resource uses a map. Which expression identifies the current instance's map key inside its block?
+    choices: [each.key, count.index, each.index]
+    answer: 0
