@@ -1,9 +1,10 @@
 # Terraform Quest
 
-Rebuild the Storehouse and Signpost Square by planning real AWS S3 buckets on your Windows PC.
-There is no AWS account, cloud deployment, emulator or `apply`. The same plan-only
-grader is available from the village Scroll, the command line and the local HTTP
-API. Chapter 1 has two village levels and a debugging boss, the Phantom Bucket.
+Rebuild two village districts by planning real AWS resources on your Windows PC.
+Foundations teaches S3, variables and debugging; Wiring adds VPC references,
+security groups and least-privilege IAM. Each chapter has two levels and a boss.
+The village Scroll, CLI and loopback API share one offline grader. No AWS account,
+cloud deployment, emulator or `terraform apply`.
 
 ## Set up on Windows
 
@@ -19,7 +20,7 @@ tools\tasks.cmd lint
 ```
 
 `test` runs fast checks, including the headless game, static rejections and Windows job enforcement.
-`test --all` also plays the quiz, both levels, boss and ending against the real
+`test --all` also plays the quiz, four levels, both bosses and both endings against the real
 local checker on all three tiers. Separate game processes check that a replay
 pays no extra XP and the restored landmarks, tier, XP and drafts survive a restart.
 These tests never use the player's save.
@@ -48,7 +49,7 @@ This mode does not contact a package index, GitHub or HashiCorp. Missing files a
 checksum mismatches are errors, never a reason to fall back to downloading. Tests,
 lint and submissions do not perform installation.
 
-## Play Chapter 1
+## Play the village
 
 Close any standalone `serve`, then run `.\tools\tasks.cmd play` in PowerShell.
 The launcher owns the loopback socket, waits for a healthy checker, and opens
@@ -56,8 +57,10 @@ the village. Closing the game stops its checker. An occupied port is an error;
 the launcher never takes over or stops an existing server.
 
 On first visit, take the six-question placement quiz or pick a tier yourself.
-Only Chapter 1 is playable. An Expert recommendation remembers Chapter 3 for
-later; **Settings** lets you retake placement or change tier without losing progress.
+Everyone enters Foundations. An Expert recommendation records Chapter 3 for
+later and immediately unlocks **Travel: Wiring**, even if you pick another tier.
+Otherwise, defeat the Phantom Bucket to unlock travel. **Settings** lets you
+retake placement or change tier without losing XP, drafts or unlocked chapters.
 
 Walk with arrows or WASD to the gold-coated keeper. Press **E** to talk, then
 **E** again to open the Scroll. Choose a tier, edit `main.tf`, and **Plan** to
@@ -81,11 +84,20 @@ Expert must press **Plan: collect evidence** and has no hints. Changing tiers or
 reopening the boss restarts the investigation but preserves that tier's repair
 draft. Only **Repair the well** with a passing plan records the defeat. The
 chapter summary shows what you learned, remaining XP and hints requested.
-You can reopen the summary from Settings.
+You can reopen the current district's summary from Settings.
 
-Godot saves placement, tier, XP, hints, drafts and completed levels under
+In **Chapter 2: Wiring**, meet the Roadwright at the central junction map.
+Wire a VPC, subnet and route table by reference. The eastern Gatekeeper then
+needs a single HTTPS entrance and a role that can read exactly one manifest.
+Finally, meet the West warden at the **Circular Gate**. Diagnose the two
+security groups' dependency cycle and the credential in the repair notes;
+separate the rules and remove the credential before choosing **Repair the gate**.
+Never paste real credentials into the Scroll.
+
+Godot saves unlocked chapters, current district, placement, tier, XP, hints, drafts and completions under
 `user://saves` (normally the game's folder under `%APPDATA%\Godot\app_userdata`).
-Older profiles keep their progress and start with zero XP; their past reward tiers are unknown.
+Version 2 profiles keep their exact XP and placement; v1 profiles without a
+reward history start at zero XP. Both keep progress and unlock Wiring if eligible.
 **Restore starter** resets only the current tier's draft. For a headless launcher
 check without your save, use `.\tools\tasks.cmd play --headless-smoke`.
 
@@ -93,7 +105,9 @@ For developer screenshots, run `.\tools\tasks.cmd play --screenshots "D:\Quest c
 with a **new or empty** output folder. This opens a real Godot window and captures
 only the game: placement, XP, all three keepers, boss casebooks and failures at
 four window sizes, rebuilt landmarks and the chapter ending. Progress is
-displayed in memory; no save is written.
+displayed in memory; no save is written. Add `--chapter 2` to walk and capture
+Wiring instead. Use `docs\captures\full\M5a` for the ignored full gallery; only
+named key frames belong in Git.
 For first-grade timing, run `.\tools\tasks.cmd play --grade-timing B01` or
 `L02`. Each fresh launcher measures three previews and records no completions.
 
@@ -106,6 +120,7 @@ or player progress. In a second terminal:
 ```bat
 curl.exe --noproxy "*" http://127.0.0.1:8765/health
 curl.exe --noproxy "*" http://127.0.0.1:8765/v1/levels
+curl.exe --noproxy "*" "http://127.0.0.1:8765/v1/levels?chapter=2"
 curl.exe --noproxy "*" "http://127.0.0.1:8765/v1/levels/L01?tier=guided"
 ```
 
@@ -131,13 +146,15 @@ and a zero-based `choice` to `/v1/placement/answer`. Each receipt advances
 once. After six answers the response contains the recommendation, intended
 chapter and playable starting chapter. Neither route returns the answer key.
 
-For `B01`, the ordinary level route returns the tier's starting view. Expert
+The default catalog remains Chapter 1; `?chapter=2` lists Wiring. For `B01`
+and `B02`, the ordinary level route returns the tier's starting view. Expert
 collects the archived log with `POST /v1/bosses/B01/evidence` and its `tier`.
 Send the phase's `receipt`, `tier`, `phase` and zero-based `answers` array to
 `POST /v1/bosses/B01/answers`. A correct set unlocks only the next phase; an
 incorrect set returns no answer key. With the phase-3 receipt, post `tier`,
 `receipt` and `files` to `/v1/bosses/B01/fix` for the regular plan-only grade.
-The general submission route cannot skip the investigation.
+The same routes accept `B02` in place of `B01`. Receipts are not interchangeable
+between bosses, phases or tiers. The general submission route cannot skip the investigation.
 
 To reproduce the live acceptance check against the running server, execute
 `.\.tools\python\python.exe -m tools.curl_l01`. It uses Windows `curl.exe` for

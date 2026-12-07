@@ -524,3 +524,60 @@ runner limit, pin, old API route or existing quest content changed. The 93
 pre-placement HTTP exchanges compared byte-for-byte; unelevated setup, lint
 and all **174 tests** passed. See the [M4c hand-off](../Claude%20outputs/report-M4c.md)
 and the [46 inspected game frames](captures/M4c).
+
+## M5a: Wiring
+
+The Road Network grades four direct links, not provider-generated IDs. Match
+the submitted HCL traversal to the plan's configuration references and to a
+surviving managed target. Separately check the known VPC and subnet CIDRs:
+an in-range string does not prove a dependency, and a dependency does not
+prove containment. The optional schema-v1 `resource_attributes` maps each
+allowed type to exactly the flat attributes it may use. No nested blocks,
+modules, extra providers or data sources were added.
+
+The Gatehouse separates ingress from the security group. Grade the *planned*
+IAM trust and permission documents, not the spelling or formatting of their
+HCL. Only `aws_iam_role.assume_role_policy` and `aws_iam_role_policy.policy`
+opt into `jsonencode`; inner calls are still checked. Require one EC2 service
+principal and `sts:AssumeRole`, or one `s3:GetObject` on the exact manifest.
+The Circular Gate reuses both answer phases and the repair route unchanged.
+Its two separate HTTPS rules must connect the two distinct groups in opposite
+directions. The credential-free archived inline fixture produced the real
+Terraform cycle; the intact broken starter is rejected earlier by the scanner.
+The casebook labels these as separate observations.
+
+Scan all submitted file contents before HCL parsing, even unused text and
+comments. Reject recognizable `AKIA`/`ASIA` ID tokens and standalone
+40-character secret-shaped tokens without echoing them. A shape match is
+not proof that a credential is real; unrelated tokens can match. This is
+not protection against arbitrary credential types, encoded or assembled
+values. Real credentials do not belong in this game. All credential fixtures
+use AWS's public documentation examples only.
+
+Save v3 records unlocked chapters and the current district. Migrate v1's
+unknown rewards as before; preserve v2's exact XP, hints, placement, drafts
+and completions. A B01 defeat or an intended placement chapter of at least
+2 opens travel, independent of the current tier. Retakes do not revoke an
+unlock. Returning to a district restores its own landmarks and colliders.
+Travel is explicit: taking the quiz or pressing Apply never moves the player
+out of the current scene. The map, eastern Gatehouse and western Circular
+Gate share the original village footprint, Scroll, boss engine and XP rules.
+
+Unqualified `GET /v1/levels` retains the Chapter 1 bytes; `?chapter=2`
+discovers Wiring. The compatibility driver can also compare placement with
+`--placement`; only its two isolated archive processes get deterministic
+choice order and receipts. No production randomness, worker pin, endpoint,
+job or input limit changed. Measure each new fixture twice through the API
+with `python -m tools.measure_wiring`; the first grade uses a fresh process,
+not a flushed Windows cache. Keep full new galleries under the ignored
+`docs/captures/full/`; select named key frames without rewriting history.
+
+The 30 first/repeat fixture grades peaked at **14.344 s** and **209,719,296
+committed bytes** (not the same observation). No fixture crossed 20 s.
+Separate full-client runs ended at **87 XP / 4 requests**, **132 / 4** and
+**180 / 0**. Inspection of the first window capture showed dark port numbers
+in the repair editor and white keeper labels crossing the light road. Use
+light numeric syntax coloring and dark map nameplates. The final gallery
+checks the actual quest brief fits, in addition to the control rectangles.
+See the [M5a hand-off](../Claude%20outputs/report-M5a.md) for all 15 timing
+pairs, six-grade client totals, exact API change and remaining human checks.

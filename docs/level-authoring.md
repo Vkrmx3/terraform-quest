@@ -10,6 +10,7 @@ validates YAML against it locally. A level directory contains:
 | `goal`, `concept_card` | Optional public text. Give Expert players a self-contained goal and Guided players a short explanation. Older specs fall back to `story` and `concepts` respectively. |
 | `starter_code`, `fixtures`, `reference_solution` | Relative paths to the starter file, fixture directory and solution directory. Fixtures are empty for L01. |
 | `allowed_resources` | Explicit allowlist of AWS resource types for this quest. |
+| `resource_attributes` | Optional map from every allowed type to its permitted flat attributes. Wiring levels opt in; an absent attribute is rejected. |
 | `variable_fixture` | Optional `variables.tfvars.json` inside `fixtures`. A nonempty object of named string inputs opts the level into the Signpost declaration policy. No such opt-in for L01. |
 | `checks` | Ordered typed checks, evaluated against `terraform show -json`. |
 | `hints`, `tiers`, `trial` | Three hints in increasing detail, the guided/standard/expert starter policies, and an optional trial. These are content, not progress records. |
@@ -27,6 +28,21 @@ Combine the latter with `attributes.tags` so a local must supply the actual tag
 map. The `plan_output` check names an output and a resource type/attribute.
 Terraform's `output_changes` must have the known value of that planned attribute,
 and the output configuration must reference it; a matching literal is not enough.
+
+For Wiring, `plan_reference` checks a direct HCL traversal **and** the matching
+configuration reference to a surviving managed target; the target's ID need
+not be known. `subnet_in_vpc` compares known IPv4 networks and the required
+subnet prefix. `iam_policy` decodes the planned JSON and requires one exact
+Allow statement for the specified action and service or resource. `reciprocal_rules`
+checks two opposite source/destination edges between distinct groups. Pair
+these checks with counts, exact ports/protocol and the no-destroy check.
+Only the two IAM policy attributes accept `jsonencode`. Separate rule resources
+avoid allowing nested blocks, and no data source is needed.
+
+All levels reject visible AWS credential-shaped strings in every submitted
+text file, including comments and auxiliary assets. Use only AWS's published
+example credentials in teaching fixtures. Do not copy real keys into fixtures
+or reports; a shape check is not a general secret detector.
 
 The Signpost policy allows flat `variable`, `locals`, `output` and allowlisted
 resource blocks. The only input names are the fixture keys. `type` (string),
