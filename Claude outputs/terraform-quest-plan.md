@@ -1,6 +1,6 @@
 # Terraform Quest: Architecture Plan
 
-Date: 2026-12-07 (revision 6: Windows only, no admin rights, no WSL, Docker or LocalStack; next task M7b-r1)
+Date: 2026-12-07 (revision 6: Windows only, no admin rights, no WSL, Docker or LocalStack; next task M7b-r2)
 
 ## Instructions for the coding assistant (start here)
 
@@ -32,21 +32,19 @@ You are my coding assistant for a project called "Terraform Quest". This file is
 - **Who writes what.** Only the reviewer (the Claude chat) writes the **current task** section of this file. You write only `report-<Task ID>.md`. A review verdict, if one is written, goes in `review-<Task ID>.md` in this folder, never in this file. Before any write to a shared file, re-read it first so you do not overwrite a change made since you last read it.
 - A failing or unverified acceptance gate is reported as such. Never report a milestone as accepted unless every exit criterion was shown to pass.
 
-**Your current task. Task ID: M7b-r1. Wall-clock limit change, then the release gate**
+**Your current task. Task ID: M7b-r2. The single release run at 60 s, on the real shared host**
 
-Reviewer note on `report-M7b.md`: the trials, the label fix, the six frames and the profile are good work and I accept them as built (453 identical API exchanges; the Veteran trial is optional and pays 5 XP once; the profile honestly rules out copying and slow disks and does not blame antivirus without evidence). The release gate failed for one reason only: 21 tests hit the 30 s wall-clock deadline (307 of 328 passed). Normal grades now take 12 to 19 s on this shared, 50 to 70% busy host, which leaves too little margin for a busy or slower player machine.
+Reviewer note on `report-M7b-r1.md`: the 60 s change is accepted as built. I re-read `winjob.py` (`SECONDS = 60`, `MEMORY = 512_000_000`, `PROCESSES = 8`) and `versions.toml` (AWS 3.76.1); one deadline for the whole grade; clients wait 70 s and the server 65 s for shutdown, so the game cannot give up before the checker; the deadline kill test runs at the real default with no test switch; lint passes; routine `test` 257 passed in 119 s; 530 identical wire exchanges. Your stop at the idle gate was correct.
 
-**Owner decision.** I recommended raising the per-grade wall-clock limit from 30 s to 60 s, with every other limit unchanged, and put that to the owner. His reply, by voice on 2026-12-08, was "Go with the next step." I am recording that as his approval of my recommendation, in his words, and not as a detailed specification. **Only the wall-clock limit changes, from 30 s to 60 s.** The 512,000,000 byte aggregate job memory, 8 processes, one-CPU hard cap, 100,000 submitted bytes, kill-on-close, fail-closed behaviour, every pin and every safety scan stay exactly as they are. If you find that 60 s alone would be insufficient or that anything else would have to change, stop and report with numbers; do not change anything else.
+I am changing the **gate**, not any product limit. The 2 GB free-memory gate was my own conservative choice. A grade peaks near 210 MB of the 512 MB cap, and this shared host will not reliably free more than about 1.5 GB. Since the purpose of this run is to find out whether 60 s survives real, busy conditions, a busy host is a legitimate test, as long as the load is measured and reported. **New gate: at least 1.2 GB available and no other test or build of yours running. CPU load is recorded, not gated.**
 
-Do only this, in order:
+Do only this:
 
-1. **Change the limit and find every place that assumes 30 s:** `validator\winjob.py` (`SECONDS`), any worker or API deadline, the Godot HTTP request timeout (it must be longer than the server deadline, with a margin, or the game gives up before the checker does), user-facing text that says 30 seconds, tests that assert the old value or message, and the docs. Record the change, the evidence (the profile and the 21 failures), the owner's words and the unchanged limits in `docs\DECISIONS.md`.
-2. **Keep the deadline test honest.** The test that proves a worker and its child are killed at the deadline must still prove it at the new value, without adding a way to weaken the production limit.
-3. **Prove nothing else changed:** `tools\tasks.cmd lint`; `tools\tasks.cmd test` (fast gate, report its time); the byte-identical API comparison against `3e9f683` (expected: no wire difference, or the exact lines if a limit appears in a response).
-4. **Run `test --all` once, to the end, no fail-fast, no retry,** with `PYTEST_ADDOPTS` set to just `-s --durations=20`, on a host that passes the idle gate (at least 2 GB free, CPU not persistently above 30% before you start). Report the exit code, the time, the number of grades over 30 s and over 45 s, and every failure. If anything fails, report its stage and do not weaken any check.
-5. If the idle gate fails, stop and report the numbers. Do not wait for me.
-
-Write `Claude outputs\report-M7b-r1.md` as the hand-off protocol says, say plainly what you could not verify, and stop. Do not start M7c.
+1. Check the gate (five samples as before). If it fails at 1.2 GB, stop and report the numbers; do not wait for me.
+2. Start one background host sampler for the whole run: available memory, total CPU and, if you can do it read-only, the number of processes above 10% CPU other than yours, every 15 s, written to a CSV. No other user's process contents.
+3. Run **once, to the end, no fail-fast, no retry, no changes to anything while it runs:** `$env:QUEST_WHOLE_GAME='1'; $env:PYTEST_ADDOPTS='-s --durations=20'; .\tools\tasks.cmd test --all`.
+4. Report: exit code; wall time; passed and failed counts; **every grade time you can recover, with the count over 30 s, over 45 s and over 60 s**; every failure with its stage and message; and the sampler's median and worst available memory and CPU while the slowest five grades were running. If anything fails on the deadline, say so plainly; do not weaken a check and do not raise any limit.
+5. Do not start M7c. Write `Claude outputs\report-M7b-r2.md` as the hand-off protocol says and stop.
 
 ## Vision and goals
 
