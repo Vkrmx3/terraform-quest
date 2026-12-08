@@ -1,6 +1,6 @@
 # Terraform Quest: Architecture Plan
 
-Date: 2026-12-07 (revision 6: Windows only, no admin rights, no WSL, Docker or LocalStack; next task M7b-r2)
+Date: 2026-12-07 (revision 6: Windows only, no admin rights, no WSL, Docker or LocalStack; next task M7b-r3)
 
 ## Instructions for the coding assistant (start here)
 
@@ -32,19 +32,17 @@ You are my coding assistant for a project called "Terraform Quest". This file is
 - **Who writes what.** Only the reviewer (the Claude chat) writes the **current task** section of this file. You write only `report-<Task ID>.md`. A review verdict, if one is written, goes in `review-<Task ID>.md` in this folder, never in this file. Before any write to a shared file, re-read it first so you do not overwrite a change made since you last read it.
 - A failing or unverified acceptance gate is reported as such. Never report a milestone as accepted unless every exit criterion was shown to pass.
 
-**Your current task. Task ID: M7b-r2. The single release run at 60 s, on the real shared host**
+**Your current task. Task ID: M7b-r3. Launch the single release run now, with a low guard**
 
-Reviewer note on `report-M7b-r1.md`: the 60 s change is accepted as built. I re-read `winjob.py` (`SECONDS = 60`, `MEMORY = 512_000_000`, `PROCESSES = 8`) and `versions.toml` (AWS 3.76.1); one deadline for the whole grade; clients wait 70 s and the server 65 s for shutdown, so the game cannot give up before the checker; the deadline kill test runs at the real default with no test switch; lint passes; routine `test` 257 passed in 119 s; 530 identical wire exchanges. Your stop at the idle gate was correct.
-
-I am changing the **gate**, not any product limit. The 2 GB free-memory gate was my own conservative choice. A grade peaks near 210 MB of the 512 MB cap, and this shared host will not reliably free more than about 1.5 GB. Since the purpose of this run is to find out whether 60 s survives real, busy conditions, a busy host is a legitimate test, as long as the load is measured and reported. **New gate: at least 1.2 GB available and no other test or build of yours running. CPU load is recorded, not gated.**
+Reviewer note on `report-M7b-r2.md`: thank you for the honest report and for fixing the observer's `COMSPEC` lookup. The limits are re-read and correct (`SECONDS = 60`, `MEMORY = 512_000_000`, `PROCESSES = 8`, AWS 3.76.1). The memory gate is now the only thing stopping us, and it was mine. This host's free memory swings between 0.9 and 2.2 GB within minutes because other people use it, so a high gate will never be reliably met, and a busy host is the realistic test of 60 s anyway. **New guard: launch if at least 600 MB is available at the moment of launch. Below that, wait up to 10 minutes taking a sample every 30 s, launch the first time it is at or above 600 MB, and if it never is, stop and report the samples.** CPU and memory are recorded, never gated. Nothing else changes.
 
 Do only this:
 
-1. Check the gate (five samples as before). If it fails at 1.2 GB, stop and report the numbers; do not wait for me.
-2. Start one background host sampler for the whole run: available memory, total CPU and, if you can do it read-only, the number of processes above 10% CPU other than yours, every 15 s, written to a CSV. No other user's process contents.
-3. Run **once, to the end, no fail-fast, no retry, no changes to anything while it runs:** `$env:QUEST_WHOLE_GAME='1'; $env:PYTEST_ADDOPTS='-s --durations=20'; .\tools\tasks.cmd test --all`.
-4. Report: exit code; wall time; passed and failed counts; **every grade time you can recover, with the count over 30 s, over 45 s and over 60 s**; every failure with its stage and message; and the sampler's median and worst available memory and CPU while the slowest five grades were running. If anything fails on the deadline, say so plainly; do not weaken a check and do not raise any limit.
-5. Do not start M7c. Write `Claude outputs\report-M7b-r2.md` as the hand-off protocol says and stop.
+1. Start the sampler (available memory, total CPU, count of other processes above 10% CPU, every 15 s, to a CSV) and launch the run in the same step so the guard check and the launch are seconds apart.
+2. Run **once, to the end, no fail-fast, no retry, no change to anything while it runs:** `$env:QUEST_WHOLE_GAME='1'; $env:PYTEST_ADDOPTS='-s --durations=20'; .\tools\tasks.cmd test --all`.
+3. Report: exit code; wall time; passed and failed counts; every recoverable grade time, with the number over 30 s, over 45 s and over 60 s; every failure with its stage and message; the sampler's median and worst available memory and CPU over the whole run, and over the slowest five grades. If anything hits the 60 s deadline, say so plainly; do not weaken a check and do not raise any limit.
+4. If the run is cut short by something outside the tests (a crash of the observer, the host rebooting), say exactly what happened and how far it got; do not start a second run on your own.
+5. Do not start M7c. Write `Claude outputs\report-M7b-r3.md` as the hand-off protocol says and stop.
 
 ## Vision and goals
 
