@@ -13,6 +13,7 @@ import pytest
 from tools import play
 from validator.inputs import read_submission
 from validator.levels import LEVELS, load_level
+from validator.winjob import SECONDS
 
 
 def memory_bytes(process):
@@ -90,7 +91,15 @@ def test_fresh_profile_completes_scale_state_production_and_standard_full_path(
         profile = Path(temp)
         (profile / "cases.json").write_text(json.dumps(play.chapter_cases()), encoding="utf-8")
         route = ["whole-game"] if os.getenv("QUEST_WHOLE_GAME") == "1" else []
-        engine(profile, "chapter_run", "Disposable chapter run complete.", 600, tier, *route)
+        # Up to fifteen grades and the Archives fixture viewer, plus the game interactions.
+        engine(
+            profile,
+            "chapter_run",
+            "Disposable chapter run complete.",
+            16 * SECONDS + 120,
+            tier,
+            *route,
+        )
         if tier == "standard":
             assert_campaign_references(json.loads((profile / "reference-grades.json").read_bytes()))
 
@@ -151,8 +160,13 @@ def test_launcher_leaves_an_existing_listener_alone(monkeypatch):
 def test_veteran_trials_actual_scroll_and_save(tmp_path, level):
     (tmp_path / "cases.json").write_text(json.dumps(play.trial_test_data()), encoding="utf-8")
     with play.checker():
+        timeout = 5 * SECONDS + 90 if level == "L02" else 240
         engine(
-            tmp_path, "trial_run", "Veteran trials verified; disposable profile only.", 240, level
+            tmp_path,
+            "trial_run",
+            "Veteran trials verified; disposable profile only.",
+            timeout,
+            level,
         )
 
 
@@ -181,8 +195,8 @@ def test_l01_passing_apply_survives_a_game_restart(tmp_path):
             ),
             encoding="utf-8",
         )
-        engine(profile, "reload", "L01 recorded in disposable profile", 85, "finish")
-        engine(profile, "reload", "L01 restored from disk", 175, "reload")
+        engine(profile, "reload", "L01 recorded in disposable profile", 2 * SECONDS + 25, "finish")
+        engine(profile, "reload", "L01 restored from disk", 5 * SECONDS + 25, "reload")
         engine(profile, "reload", "B01 defeated and restored from disk", 25, "verify-boss")
 
 
@@ -195,7 +209,7 @@ def test_real_grades_from_headless_godot_scroll(tmp_path):
     }
     (tmp_path / "cases.json").write_text(json.dumps(cases), encoding="utf-8")
     with play.checker():
-        ws, private, samples = engine(tmp_path, "real_grades", "M3 E2E:", 95)
+        ws, private, samples = engine(tmp_path, "real_grades", "M3 E2E:", 2 * SECONDS + 35)
     assert samples and ws and private
     print(
         f"Godot during grades: max working set {ws} bytes; private commit {private} bytes ({samples} samples)."

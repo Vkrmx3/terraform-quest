@@ -1,6 +1,7 @@
 import _winapi
 import os
 import sys
+import time
 
 import pytest
 
@@ -9,12 +10,11 @@ from validator.inputs import Rejected, read_submission
 from validator.sandbox import prepare, read_timings, workspace
 
 
-def limited(script, cwd, seconds=winjob.SECONDS, *, usage=None):
+def limited(script, cwd, *, usage=None):
     return winjob.run_limited(
         [sys.executable, "-I", "-S", "-c", script],
         cwd,
         {"SystemRoot": os.environ["SystemRoot"]},
-        timeout=seconds,
         usage=usage,
     )
 
@@ -29,29 +29,35 @@ def test_setup_or_assignment_failure_never_executes_a_worker(tmp_path, monkeypat
 
 def test_deadline_kills_a_worker_and_its_existing_child(tmp_path):
     script = (
-        "import json, pathlib, subprocess, sys, time\n"
-        "p = subprocess.Popen([sys.executable, '-I', '-S', '-c', 'import time; time.sleep(35)'])\n"
-        "pathlib.Path('child.txt').write_text(str(p.pid))\n"
+        "import json, os, pathlib, subprocess, sys, time\n"
+        "p = subprocess.Popen([sys.executable, '-I', '-S', '-c', 'import time; time.sleep(90)'])\n"
+        "pathlib.Path('pids.txt').write_text(f'{os.getpid()} {p.pid}')\n"
         "event = {'stage':'plan','started_at':time.monotonic()}\n"
         "pathlib.Path('timings.jsonl').write_text(json.dumps(event)+'\\n{\"stage\":')\n"
-        "time.sleep(35)"
+        "time.sleep(90)"
     )
     usage = {}
+    start = time.monotonic()
     with pytest.raises(winjob.LimitError, match="deadline"):
-        limited(script, tmp_path, 8, usage=usage)
+        limited(script, tmp_path, usage=usage)
+    elapsed = usage["stopped_at"] - start
+    assert 60 <= elapsed < 75
     (row,) = read_timings(tmp_path, usage)
     assert row["stage"] == "plan" and row["interrupted"] and row["elapsed_s"] > 0
     assert 0 < row["peak_job_bytes"] == usage["peak_job_bytes"]
-    pid = int((tmp_path / "child.txt").read_text())
-    try:
-        handle = _winapi.OpenProcess(0x100000, False, pid)  # SYNCHRONIZE
-    except OSError as exc:
-        assert exc.winerror == 87  # process already gone
-    else:
+    worker, child = map(int, (tmp_path / "pids.txt").read_text().split())
+    assert worker != child
+    for pid in (worker, child):
         try:
-            assert _winapi.WaitForSingleObject(handle, 1000) == _winapi.WAIT_OBJECT_0
-        finally:
-            _winapi.CloseHandle(handle)
+            handle = _winapi.OpenProcess(0x100000, False, pid)  # SYNCHRONIZE
+        except OSError as exc:
+            assert exc.winerror == 87  # process already gone
+        else:
+            try:
+                assert _winapi.WaitForSingleObject(handle, 1000) == _winapi.WAIT_OBJECT_0
+            finally:
+                _winapi.CloseHandle(handle)
+    print(f"Default deadline stopped the worker and child in {elapsed:.3f} s.")
 
 
 def test_memory_limit_terminates_the_job_without_touching_large_allocations(tmp_path):

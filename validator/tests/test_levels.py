@@ -11,6 +11,7 @@ from tools.play import trial_cases
 from validator.api import app
 from validator.inputs import Rejected, read_submission, uses_modules
 from validator.levels import LEVELS, load_level
+from validator.winjob import SECONDS
 
 
 def cases():
@@ -130,10 +131,11 @@ def test_cli_accepts_a_different_solution_with_a_format_warning(tmp_path):
         [sys.executable, "-m", "validator", "L01", str(tmp_path)],
         capture_output=True,
         text=True,
-        timeout=40,
+        timeout=SECONDS + 10,
     )
     assert run.returncode == 0, run.stdout + run.stderr
     result = json.loads(run.stdout)
+    print(f"L01 CLI alternative: {result['elapsed_s']} grading s")
     assert result["passed"] and any(
         s["name"] == "fmt" and s["status"] == "warn" for s in result["stages"]
     )

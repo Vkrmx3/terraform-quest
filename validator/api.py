@@ -441,6 +441,8 @@ def job_slot():
 def local_server():
     import uvicorn
 
+    from .winjob import SECONDS
+
     return uvicorn.Server(
         uvicorn.Config(
             app,
@@ -450,7 +452,7 @@ def local_server():
             proxy_headers=False,
             ws="none",
             access_log=False,
-            timeout_graceful_shutdown=35,
+            timeout_graceful_shutdown=SECONDS + 5,
         )
     )
 

@@ -38,6 +38,12 @@ func _open(keeper: Vector2, level: String) -> bool:
 func _submit(source: Variant) -> bool:
 	BossRun.fill_editor(scroll, source)
 	var grade: Dictionary = await scroll.grade(true)
+	if grade.has("elapsed_s"):
+		var last: Dictionary = grade.stages[-1]
+		print(
+			"%s %s: %s/%s, %.3f grading s"
+			% [tier, scroll.level_id, last.name, last.status, float(grade.elapsed_s)]
+		)
 	if not grade.get("passed", false) or grade.stages[-1].name != "checks":
 		printerr(tier, " ", scroll.level_id, ": ", scroll.get_node("%Output").text)
 		return false
@@ -48,7 +54,6 @@ func _submit(source: Variant) -> bool:
 		if scroll.level_id == "L08":
 			submitted["lock-answer.txt"] = str(scroll.get_node("%LockPick").selected - 1)
 		reference_runs[scroll.level_id] = {"files": submitted, "grade": grade}
-	print("%s %s: checks/pass, %.3f grading s" % [tier, scroll.level_id, float(grade.elapsed_s)])
 	return true
 
 

@@ -8,6 +8,7 @@ import yaml
 
 from validator.inputs import read_submission
 from validator.levels import LEVELS, load_level
+from validator.winjob import SECONDS
 
 
 def curl(path, payload=None):
@@ -20,7 +21,7 @@ def curl(path, payload=None):
         "--show-error",
         "--fail",
         "--max-time",
-        "40",
+        str(SECONDS + 10),
     ]
     if payload is not None:
         args += ["--header", "Content-Type: application/json", "--data-binary", "@-"]

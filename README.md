@@ -231,8 +231,9 @@ names the last Terraform command when available. `validate` is a logical step
 performed by `plan` except in Archives and Vault: those run an explicit
 `terraform validate` and Vault never plans. The `timings` array contains
 only commands that started, their seconds and the cumulative job peak in bytes.
-On a PC under memory or disk
-pressure, retry with spare capacity rather than extending the 30-second limit.
+Each submission has one **60-second wall-clock limit** for all stages together.
+If a grade times out, retry when the PC is less busy; the game waits up to
+70 seconds so it can display the checker's result.
 
 See the [current plan](Claude%20outputs/terraform-quest-plan.md), [pins, measurements and decisions](docs/DECISIONS.md)
 and [level authoring guide](docs/level-authoring.md).

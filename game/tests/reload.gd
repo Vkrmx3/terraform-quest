@@ -9,6 +9,13 @@ func _initialize() -> void:
 	call_deferred("_run")
 
 
+func _grade(scroll, apply: bool) -> Dictionary:
+	var result: Dictionary = await scroll.grade(apply)
+	if result.has("elapsed_s"):
+		print("Restart test %s: %.3f grading s" % [scroll.level_id, float(result.elapsed_s)])
+	return result
+
+
 func _finish(village, cases: Dictionary) -> bool:
 	var scroll = village.scroll
 	await scroll.open()
@@ -22,7 +29,7 @@ func _finish(village, cases: Dictionary) -> bool:
 	var editor: CodeEdit = scroll.get_node("%Editor")
 	editor.text = cases.draft
 	editor.text_changed.emit()
-	var grade: Dictionary = await scroll.grade(true)
+	var grade: Dictionary = await _grade(scroll, true)
 	if not grade.get("passed", false):
 		printerr(scroll.get_node("%Output").text)
 		return false
@@ -34,7 +41,7 @@ func _finish(village, cases: Dictionary) -> bool:
 	):
 		return false
 	await scroll.open()
-	var repeat: Dictionary = await scroll.grade(true)
+	var repeat: Dictionary = await _grade(scroll, true)
 	return repeat.get("passed", false) and village.save.load_data().xp == 15
 
 
@@ -68,7 +75,7 @@ func _restore_sign(village, cases: Dictionary) -> bool:
 		return false
 	editor.text = cases.signpost
 	editor.text_changed.emit()
-	var grade: Dictionary = await scroll.grade(false)
+	var grade: Dictionary = await _grade(scroll, false)
 	if not grade.get("passed", false) or grade.stages[-1].name != "checks":
 		printerr(scroll.get_node("%Output").text)
 		return false
@@ -84,7 +91,7 @@ func _restore_sign(village, cases: Dictionary) -> bool:
 		or village.save.load_data().drafts.L01.standard != cases.draft
 	):
 		return false
-	grade = await scroll.grade(true)
+	grade = await _grade(scroll, true)
 	return grade.get("passed", false) and village.sign_rebuilt
 
 
@@ -107,16 +114,16 @@ func _fight(village, boss: Dictionary) -> bool:
 	for choices in boss.choices:
 		if not await BossRun.answer(scroll, choices):
 			return false
-	var bad: Dictionary = await scroll.grade(true)
+	var bad: Dictionary = await _grade(scroll, true)
 	if bad.get("passed", true) or bad.stages[-1].name != "safety" or village.boss_defeated:
 		return false
 	var editor: CodeEdit = scroll.get_node("%Editor")
 	editor.text = boss.reference
 	editor.text_changed.emit()
-	var preview: Dictionary = await scroll.grade(false)
+	var preview: Dictionary = await _grade(scroll, false)
 	if not preview.get("passed", false) or village.save.load_data().completed != ["L01", "L02"]:
 		return false
-	var grade: Dictionary = await scroll.grade(true)
+	var grade: Dictionary = await _grade(scroll, true)
 	if not grade.get("passed", false) or not village.boss_defeated:
 		return false
 	print(

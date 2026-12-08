@@ -16,6 +16,7 @@ from validator.api import HOST, PORT, local_server
 from validator.inputs import CHILD_FILE, read_submission, uses_modules
 from validator.levels import LEVELS, load_level
 from validator.placement import Placement
+from validator.winjob import SECONDS
 
 ROOT = Path(__file__).resolve().parents[1]
 GAME = ROOT / "game"
@@ -41,7 +42,7 @@ def checker():
         thread = threading.Thread(target=server.run, kwargs={"sockets": [listener]}, daemon=True)
         thread.start()
         try:
-            deadline = time.monotonic() + 40
+            deadline = time.monotonic() + SECONDS + 10
             while thread.is_alive() and time.monotonic() < deadline:
                 if server.started:
                     conn = http.client.HTTPConnection(HOST, PORT, timeout=2)
@@ -61,7 +62,7 @@ def checker():
             yield
         finally:
             server.should_exit = True
-            thread.join(40)
+            thread.join(SECONDS + 10)
             if thread.is_alive():
                 server.force_exit = True
                 raise RuntimeError("The checker did not finish its shutdown before the deadline.")
@@ -157,14 +158,20 @@ def play(smoke=False, screenshots=None, grade_timing=None, chapter=1, trial_scre
             )
             (Path(temp) / "timing.json").write_text(json.dumps(cases | {"level": grade_timing}))
             args += ["--headless", "--script", "res://tests/grade_timing.gd", "--", temp]
-            marker, timeout = b"Fresh-launch grade timings complete; no level recorded.", 120
+            marker, timeout = (
+                b"Fresh-launch grade timings complete; no level recorded.",
+                3 * SECONDS + 30,
+            )
         elif screenshots is not None:
             frames = Path(temp) / "frames"
             frames.mkdir()
             if trial_screenshots is None:
                 cases = chapter_cases()
                 args += ["--script", "res://tests/screenshots.gd", "--", temp, str(chapter)]
-                marker, timeout = b"Window captures complete; disposable profile only.", 300
+                marker, timeout = (
+                    b"Window captures complete; disposable profile only.",
+                    8 * SECONDS + 60,
+                )
             else:
                 cases = trial_test_data(choices=True)
                 args += ["--script", "res://tests/trial_run.gd", "--", temp]

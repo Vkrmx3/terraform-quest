@@ -1,5 +1,8 @@
 # Terraform Quest: Architecture Plan
 
+> Historical M3 snapshot. Use the [current reviewer plan](../Claude%20outputs/terraform-quest-plan.md)
+> for assignments and limits. Its 60-second grading deadline supersedes the 30 seconds below.
+
 Date: 2026-12-07 (revision 5: Windows only, no admin rights, no WSL, Docker or LocalStack; next task M3)
 
 ## Instructions for the coding assistant (start here)

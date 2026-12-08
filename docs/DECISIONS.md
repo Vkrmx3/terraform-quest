@@ -2,7 +2,8 @@
 
 The M0/M1 sections below are historical. **M1b supersedes the Linux runner, the
 `just` bootstrap and the proposed LocalStack/full mode.** The current target is native
-x64 Windows without elevation.
+x64 Windows without elevation. M7b-r1 supersedes the historical 30-second
+wall-clock limit below; other Windows limits are unchanged.
 
 ## M0: the reproducible lite toolchain
 
@@ -793,3 +794,24 @@ districts or change the 15-quest ending count. Version 4 gains optional
 `trials`, `trial_drafts` and `trial_hints`; absent fields default empty.
 Drafts and purchased hint depths are per trial and tier. On reopening, replay
 already-earned layers for fresh checker receipts without charging twice.
+
+## M7b-r1: one 60-second wall-clock budget per grade
+
+The M7b 40-grade profile recorded round medians of 11.921-18.750 s and a
+29.156 s maximum. The subsequent release run had 21 failing tests from 24
+real grade deadlines: 18 at or after `show`, six during `plan`. A busy PC
+could reject a valid solution before the grader produced an answer.
+On 2026-12-08 the reviewer recommended 60 s rather than 30 s. The owner
+replied **"Go with the next step."** This is approval of that specific
+recommendation, not a request to change other limits.
+
+The 60 s applies to the whole submission; preparing its workspace consumes
+part of the same budget. No player, API, or environment timeout override.
+Allow 70 s for Godot and curl to receive a result, and 65 s for graceful
+server shutdown with a grade in flight. Test and gallery watchdogs allow
+for their sequential grades; they do not grant any one grade more time.
+
+Unchanged: 512,000,000 bytes aggregate job commit, eight processes, one
+CPU's throughput, 100,000 submitted bytes, kill-on-close and fail-closed
+assignment. The HCL scan, offline plan-only grading and all pins remain in
+force. Earlier reports and measurements retain the limits used at the time.

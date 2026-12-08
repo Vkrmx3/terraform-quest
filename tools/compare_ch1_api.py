@@ -12,7 +12,9 @@ from pathlib import Path
 from unittest.mock import patch
 
 
-def responses(root, placement=False, wiring=False, scale=False, state=False, production=False):
+def responses(
+    root, placement=False, wiring=False, scale=False, state=False, production=False, trials=False
+):
     sys.path.insert(0, str(root))
     from fastapi.testclient import TestClient
 
@@ -109,6 +111,21 @@ def responses(root, placement=False, wiring=False, scale=False, state=False, pro
             multi = files | {"modules/bucket/main.tf": "# child"}
             post(submit, {"level_id": "L10", "files": multi})
             post(submit, {"level_id": "L09", "files": multi}, 422)
+        if trials:
+            base = "/v1/trials"
+            for level in record("GET", base)["levels"]:
+                url = f"{base}/{level}"
+                for tier in tiers:
+                    body = {"tier": tier}
+                    record("GET", f"{url}?tier={tier}")
+                    post(url + "/submissions", body | {"files": files})
+                    if tier == "expert":
+                        post(url + "/hints", body, 403)
+                    else:
+                        for _ in range(3):
+                            body["cursor"] = post(url + "/hints", body)["cursor"]
+                        post(url + "/hints", body, 409)
+            record("GET", base + "/L01", 404)
         busy_fixes = []
         for level in (i for i in ids if i.startswith("B")):
             base = "/v1/bosses/" + level
@@ -198,27 +215,31 @@ def snapshot(revision, flags):
 
 if __name__ == "__main__":
     flags = sys.argv[3:]
-    if len(sys.argv) < 3 or flags not in (
+    scopes = [
         [],
         ["--placement"],
         ["--wiring"],
         ["--scale"],
         ["--state"],
         ["--production"],
-    ):
+        ["--trials"],
+    ]
+    if len(sys.argv) < 3 or flags not in scopes:
         sys.exit(
-            "Usage: python -m tools.compare_ch1_api BASE_COMMIT TESTED_COMMIT [--placement|--wiring|--scale|--state|--production]"
+            "Usage: python -m tools.compare_ch1_api BASE_COMMIT TESTED_COMMIT [--placement|--wiring|--scale|--state|--production|--trials]"
         )
     if sys.argv[1] == "--snapshot":
+        scope = scopes.index(flags)
         print(
             json.dumps(
                 responses(
                     sys.argv[2],
-                    bool(flags),
-                    flags in (["--wiring"], ["--scale"], ["--state"], ["--production"]),
-                    flags in (["--scale"], ["--state"], ["--production"]),
-                    flags in (["--state"], ["--production"]),
-                    flags == ["--production"],
+                    placement=scope >= 1,
+                    wiring=scope >= 2,
+                    scale=scope >= 3,
+                    state=scope >= 4,
+                    production=scope >= 5,
+                    trials=scope >= 6,
                 )
             )
         )

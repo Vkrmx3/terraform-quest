@@ -8,7 +8,7 @@ var in_flight := false
 
 
 func _ready() -> void:
-	timeout = 40
+	timeout = 70  # The checker has 60 seconds; allow time to return its diagnostic.
 	max_redirects = 0
 	body_size_limit = 512 * 1024
 

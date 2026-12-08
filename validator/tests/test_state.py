@@ -206,6 +206,7 @@ def test_real_disabled_backend_never_calls_the_endpoint_or_proxy(monkeypatch):
             grade = sandbox.submit(
                 find_level("L08"), read_submission(LEVELS / "ch4/vault/solution")
             )
+            print(f"L08 backend endpoint test: {grade.get('elapsed_s')} grading s")
             assert grade["passed"], grade
             assert [t["stage"] for t in grade["timings"]] == ["fmt", "init", "validate"]
             assert trap.connections == 0
