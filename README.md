@@ -10,9 +10,16 @@ Each chapter has two levels and a boss.
 The village Scroll, CLI and loopback API share one offline grader. No AWS account,
 cloud deployment, emulator or `terraform apply`.
 
+**Release status:** The [last full local run](Claude%20outputs/report-M7b-r3.md)
+finished with 318 tests passing and 10 failing. All 10 stopped before grading
+because the checker port (`127.0.0.1:8765`) was in use. None of the 73 grades
+that ran reached the 60-second limit; a full campaign run is still unverified
+on this revision.
+
 ## Set up on Windows
 
 Use an ordinary user account on **x64 Windows 10/11**, in a writable local folder.
+Clone the repository or extract **Code > Download ZIP** into that folder.
 The user's temp volume must support directory junctions (normally NTFS). From the
 repository root in Command Prompt:
 
