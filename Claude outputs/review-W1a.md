@@ -1,0 +1,7 @@
+# Review of W1a: ACCEPTED
+
+Checked against the task: Godot frozen under `legacy\godot` with tag `godot-final`, and the Python tests no longer launch it; Node 24.24.0 pinned with SHA-256 and installed without admin; TypeScript, Vite 7 and CodeMirror 6 with a small HCL mode (no official one exists); the checker serves the page additively (`validator\web.py`, three added lines in `api.py`) and 530 API exchanges are byte-identical to the baseline; limits and pins unchanged (60 s, 512,000,000 B, 8 processes, AWS 3.76.1); real browser grades on all three tiers (max 17.3 s); bundle 106 KB gzipped (target 350 KB); I opened three of the eight frames myself (01 map at 960x640, 04 L01 diagnostic at 1152x648, 06 map at 390x844); the other five I did not open and rely on the agent's description of them. The map, the L01 diagnostic panel and the 390 px layout look like a finished product, not a test harness.
+
+Nits, none blocking: the diagnostic prefix reads "validate:" although the separate validate stage was removed (it is Terraform's own error class; keep it but make sure the wording cannot be mistaken for a stage); the Standard tier shows the first hint by default (confirm that matches the tier table in the plan in W1b).
+
+Not verified by me: the other five frames, and the agent's test runs (I read the report, I did not rerun anything). Not verified by the agent (its own list): no human playthrough, no phone, no other browser, no static host or Codespace. Next: W1b.
