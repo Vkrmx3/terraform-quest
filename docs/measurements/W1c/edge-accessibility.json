@@ -1,0 +1,134 @@
+[
+  {
+    "state": "busy real L01 Apply",
+    "ordinary": {
+      "reduce": false,
+      "playing": [
+        "survey"
+      ],
+      "spinner": "survey"
+    },
+    "reduced": {
+      "reduce": true,
+      "playing": [],
+      "spinner": "none"
+    }
+  },
+  {
+    "state": "claimed map",
+    "ordinary": {
+      "reduce": false,
+      "playing": [
+        "claim-in"
+      ],
+      "spinner": null
+    },
+    "reduced": {
+      "reduce": true,
+      "playing": [],
+      "spinner": null
+    }
+  },
+  {
+    "state": "partially claimed atlas",
+    "size": {
+      "width": 1152,
+      "height": 648
+    },
+    "fractionOfCoastBoundingBoxBehindButton": [
+      0.15522172465872702,
+      0.1050887022577162,
+      0.08929138543555136,
+      0.07823326597079634,
+      0.15213103005768414
+    ]
+  },
+  {
+    "state": "partially claimed atlas",
+    "size": {
+      "width": 960,
+      "height": 640
+    },
+    "fractionOfCoastBoundingBoxBehindButton": [
+      0.17567045088912914,
+      0.12420051701342692,
+      0.11524447630773586,
+      0.09051604275355377,
+      0.17253156654570206
+    ]
+  },
+  {
+    "state": "partially claimed atlas",
+    "size": {
+      "width": 390,
+      "height": 844
+    },
+    "fractionOfCoastBoundingBoxBehindButton": [
+      0.29592549884176633,
+      0.2247709909060772,
+      0.2085629520809137,
+      0.1544803047874075,
+      0.2910322544773704
+    ]
+  },
+  {
+    "state": "complete atlas",
+    "size": {
+      "width": 1152,
+      "height": 648
+    },
+    "fractionOfCoastBoundingBoxBehindButton": [
+      0.15522172465872702,
+      0.1050887022577162,
+      0.09196705359600117,
+      0.0919530092406287,
+      0.15213103005768414
+    ]
+  },
+  {
+    "state": "complete atlas",
+    "size": {
+      "width": 960,
+      "height": 640
+    },
+    "fractionOfCoastBoundingBoxBehindButton": [
+      0.17567045088912914,
+      0.12420051701342692,
+      0.11869784389096019,
+      0.11867399729054846,
+      0.17253156654570206
+    ]
+  },
+  {
+    "state": "complete atlas",
+    "size": {
+      "width": 390,
+      "height": 844
+    },
+    "fractionOfCoastBoundingBoxBehindButton": [
+      0.29592549884176633,
+      0.2247709909060772,
+      0.21481275695018423,
+      0.2147693241648177,
+      0.2910322544773704
+    ]
+  },
+  {
+    "state": "native browser zoom",
+    "method": "disposable Edge default zoom",
+    "before": {
+      "inner": 1256,
+      "outer": 1280,
+      "dpr": 1,
+      "visualScale": 1,
+      "layout": 1256
+    },
+    "after": {
+      "inner": 628,
+      "outer": 1280,
+      "dpr": 2,
+      "visualScale": 1,
+      "layout": 628
+    }
+  }
+]

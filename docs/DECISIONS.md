@@ -904,8 +904,9 @@ remain authoritative. The browser only exposes L01 and L02 so far.
   failure, preview and repeat clears pay nothing. A first B05 clear opens a
   local recap rather than resetting progress or awarding a completion bonus.
 - The full atlas uses an original, status-coloured island per district, a
-  compact native button and a marked sailing route. Narrow screens stack the
-  islands in the same keyboard order. The editor leaves Tab to navigation.
+  compact native button and a marked sailing route. The desktop route turns
+  from Scale down to State and then left to Production. Narrow screens stack
+  all five in curriculum order; neither layout changes the tab order. The editor leaves Tab to navigation.
   A persistent polite live region and focusable result panels carry display
   changes; reduced-motion users get no claim or spinner animation. The editor
   uses an explicit dark syntax palette from the already pinned highlighter.

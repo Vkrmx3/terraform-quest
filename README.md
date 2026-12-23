@@ -5,8 +5,8 @@ have two regions and a three-phase crisis. Clear the crisis to reveal the next
 district. Play on Guided, Standard or Expert with the local checker: no AWS
 account, cloud deployment or `terraform apply`.
 
-See the five-district map on [desktop](docs/captures/W1b/09-standard-full-five-chapter-atlas-1152x648.png)
-and [at phone width](docs/captures/W1b/10-standard-full-five-chapter-atlas-390x844.png).
+See the five-district map on [desktop](docs/captures/W1c/07-standard-five-district-atlas-1152x648.png)
+and [at phone width](docs/captures/W1c/09-standard-five-district-atlas-390x844.png).
 
 ## Set up on Windows
 

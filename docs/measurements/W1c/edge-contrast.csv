@@ -1,0 +1,34 @@
+group,kind,foreground,background,ratio,minimum_required
+"Quiz prompt, chosen answer and controls",text,#faf4df,#173f37,10.5795,4.5
+"Quiz prompt, chosen answer and controls",text,#203d35,#f7f3e7,10.6323,4.5
+"Quiz prompt, chosen answer and controls",text,#203d35,#fffdf6,11.5894,4.5
+Quiz select boundary,boundary,#62715e,#f7f3e7,4.6819,3
+Fogged map pin labels,text,#596153,#e5e3d3,4.9884,4.5
+Fogged district status including gradient stops,text,#475444,#d9dbcc,5.709,4.5
+Fogged district status including gradient stops,text,#475444,#e7e6d9,6.3823,4.5
+Tier and XP labels,text,#ffe4a3,#173f37,9.3633,4.5
+Tier and XP labels,text,#173f37,#f1eddb,9.9172,4.5
+Map primary and secondary button text,text,#203d35,#eee8d5,9.6269,4.5
+Map primary and secondary button text,text,#faf4df,#173f37,10.5795,4.5
+Tier select boundary,boundary,#f1eddb,#173f37,9.9172,3
+Full atlas in-fog district status,text,#414e43,#e8e9dc,7.1466,4.5
+CodeMirror starter text and syntax tokens,text,#405e4e,#fffdf6,7.0441,4.5
+CodeMirror starter text and syntax tokens,text,#7d341b,#fffdf6,8.6729,4.5
+CodeMirror starter text and syntax tokens,text,#752461,#fffdf6,9.4588,4.5
+CodeMirror starter text and syntax tokens,text,#203d35,#fffdf6,11.5894,4.5
+CodeMirror line numbers,text,#4e604e,#efecdf,5.7075,4.5
+Plan control boundary,boundary,#65735f,#f7f3e7,4.5384,3
+Apply control boundary,boundary,#173f37,#f7f3e7,10.5009,3
+Keyboard focus ring on Plan,focus,#164779,#f7f3e7,8.5593,3
+Passing checker summary and detail,text,#203d35,#e5eddc,9.8177,4.5
+Claimed map status,text,#ffffff,#285d48,7.6376,4.5
+Known and locked spellbook entries and links,text,#4a5749,#e9e9dc,6.2362,4.5
+Known and locked spellbook entries and links,text,#245347,#f7f3e7,7.8762,4.5
+Known and locked spellbook entries and links,text,#203d35,#f7f3e7,10.6323,4.5
+Failed checker diagnostic,text,#203d35,#f4e3d5,9.4337,4.5
+Journal awards and captions,text,#455e4a,#f7f3e7,6.4101,4.5
+Journal awards and captions,text,#203d35,#f7f3e7,10.6323,4.5
+"Closing balance, tier mix and actions",text,#203d35,#e4ead9,9.5881,4.5
+"Closing balance, tier mix and actions",text,#203d35,#eee8d5,9.6269,4.5
+"Closing balance, tier mix and actions",text,#203d35,#f1eddf,10.0652,4.5
+"Closing balance, tier mix and actions",text,#faf4df,#173f37,10.5795,4.5
