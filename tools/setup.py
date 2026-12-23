@@ -40,25 +40,41 @@ def fetch(url: str, dest: Path) -> None:
         shutil.copyfileobj(src, dst)
 
 
+def verified_download(
+    url: str, checksum: str, bundle: Path | None, *, name: Path | None = None, algorithm="sha256"
+) -> Path:
+    name = name or Path(url.rsplit("/", 1)[1])
+    cache = CACHE / name
+    cache.parent.mkdir(parents=True, exist_ok=True)
+    source = bundle / name if bundle is not None else cache
+
+    def verify(path):
+        with path.open("rb") as src:
+            if hashlib.file_digest(src, algorithm).hexdigest() != checksum:
+                raise SystemExit(
+                    f"Checksum mismatch: {source} ({url}). Replace it and rerun setup."
+                )
+
+    if source.is_file() and source.resolve() == cache.resolve():
+        verify(source)
+        return cache
+    with tempfile.TemporaryDirectory(dir=cache.parent) as tmp:
+        pending = Path(tmp) / "download"
+        if bundle is None:
+            fetch(url, pending)
+        elif source.is_file():
+            shutil.copyfile(source, pending)
+        else:
+            raise SystemExit(f"Offline bundle is missing {name} ({url})")
+        verify(pending)
+        pending.replace(cache)
+    return cache
+
+
 def install(
     url: str, checksum: str, members: dict[str, Path], bundle: Path | None, *, algorithm="sha256"
 ) -> None:
-    cache = CACHE / url.rsplit("/", 1)[1]
-    cache.parent.mkdir(parents=True, exist_ok=True)
-    source = bundle / cache.name if bundle else cache
-    if not source.is_file():
-        if bundle:
-            raise SystemExit(f"Offline bundle is missing {source.name}")
-        with tempfile.TemporaryDirectory(dir=CACHE) as tmp:
-            download = Path(tmp) / cache.name
-            fetch(url, download)
-            download.replace(source)
-    with source.open("rb") as src:
-        if hashlib.file_digest(src, algorithm).hexdigest() != checksum:
-            raise SystemExit(f"Checksum mismatch: {source}. Replace this archive and rerun setup.")
-    if source.resolve() != cache.resolve():
-        shutil.copyfile(source, cache)
-    with zipfile.ZipFile(cache) as archive:
+    with zipfile.ZipFile(verified_download(url, checksum, bundle, algorithm=algorithm)) as archive:
         for name, path in members.items():
             path.parent.mkdir(parents=True, exist_ok=True)
             # Keep verified executable identities stable across setup runs (and AV scans).
@@ -70,7 +86,7 @@ def install(
                     ):
                         continue
             with tempfile.TemporaryDirectory(dir=path.parent) as tmp:
-                pending = Path(tmp) / name
+                pending = Path(tmp) / path.name
                 with archive.open(name) as src, pending.open("wb") as dst:
                     shutil.copyfileobj(src, dst)
                 pending.replace(path)
@@ -90,7 +106,6 @@ def install_wheels(bundle: Path | None) -> None:
         encoding="utf-8",
     )
     install_locked(requirements, bundle)
-    install_locked(ROOT / "tools" / "gdlint.lock", bundle, TOOLS / "gdstyle")
 
 
 def install_locked(requirements: Path, bundle: Path | None, target: Path | None = None) -> None:
@@ -190,18 +205,7 @@ def main() -> None:
         {"tflint.exe": TOOLS / "bin" / "tflint.exe"},
         bundle,
     )
-    godot = pins["godot"]["version"]
-    editor = f"Godot_v{godot}_win64.exe"
-    install(
-        f"https://github.com/godotengine/godot-builds/releases/download/{godot}/{editor}.zip",
-        pins["godot"]["sha512"],
-        {editor: TOOLS / "godot" / editor},
-        bundle,
-        algorithm="sha512",
-    )
-    print(
-        f"Installed Terraform {tf}, hashicorp/aws {aws} (offline mirror), TFLint {lint}, Godot {godot}."
-    )
+    print(f"Installed Terraform {tf}, hashicorp/aws {aws} (offline mirror), TFLint {lint}.")
 
 
 if __name__ == "__main__":

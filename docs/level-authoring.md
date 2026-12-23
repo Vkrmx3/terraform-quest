@@ -136,10 +136,11 @@ and only `["no-op"]`. Running `state mv` is not part of any check. Reproduce
 the fixed casebook evidence with `python -m tools.probe_production`; measure
 the actual API reference and negative pairs with `python -m tools.measure_wiring ch5`.
 
-Positive fixture grades are taken from the Standard campaign's real HTTP
-responses. The test verifies the submitted files against each canonical
-solution and asserts the exact stage sequence. Every negative fixture still
-goes through its own real handler and must match its expected stage and message.
+`tools\tasks.cmd test --all` submits every canonical reference solution to the
+real API handler and asserts the exact grading stage sequence. For bosses it
+first completes both answer phases. Every negative fixture goes through the
+same handler and must match its expected failure stage and message; none of
+these checks requires a browser, a Godot process or a listening checker port.
 
 **Veteran trials.** A base level can define `trial: {title, goal, hints, checks}`
 with three new hints and at least one additional check. Trial grading appends

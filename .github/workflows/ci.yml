@@ -1,4 +1,4 @@
-name: Windows validator
+name: Windows checker and web
 on: [push, pull_request]
 permissions:
   contents: read
@@ -13,3 +13,4 @@ jobs:
       - run: tools\tasks.cmd setup
       - run: tools\tasks.cmd test --all
       - run: tools\tasks.cmd lint
+      - run: tools\tasks.cmd web-test

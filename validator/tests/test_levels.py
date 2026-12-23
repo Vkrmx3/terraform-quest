@@ -7,7 +7,6 @@ import pytest
 import yaml
 from fastapi.testclient import TestClient
 
-from tools.play import trial_cases
 from validator.api import app
 from validator.inputs import Rejected, read_submission, uses_modules
 from validator.levels import LEVELS, load_level
@@ -18,6 +17,13 @@ def cases():
     for path in sorted(LEVELS.glob("ch*/*/level.yaml")):
         spec = load_level(path)
         root = path.parent
+        yield pytest.param(
+            spec,
+            root / spec["reference_solution"],
+            None,
+            id=f"{spec['id']}-positive-reference",
+            marks=pytest.mark.slow,
+        )
         known_bad = root / "bad"
         expected = yaml.safe_load((known_bad / "expected.yaml").read_text())
         folders = sorted(p for p in known_bad.iterdir() if p.is_dir())
@@ -65,6 +71,31 @@ def test_submission(spec, directory, expected, monkeypatch, real_api):
         f"{spec['id']} {directory.name}: {final['name']}/{final['status']}; "
         f"{result.get('elapsed_s')} s; peak job {result.get('peak_job_bytes')} bytes"
     )
+    if expected is None:
+        assert result["passed"] and final["status"] == "pass", result
+        names = [s["name"] for s in result["stages"]]
+        planned = spec.get("state_policy") != "backend"
+        assert names == [
+            "safety",
+            "fmt",
+            "init",
+            "validate",
+            *(["plan", "show"] if planned else []),
+            "checks",
+        ]
+        if level == "L02":
+            plan = result["stages"][names.index("plan")]["output"]
+            assert "village-signposts" in plan and "fallback-signpost" not in plan
+        elif level == "L07":
+            assert [r["stage"] for r in result["timings"]] == [
+                "fmt",
+                "init",
+                "validate",
+                "plan",
+                "show",
+            ]
+            assert "No changes." in result["stages"][names.index("plan")]["output"]
+        return
     assert not result["passed"]
     assert (final["name"], final["status"]) == (expected[0], "fail"), result
     assert expected[1] in final["message"]
@@ -95,7 +126,12 @@ def test_input_link_is_rejected_without_reading_target(tmp_path):
 )
 @pytest.mark.parametrize("name", ["bad", "reference"])
 def test_veteran_trial_through_real_api(real_api, level, message, name):
-    files = trial_cases()[level][name]
+    root, spec = app.state.catalog[level]
+    trial = root / "trial"
+    folder = trial / "solution" if name == "reference" else root / spec["reference_solution"]
+    files = read_submission(folder, uses_modules(spec))
+    if name == "bad" and (trial / "bad.tf").is_file():
+        files["main.tf"] += "\n" + (trial / "bad.tf").read_text(encoding="utf-8")
     for run in ("cold", "warm") if os.getenv("QUEST_TRIAL_PAIRS") == "1" else ("first",):
         reply = real_api.post(f"/v1/trials/{level}/submissions", json={"files": files})
         assert reply.status_code == 200, reply.text

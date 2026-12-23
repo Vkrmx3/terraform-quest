@@ -3,7 +3,9 @@ setlocal EnableExtensions DisableDelayedExpansion
 for %%D in ("%~dp0..") do set "QUEST_ROOT=%%~fD"
 set "PY=%QUEST_ROOT%\.tools\python\python.exe"
 if exist "%PY%" goto run
-if /i not "%~1"=="setup" goto missing
+if /i "%~1"=="setup" goto bootstrap
+if /i not "%~1"=="web-setup" goto missing
+:bootstrap
 set "ARCHIVE=cpython-3.12.12+20251120-x86_64-pc-windows-msvc-install_only_stripped.tar.gz"
 set "CACHE=%QUEST_ROOT%\.tools\downloads"
 set "QUEST_ARCHIVE=%CACHE%\%ARCHIVE%"
@@ -32,8 +34,8 @@ rmdir "%STAGE%"
 "%PY%" -I -B "%~dp0tasks.py" %*
 exit /b %errorlevel%
 :missing
-echo Run tools\tasks.cmd setup first. 1>&2
+echo Run tools\tasks.cmd setup or web-setup first. 1>&2
 exit /b 2
 :usage
-echo Usage: tools\tasks.cmd setup [--offline "bundle folder"] 1>&2
+echo Usage: tools\tasks.cmd %~1 [--offline "bundle folder"] 1>&2
 exit /b 2
