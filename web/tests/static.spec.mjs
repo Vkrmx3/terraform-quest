@@ -46,6 +46,7 @@ async function frame(page, name, anchor) {
 async function startStatic(page, url) {
   await page.goto(url); await expect(page.locator("#static-banner")).toContainText("no Terraform");
   await expect(page.locator("#welcome")).toContainText("Placement is unavailable in static mode");
+  await expect(page.locator("#welcome")).toContainText("take placement later with the local checker");
   await expect(page.locator("#quiz-start")).toHaveCount(0);
 }
 async function unavailable(page, pin) {

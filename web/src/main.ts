@@ -376,6 +376,7 @@ function welcome() {
     <h1>${save.quiz ? "Revisit placement" : "Choose your starting shore"}</h1>
     <p class="intro">${offline ? "Placement is unavailable in static mode. The full checker selects and scores the questions; the answer key is not downloaded." : "Six short Terraform questions suggest a tier and a district. The next question adapts to your answer. The survey awards no XP."}</p>
     <div class="field-slip"><b>Prefer to explore?</b><p>${save.quiz ? "Your claims, open districts and balance stay in your charter." :
+    offline ? "Start in Foundations on Guided. You can take placement later with the local checker." :
     "Skip placement to start in Foundations on Guided. You can retake it from the office menu at any time."}</p></div>
     <div class="screen-actions">${offline ? "" : '<button class="primary" id="quiz-start">Start placement quiz</button>'}
     <button class="secondary" id="quiz-skip">${save.quiz ? "Return to map" : "Skip quiz · start Guided"}</button></div></section>`;
