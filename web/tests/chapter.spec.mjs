@@ -1,42 +1,9 @@
-import { test as base, expect } from "@playwright/test";
-import { spawn } from "node:child_process";
-import { once } from "node:events";
-import { mkdir, readFile } from "node:fs/promises";
+import { expect } from "@playwright/test";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { createInterface } from "node:readline";
-import { fileURLToPath } from "node:url";
-import { setTimeout as sleep } from "node:timers/promises";
+import { capture, edit, exportSave, importSave, key, readSave, results, root, test, watchLocalPage } from "./journey.mjs";
 
-const root = fileURLToPath(new URL("../../", import.meta.url));
-const frames = path.join(root, "web", "test-results", "frames");
-const key = "terraform-quest.empire.v1";
-const test = base.extend({
-  checker: [async ({}, use) => {
-    const server = spawn(path.join(root, ".tools", "python", "python.exe"), ["-I", path.join(root, "web", "tests", "serve.py")], {
-      cwd: root, windowsHide: true, stdio: ["pipe", "pipe", "pipe"],
-    });
-    const lines = createInterface({ input: server.stdout });
-    const closed = once(server, "close"); let err = "";
-    server.stderr.on("data", chunk => { err = (err + chunk).slice(-1800); });
-    try {
-      const announced = once(lines, "line", { signal: AbortSignal.timeout(60_000) });
-      const url = await Promise.race([announced.then(([l]) => /^QUEST_URL (http:\/\/127\.0\.0\.1:\d+)$/.exec(l)?.[1]),
-        closed.then(() => { throw Error("Checker exited: " + err); })]);
-      if (!url) throw Error("The test checker did not announce its own socket.");
-      await expect.poll(async () => {
-        try { return (await (await fetch(url + "/health", { signal: AbortSignal.timeout(3000) })).json()).runner; }
-        catch { return ""; }
-      }, { timeout: 60_000, message: "Real loopback checker readiness" }).toBe("ready");
-      await mkdir(frames, { recursive: true }); await use(url);
-    } finally {
-      server.stdin.end();
-      const exited = await Promise.race([closed.then(() => true), sleep(70_000, false, { ref: false })]);
-      if (!exited) { server.kill(); await closed; }
-      lines.close();
-    }
-  }, { scope: "worker", timeout: 160_000 }],
-});
-
+const frame = (page, name) => capture(page, path.join(results, "frames"), name);
 const cases = {
   L01: ["storehouse", "misspelled-argument"],
   L02: ["signpost-square", "wrong-tags"],
@@ -45,13 +12,11 @@ async function fixture(id, good) {
   const [dir, bad] = cases[id];
   return readFile(path.join(root, "levels", "ch1", dir, ...(good ? ["solution"] : ["bad", bad]), "main.tf"), "utf8");
 }
-async function frame(page, name) {
-  await page.screenshot({ path: path.join(frames, name + ".png"), animations: "disabled" });
-}
-async function edit(page, text) {
-  const area = page.getByRole("textbox", { name: "Terraform code" });
-  await area.focus(); await area.press("ControlOrMeta+a");
-  await page.keyboard.insertText(text.replaceAll("\r\n", "\n"));
+async function bothRegionsClaimed(page) {
+  await expect(page.getByText("2 / 2 regions claimed", { exact: true })).toBeVisible();
+  for (const id of ["#l01", "#l02"]) await expect(page.locator(id)).toContainText(/\bclaimed\b/i);
+  await expect(page.locator("#b01")).toBeEnabled();
+  await expect(page.locator("#district-2")).toBeDisabled();
 }
 async function grade(page, apply, id, tier, expected) {
   const reply = page.waitForResponse(r => r.url().endsWith("/v1/submissions") && r.request().method() === "POST", { timeout: 80_000 });
@@ -66,14 +31,9 @@ async function grade(page, apply, id, tier, expected) {
 }
 
 for (const [tier, width, height, reward] of [["guided", 960, 640, 10], ["standard", 1152, 648, 15], ["expert", 390, 844, 20]]) {
-  test(`${tier}: real blueprints, map claims and portable saves`, async ({ page, context, checker, browser }) => {
+  test(`${tier}: real blueprints, map claims and portable saves`, async ({ page, checker, browser }) => {
     await page.setViewportSize({ width, height });
-    const errors = [], external = [];
-    page.on("pageerror", e => errors.push(e.message));
-    await context.route("**/*", route => {
-      if (new URL(route.request().url()).origin === checker) return route.continue();
-      external.push(route.request().url()); return route.abort();
-    });
+    const assertLocal = await watchLocalPage(page, checker);
     await page.goto(checker);
     await expect(page.locator("#l01")).toBeEnabled();
     console.log(`Edge ${browser.version()} ${width}x${height}: navigation start to interactive map ${await page.evaluate(() => performance.getEntriesByName("quest-map-interactive")[0].startTime.toFixed(1))} ms`);
@@ -97,6 +57,10 @@ for (const [tier, width, height, reward] of [["guided", 960, 640, 10], ["standar
       expect(await area.locator(".cm-line").allTextContents()).toEqual(view.starter_code.replaceAll("\r\n", "\n").split("\n"));
       await expect(page.locator("#goal")).toHaveText(view.goal);
       if (tier === "expert") await expect(page.locator("#hints")).toBeHidden();
+      if (tier === "standard") {
+        expect(view.hint).toBeUndefined();
+        await expect(page.locator("#hint-text")).not.toContainText(/\b1\s*\/\s*3\b/);
+      }
       if (id === "L01" && tier !== "expert") {
         await page.locator("#hint").click(); await expect(page.locator("#hint-text")).toContainText(tier === "guided" ? "2 / 3" : "1 / 3");
       }
@@ -128,15 +92,14 @@ for (const [tier, width, height, reward] of [["guided", 960, 640, 10], ["standar
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
       await page.locator("#back").click();
     }
-    await expect(page.getByText("2 / 2 regions claimed")).toBeVisible();
+    await bothRegionsClaimed(page);
     if (tier !== "standard") await frame(page, `${tier === "guided" ? "03" : "08"}-${tier}-claimed-${width}x${height}`);
-    const outgoing = page.waitForEvent("download");
-    await page.getByRole("button", { name: "Export save" }).click();
-    const downloaded = await outgoing, raw = await readFile(await downloaded.path(), "utf8"), exported = JSON.parse(raw);
+    const raw = await exportSave(page), exported = JSON.parse(raw);
+    expect(exported.version).toBe(2); expect(exported.unlockedChapter).toBe(1);
     expect(exported.completed).toEqual(["L01", "L02"]); expect(exported.xp).toBe(reward * 2);
-    expect(exported.drafts[`L02:${tier}`]).toContain("resource"); expect(exported.quiz).toBeNull();
+    expect(exported.drafts[`L02:${tier}`]["main.tf"]).toContain("resource"); expect(exported.quiz).toBeNull();
     if (tier !== "expert") expect(exported.hints[`L01:${tier}`].cursor).toMatch(/^[a-f0-9]{64}$/);
-    await page.reload(); await expect(page.getByText("2 / 2 regions claimed")).toBeVisible();
+    await page.reload(); await bothRegionsClaimed(page);
     await page.locator("#l02").click();
     await expect(page.locator(".cm-content")).toContainText("resource");
     const other = tier === "expert" ? "standard" : "expert";
@@ -149,23 +112,35 @@ for (const [tier, width, height, reward] of [["guided", 960, 640, 10], ["standar
     page.once("dialog", dialog => dialog.accept()); await page.locator("#restore").click();
     await page.evaluate(k => localStorage.removeItem(k), key); await page.reload();
     await expect(page.locator("#l02")).toBeDisabled();
+    const beforeImport = await readSave(page);
     await page.locator("#save-file").setInputFiles({ name: "wrong.json", mimeType: "application/json", buffer: Buffer.from('{"version":4}') });
-    await expect(page.locator("#message")).toContainText("version 1");
-    page.once("dialog", dialog => dialog.accept());
-    await page.locator("#save-file").setInputFiles({ name: "charter.json", mimeType: "application/json", buffer: Buffer.from(raw) });
-    await expect(page.locator("#message")).toContainText("Save imported");
+    await expect(page.locator("#message")).toContainText(/version/i);
+    expect(await readSave(page)).toEqual(beforeImport);
+    await importSave(page, "charter.json", raw);
     await expect(page.locator("#xp")).toHaveText(`${reward * 2} XP`);
-    expect(await page.evaluate(k => JSON.parse(localStorage.getItem(k)), key)).toEqual(exported);
-    expect(errors).toEqual([]); expect(external).toEqual([]);
+    expect(await readSave(page)).toEqual(exported); assertLocal();
   });
 }
+
+test("importing a v1 charter preserves its tier, XP and existing editor draft without unlocking a chapter", async ({ page, checker }) => {
+  const draft = "# Notes from my old Signpost Square survey.\n";
+  const legacy = { version: 1, tier: "standard", xp: 15, completed: ["L01"], quiz: null, hints: {},
+    drafts: { "L02:standard": draft } };
+  await page.goto(checker); await importSave(page, "v1-charter.json", JSON.stringify(legacy));
+  expect(await readSave(page)).toMatchObject({ version: 2, tier: "standard", xp: 15, completed: ["L01"],
+    unlockedChapter: 1, drafts: { "L02:standard": { "main.tf": draft } } });
+  await expect(page.locator("#b01")).toBeDisabled(); await expect(page.locator("#district-2")).toBeDisabled();
+  await page.locator("#l02").click(); await expect(page.locator(".cm-content")).toContainText(draft.trim());
+});
 
 test("a stale receipt replays bought hints without charging twice", async ({ page, checker }) => {
   await page.addInitScript(k => localStorage.setItem(k, JSON.stringify({
     version: 1, tier: "guided", xp: 10, completed: ["L01"], drafts: {}, quiz: null,
     hints: { "L01:guided": { layer: 2, remaining: 1, hint: "Already bought", xp_cost: 1, cursor: "0".repeat(64) } },
   })), key);
-  await page.goto(checker); await page.locator("#l01").click();
+  await page.goto(checker);
+  expect(await readSave(page)).toMatchObject({ version: 2, tier: "guided", xp: 10, completed: ["L01"], unlockedChapter: 1 });
+  await page.locator("#l01").click();
   await expect(page.locator("#hint-text")).toContainText("Already bought");
   await page.locator("#hint").click();
   await expect(page.locator("#hint-text")).toContainText("3 / 3");
