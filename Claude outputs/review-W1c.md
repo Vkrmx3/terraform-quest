@@ -1,0 +1,7 @@
+# Review of W1c: ACCEPTED
+
+Read against the task: placement quiz through the API with no answer keys in the bundle (the agent checked 21 prompts against the compiled JavaScript), skippable, never locking; spellbook and journal read-only, honest about old saves ("Not recorded"); five optional trials, one played in the browser (fail then pass, +5 XP), the other four graded in Python only; ending with recap, the no-deploy and no-cost note, replay and export; atlas redone; save v3 migrates v1 and v2 without loss and rejects an oversize import; keyboard-only campaign, contrast measured on 33 paint pairs (minimum 4.99:1), reduced motion and 200% zoom checked; 530 API exchanges byte-identical and `validator\*.py` unchanged against the W1b commit; limits and pins confirmed in the files I staged (60 s, 512,000,000 B, 8 processes, AWS 3.76.1); dist 118,761 bytes gzipped against 350,000; slowest real grade 18.2 s.
+
+I opened three of the ten frames: 06 (ending), 07 (atlas at 1152x648) and 09 (atlas at 390x844). The atlas is now a real map: islands with coastlines, a route between them, fog on locked districts, claimed districts in green. The ending is clear and says plainly that nothing was deployed. Minor: on the phone atlas the labels cover part of the district icons. I did not open the other seven and did not rerun any test.
+
+Not verified: no human playthrough, phone, screen reader, other browser, static host, Codespace; trials other than L02 were not played in the browser. Next: W2.
