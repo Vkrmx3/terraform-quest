@@ -877,3 +877,35 @@ remain authoritative. The browser only exposes L01 and L02 so far.
   needs its real `validate` and closing `checks` passes, not a fabricated
   plan. Elsewhere a `validate` *diagnostic* can come from the real plan;
   the label does not mean a separate CLI command was run.
+
+## W1c: placement, field records and the closing survey
+
+- Placement uses the existing six-question adaptive service; only the current
+  issued question/receipt is in memory. An expired session can be restarted
+  without affecting progress. Store its actual result. As in the retired
+  client, use `intended_chapter` as the map destination (the historical API
+  still returns `starting_chapter: 1`). Keep the highest placement access
+  after a later retake, and record no synthetic claims, tier awards or XP.
+  The two-level-then-crisis order still applies inside every open district.
+- V3 preserves v1/v2 balances, per-file drafts, hints and crisis receipts in
+  the original slot. Old saves have no winning-tier or per-claim XP history;
+  mark those fields unknown. New first clears record the actual tier and gross
+  award. Hint counts are explicit issued layers across tiers (excluding the
+  initial free Guided layer); both journal and ending use the same definition.
+- The API has placement, trial and quest-content routes, but no journal,
+  spellbook or ending route. Render records locally. All fifteen specs already
+  carry names of concepts and one explanatory card per teaching quest. Vite
+  extracts only the names at build time with the repository's Python/YAML
+  reader; explanations for claimed entries come from the Guided public view
+  without revealing hints in the save. Do not bundle the YAML or answer bank.
+- List optional trials from the checker after their base claim. Keep trial
+  files and hints separate from the base level; use the existing trial
+  submission and hint routes. A passing Apply pays 5 XP once across tiers;
+  failure, preview and repeat clears pay nothing. A first B05 clear opens a
+  local recap rather than resetting progress or awarding a completion bonus.
+- The full atlas uses an original, status-coloured island per district, a
+  compact native button and a marked sailing route. Narrow screens stack the
+  islands in the same keyboard order. The editor leaves Tab to navigation.
+  A persistent polite live region and focusable result panels carry display
+  changes; reduced-motion users get no claim or spinner animation. The editor
+  uses an explicit dark syntax palette from the already pinned highlighter.

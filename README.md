@@ -45,7 +45,10 @@ lint and submissions do not perform installation.
 
 ## Play the charter map
 
-Select a tier and enter the Storehouse. **Plan** previews the offline result;
+Start with six optional placement questions, or skip to the Storehouse on
+Guided. An Expert recommendation opens District 3 without claiming anything;
+you can still play earlier districts. Retaking placement never removes access.
+Change difficulty with the Tier selector. **Plan** previews the offline result;
 it never claims a region. A passing **Apply to map** awards 10/15/20 XP once.
 The Vault checks backend structure and your lock choice without opening a
 remote backend or running a plan. At each crisis, read the incident record,
@@ -59,8 +62,17 @@ and must request the incident record. Files, selections, phase receipts and
 hints are kept separately by quest and tier. Reload a crisis to resume it.
 If the checker restarts, re-enter the evidence phases; your drafts stay intact.
 
-Browser save v2 upgrades v1 in the same local storage slot without awarding
-new claims. It stays in this origin and profile; it does not read Godot saves. **Export
+Claim L02, L03, L06, L07 or L09 to open its optional veteran trial. Each trial
+uses the local checker and pays 5 XP once. A failed trial costs nothing.
+The **Spellbook** links learned concepts back to their quests; the **Field
+journal** records first-clear tiers, awards and requested hints. Clearing the
+Legacy Monolith opens the closing survey. Replaying keeps the same save.
+Use Tab and Shift+Tab to move between controls, including out of the editor.
+
+Browser save v3 upgrades v1 and v2 in the same local storage slot without awarding
+new claims. For old claims the journal says **Not recorded** rather than
+guessing a historical tier or reward. Progress stays in this origin and
+profile; it does not read Godot saves. **Export
 save** writes JSON and **Import save** validates it before asking to replace
 current progress (200 KB maximum). If browser storage is unavailable, the page
 shows a warning: export before leaving.
