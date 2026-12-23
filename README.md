@@ -2,8 +2,9 @@
 
 Claim regions on a browser map by writing real Terraform. Five districts each
 have two regions and a three-phase crisis. Clear the crisis to reveal the next
-district. Play on Guided, Standard or Expert with the local checker: no AWS
-account, cloud deployment or `terraform apply`.
+district. Play all five with the local Terraform checker, or practise the first
+two regions in a static browser page. Both support Guided, Standard and Expert.
+Neither needs an AWS account, cloud deployment or `terraform apply`.
 
 See the five-district map on [desktop](docs/captures/W1c/07-standard-five-district-atlas-1152x648.png)
 and [at phone width](docs/captures/W1c/09-standard-five-district-atlas-390x844.png).
@@ -25,9 +26,9 @@ does not launch a browser or stop another service. Ctrl+C stops it.
 In PowerShell, prefix each command with `.\`.
 
 Setup installs portable Python, locked wheels, Terraform, its AWS provider
-mirror, TFLint, and Node under `.tools`, then builds the browser page. No
+mirror, TFLint, and Node under `.tools`, then builds both editions of the page. No
 installed Node or Python, browser download, administrator access, PATH or
-registry edit, WSL or Docker is required. Play uses only the local checker.
+registry edit, WSL or Docker is required. The page contacts only its own origin.
 Use installed Microsoft Edge for browser tests.
 
 **Offline installation:** after a successful online setup, copy the **entire**
@@ -43,7 +44,36 @@ This mode does not contact a package index, GitHub or HashiCorp. Missing files a
 checksum mismatches are errors, never a reason to fall back to downloading. Tests,
 lint and submissions do not perform installation.
 
-## Play the charter map
+## Play without a checker
+
+After setup, run `tools\tasks.cmd web-serve-static` and open
+**http://127.0.0.1:8766/**. This is Python's plain file server; it neither runs
+Terraform nor forwards API requests. Use `--port 0` to choose a free port.
+The same files in `web\dist-static` can be served under a project subdirectory.
+`tools\tasks.cmd web-build-static` uses relative assets by default; to build
+for one fixed path, set `QUEST_WEB_BASE=/Terraform-Quest/` before running it.
+On hosts that serve the project's `404.html` for a missing path (such as
+Pages), it returns the player to the map. The plain Python server needs only
+the project root URL; it does not rewrite missing paths.
+
+The page checks `/health` once on startup. A **Static mode · no Terraform**
+banner means only the Storehouse (L01) and Signpost Square (L02) can be
+claimed. **Preview structure** pays nothing. **Claim structurally** checks a
+single `main.tf` for the public goal's declarations and direct bindings.
+Valid Terraform outside that small subset, such as a computed bucket name,
+may be rejected. All crises, trials and other regions need the real checker.
+Placement is unavailable rather than downloading its answer key. The
+spellbook, hints for covered levels, journal and save transfer work offline.
+
+Open the full local checker to verify a structural claim. If it is on another
+origin or port, export the static save and import it there. Replay the same
+region and pass **Apply to map**: its journal entry becomes Terraform-verified
+without changing its original tier, award or XP balance. Merely connecting,
+importing or pressing Plan never upgrades it. If the checker disconnects
+mid-quest, Apply reports the error; only **Recheck connection** can change mode
+without reloading the page.
+
+## Play the full charter map
 
 Start with six optional placement questions, or skip to the Storehouse on
 Guided. An Expert recommendation opens District 3 without claiming anything;
@@ -69,9 +99,10 @@ journal** records first-clear tiers, awards and requested hints. Clearing the
 Legacy Monolith opens the closing survey. Replaying keeps the same save.
 Use Tab and Shift+Tab to move between controls, including out of the editor.
 
-Browser save v3 upgrades v1 and v2 in the same local storage slot without awarding
-new claims. For old claims the journal says **Not recorded** rather than
-guessing a historical tier or reward. Progress stays in this origin and
+Browser save **v4** upgrades v1 through v3 in the same local storage slot
+without awarding new claims. Pre-v4 claims came from the real checker;
+the journal says **Not recorded** if their historical tier or reward is
+unknown. New awards keep their verification status. Progress stays in this origin and
 profile; it does not read Godot saves. **Export
 save** writes JSON and **Import save** validates it before asking to replace
 current progress (200 KB maximum). If browser storage is unavailable, the page
@@ -84,12 +115,21 @@ tools\tasks.cmd lint
 tools\tasks.cmd test
 tools\tasks.cmd test --all
 tools\tasks.cmd web-build
+tools\tasks.cmd web-build-static
 tools\tasks.cmd web-test
+tools\tasks.cmd web-parity
 ```
 
 The fast and full Python suites check the grader independently of the browser.
-`web-test` exercises browser-save rules and the built app in installed Edge,
-using isolated profiles and a real checker on an ephemeral loopback port. To
+`web-test` exercises the parser, saves and both built clients in installed
+Edge, using isolated profiles and ephemeral loopback ports. `web-parity` is a
+separate, serial gate: it compares the shipped TypeScript function against
+real grades for references, all existing bad fixtures and generated
+mutations. The measured W2 run took **12 min 21 s for 73 submissions**; shared
+machine load affects the time. It prints its elapsed time and writes each
+verdict and grade time to `.tools\web-parity-*.csv`. A browser pass on a real rejection fails the
+gate; safe rejections are listed, not treated as proof of full HCL support.
+Do not run the real-grade suites concurrently. To
 iterate on TypeScript, run `serve` and `web-dev` in separate terminals; the
 Vite development page proxies API requests to the local checker.
 `web-setup` restores the locked browser dependencies separately.

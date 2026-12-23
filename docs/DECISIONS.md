@@ -910,3 +910,58 @@ remain authoritative. The browser only exposes L01 and L02 so far.
   A persistent polite live region and focusable result panels carry display
   changes; reduced-motion users get no claim or spinner animation. The editor
   uses an explicit dark syntax palette from the already pinned highlighter.
+
+## W2: what a static page may claim
+
+The browser is not a second Terraform implementation. It can recognize these
+two *sufficient* declaration shapes. No seed, existing state, expansion,
+provider overrides or additional resources are involved. A pass records
+**structural**, never **Terraform-verified**. An equivalent program outside
+the subset may need the real checker.
+
+| Quest | Checks in the current spec | Static? | Reason |
+| --- | --- | --- | --- |
+| L01 Storehouse | `plan_resource`, `plan_forbid_actions` | Yes, subset | Exactly one new bucket with the public name as a literal. Its Terraform label may change. |
+| L02 Signpost Square | `plan_resource` with bindings, `plan_output`, `plan_forbid_actions` | Yes, subset | One supplied string input, a direct bucket binding, a direct local string-tag map and an output pointing at that same bucket's `.bucket`. No arbitrary reference resolution. |
+| B01 Phantom Bucket | `plan_resource`, `plan_output`, `plan_forbid_actions` | No | Graded investigation phases and real repair diagnostics. |
+| L03 Road Network | `plan_resource`, `subnet_in_vpc`, `plan_reference`, `plan_forbid_actions` | No | Subnet containment and planned VPC/subnet/route dependencies. |
+| L04 Gatehouse | `plan_resource`, `plan_reference`, `iam_policy`, `plan_forbid_actions` | No | Security-group rules and IAM documents must agree with the planned attachments. |
+| B02 Circular Gate | `plan_resource`, `plan_reference`, `reciprocal_rules`, `plan_forbid_actions` | No | Crisis investigation and a real, cycle-free reciprocal rule graph. |
+| L05 Barracks | `guild_roster`, `plan_forbid_actions` | No | Supplied roster, instance expansion and evaluated local data. |
+| L06 Workshop | `bucket_module`, `plan_forbid_actions` | No | Module interfaces, call sites and child changes. |
+| B03 Broken Module | `bucket_module`, `plan_forbid_actions` | No | Signed caller, multi-file repair and investigation. |
+| L07 Archives | `seed_noop` | No | Import and identity must agree with the offline seed and no-op plan. |
+| L08 Vault | `locked_backend` | No | Structural on the **real** checker, but needs backend-specific validation and a scored lock explanation. Neither is in this first-level subset. |
+| B04 Drifted Vault | `seed_noop` | No | Drift, lock diagnosis and reconciliation with seeded state. |
+| L09 Broken Bridge | `protected_bridge` | No | Lifecycle and ordering must preserve seeded resources. |
+| L10 Guild Hall | `module_moves` | No | Moved addresses through modules must preserve identity in the plan. |
+| B05 Legacy Monolith | `module_moves` | No | Multi-module moves, no-destroy evidence and all three crisis phases. |
+
+- Keep all five optional veteran trials and placement scoring on the real
+  checker. Static users may inspect a locked district without unlocking it or
+  earning anything. They can skip placement and revisit it with a checker.
+- Project public study notes for all regions and **only** the two covered
+  starters, goals, hints and supported check shapes. The build checks that
+  required literals are already in the public goal. For L02 it validates the
+  name/type/shape of the supplied input without including its value. Do not
+  embed complete specs, reference solutions, a question bank or a Terraform
+  binary. Unknown rule shapes should stop the build, not expand coverage.
+- Parse before checking. Restrict size, depth, tokens, file names, declarations
+  and value forms. Compare raw input bytes to the worker budget before
+  normalizing CRLF. Unknown syntax or unsupported expressions get no claim.
+  Checking permitted literal tags and the spelling of a direct traversal is
+  not evaluating an expression. The parity driver submits identical files to
+  the real API and the exact TypeScript function used in the page; a timeout
+  or missing runner is not a semantic oracle.
+- Probe same-origin `/health` once per document with a short deadline. HTML
+  from a static host is not a checker. A genuine `runner_unavailable` response
+  identifies a local checker and cannot authorize a structural grade. A local
+  Plan or Apply error keeps that mode until an explicit recheck or reload.
+- Keep the v1 storage key and 200 KB transport cap. In v4 each award retains
+  its first-clear tier and XP, plus `verified: "structural" | "terraform"`.
+  Migrate earlier real claims including unknown historical tier and XP; never
+  invent awards. A real passing replay upgrades only that entry, even on a
+  different tier; it cannot pay twice. A static hint has no server receipt.
+  On returning to the checker, reissue already read layers before charging
+  only for a newly requested layer. Separate origins share progress only by
+  the player's explicit export/import.
