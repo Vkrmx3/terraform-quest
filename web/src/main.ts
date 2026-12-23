@@ -1,14 +1,18 @@
 import "./style.css";
-import { CheckerError, levelView, nextHint, submit, type Grade, type Level } from "./api";
-import { drawMap } from "./map";
-import { claim, exportSave, importSave, openSave, slot, type Hint, type Region, type Tier } from "./save";
+import { answers, CheckerError, evidence, fixtureState, levelView, nextHint, repair, submit,
+  type Blueprint, type Card, type Grade, type Level, type Question } from "./api";
+import { restart, resume } from "./boss";
+import { districts, drawMap } from "./map";
+import { canEnter, chapterOf, claim, exportSave, importSave, isBoss, openSave, regions, slot,
+  type Files, type Hint, type Region, type Tier } from "./save";
 import type { makeEditor } from "./editor";
 
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const screen = el("screen"), tier = el<HTMLSelectElement>("tier"), file = el<HTMLInputElement>("save-file");
 const storage = openSave(() => window.localStorage);
 let save = storage.save, level: Level | undefined, editor: ReturnType<typeof makeEditor> | undefined;
-let busy = false;
+let createEditor: typeof makeEditor, card: Card | undefined;
+let busy = false, district = save.unlockedChapter, overview = false;
 function notice(id: string, text: string) { const n = el(id); n.textContent = text; n.hidden = !text; }
 function persist() {
   storage.persist(save);
@@ -18,8 +22,9 @@ function persist() {
 }
 function setBusy(next: boolean) {
   busy = next;
-  for (const id of ["tier", "import", "export", "back", "restore", "plan", "apply"])
-    if (el(id)) el<HTMLButtonElement>(id).disabled = next;
+  for (const ctl of document.querySelectorAll<HTMLButtonElement | HTMLSelectElement>(
+    "#tier,#import,#export,#back,#restore,#plan,#apply,#file-select,#lock-answer,#read-state,#restart-boss,#collect,#send-answers,#questions select"))
+    ctl.disabled = next;
   editor?.busy(next);
   if (level && el("hint")) {
     const hint = save.hints[slot(level.id, level.tier)];
@@ -27,56 +32,193 @@ function setBusy(next: boolean) {
   }
 }
 function message(error: unknown) {
+  if (error instanceof CheckerError && error.code === "phase_locked")
+    return `${error.message} Restart this crisis to obtain fresh receipts. Your draft is safe.`;
   if (error instanceof DOMException && error.name === "TimeoutError")
     return "No response after 70 seconds. Your draft is safe; check that the local checker is running.";
   if (error instanceof TypeError) return "Cannot reach the local checker. Start tools\\tasks.cmd serve and retry.";
   return error instanceof Error ? error.message : "The local operation could not finish.";
 }
 function home(focus = true) {
-  editor?.destroy(); editor = undefined; level = undefined;
-  drawMap(screen, save.completed, id => { if (!busy) void openLevel(id, save.tier); });
+  editor?.destroy(); editor = undefined; level = undefined; card = undefined;
+  if (location.hash) history.replaceState(null, "", location.pathname + location.search);
+  drawMap(screen, save.completed, district, overview,
+    id => { if (!busy) void openLevel(id, save.tier); },
+    n => { if (!busy && n <= save.unlockedChapter) { district = n; overview = false; home(); } },
+    () => { if (!busy) { overview = !overview; home(); } });
   if (focus) { screen.focus(); window.scrollTo(0, 0); }
 }
-async function openLevel(id: Region, wanted: Tier) {
-  if (busy || (id === "L02" && !save.completed.includes("L01"))) return;
+async function openLevel(id: Region, wanted: Tier, fromStart = false) {
+  if (busy || !canEnter(save.completed, id)) return;
   setBusy(true); notice("message", "Opening the field notes…");
   try {
     const [data, tools] = await Promise.all([levelView(id, wanted), import("./editor")]);
-    editor?.destroy(); editor = undefined;
-    save.tier = wanted; level = data;
     const key = slot(id, wanted);
+    if (data.id !== id || data.tier !== wanted) throw new Error("The checker returned notes for a different quest or tier.");
+    const crisis = isBoss(id) ? (fromStart ? { ...restart(data, save.bosses[key]), notice: "Crisis restarted. Your drafts are safe." } :
+      await resume(data, save.bosses[key])) : undefined;
+    if (crisis) save.bosses[key] = crisis.progress;
+    save.tier = wanted; level = data; card = crisis?.card; district = chapterOf(id); overview = false;
+    createEditor = tools.makeEditor;
     if (data.hint && !save.hints[key]) save.hints[key] = data.hint;
-    persist();
-    screen.innerHTML = `<button id="back" class="map-link">&larr; Charter map</button>
-      <div class="level-title"><p class="eyebrow" id="level-number"></p><h1 id="title"></h1></div>
-      <div class="work-grid"><aside class="brief"><p class="eyebrow">Field orders</p><p id="story"></p>
-        <h2>The goal</h2><p id="goal"></p><div id="concept-wrap"><h3>Survey note</h3><p id="concept"></p></div>
-        <div id="hints"><h3>Field hint</h3><p id="hint-text"></p><button class="quiet" id="hint"></button></div></aside>
-      <article class="workbench"><div class="file-tab"><strong>main.tf</strong><button class="quiet" id="restore">Restore starter code</button></div>
-        <div id="editor"></div><div class="actions"><button id="plan" class="secondary">Plan</button><button id="apply" class="primary">Apply to map</button>
-        <small>Local plan only. Nothing is deployed.</small></div>
-        <div id="result" class="result" role="status"><p class="eyebrow">Checker dispatch</p><strong id="summary">Awaiting a blueprint.</strong>
-        <p id="detail"></p><details id="transcript" hidden><summary>Full checker output</summary><pre id="raw"></pre></details></div>
-      </article></div>`;
-    el("level-number").textContent = `Foundations / ${id} / ${wanted} tier`;
-    el("title").textContent = data.title; el("goal").textContent = data.goal;
-    el("story").textContent = data.story ?? ""; el("story").hidden = !data.story;
-    el("concept-wrap").hidden = !data.concept_card; el("concept").textContent = data.concept_card ?? "";
-    paintHint();
-    editor = tools.makeEditor(el("editor"), save.drafts[key] ?? data.starter_code, code => {
-      save.drafts[key] = code; persist();
-    });
-    el("back").onclick = () => { if (!busy) { notice("message", ""); home(); } };
-    el("restore").onclick = () => {
-      if (!busy && editor && (editor.text() === data.starter_code || window.confirm("Replace this tier’s draft with its starter code?"))) {
-        editor.set(data.starter_code); notice("message", "Starter code restored for this tier.");
-      }
-    };
-    el("plan").onclick = () => void grade(false); el("apply").onclick = () => void grade(true);
-    el("hint").onclick = () => void buyHint();
-    notice("message", ""); screen.focus(); window.scrollTo(0, 0);
+    if (crisis) history.replaceState(null, "", `#${id}`);
+    persist(); render(data); notice("message", crisis?.notice ?? "");
   } catch (e) { tier.value = save.tier; notice("message", message(e)); }
   finally { setBusy(false); }
+}
+const phaseNames = ["Read the evidence", "Name the cause", "Repair the blueprint"];
+function render(data: Level) {
+  editor?.destroy(); editor = undefined;
+  const boss = isBoss(data.id), phase = card?.phase ?? 1, districtInfo = districts[chapterOf(data.id) - 1];
+  screen.innerHTML = `<button id="back" class="map-link">&larr; Charter map</button>
+    <div class="level-title"><p class="eyebrow" id="level-number"></p><h1 id="title"></h1></div>
+    ${boss ? `<div class="crisis-bar"><div><p class="eyebrow">Crisis ledger</p><h2 id="phase-title">Phase ${phase} of 3 &middot; ${phaseNames[phase - 1]}</h2></div>
+      <button class="quiet" id="restart-boss">Restart crisis</button></div>` : ""}
+    <div class="work-grid"><aside class="brief"><p class="eyebrow">${boss ? "Crisis dispatch" : "Field orders"}</p><p id="story"></p>
+      ${boss ? '<p class="threat" id="threat"></p>' : ""}<h2>${boss && phase < 3 ? "The symptom" : "The goal"}</h2><p id="goal"></p>
+      <div id="concept-wrap"><h3>Survey note</h3><p id="concept"></p></div>
+      <div id="hints"><h3>Field hint</h3><p id="hint-text"></p><button class="quiet" id="hint"></button></div></aside>
+    <article class="workbench" id="work"></article></div>`;
+  el("level-number").textContent = `${districtInfo.name} / ${data.id} / ${data.tier} tier`;
+  el("title").textContent = data.title; el("goal").textContent = card?.phase === 3 ? card.goal : data.goal;
+  el("story").textContent = data.story ?? ""; el("story").hidden = !data.story;
+  el("concept-wrap").hidden = !data.concept_card; el("concept").textContent = data.concept_card ?? "";
+  if (boss) {
+    el("threat").textContent = save.completed.includes(data.id) ? "District secured. Revisit this crisis for practice." : districtInfo.threat;
+    el("restart-boss").onclick = () => {
+      if (busy || !confirm("Return to phase 1 on this tier? Your selections, repair draft and earned XP will be kept.")) return;
+      void openLevel(data.id, data.tier, true);
+    };
+  }
+  paintHint(); el("hint").onclick = () => void buyHint();
+  el("back").onclick = () => { if (!busy) { notice("message", ""); home(); } };
+  if (boss && card?.phase !== 3) questionDesk(data);
+  else blueprintDesk(data, card?.phase === 3 ? card : data);
+  screen.focus(); window.scrollTo(0, 0);
+}
+function questionSelect(select: HTMLSelectElement, q: Question, chosen?: number | null) {
+  select.add(new Option("Choose a finding…", ""));
+  q.choices.forEach((s, i) => select.add(new Option(s, String(i))));
+  select.value = chosen == null ? "" : String(chosen);
+}
+function questionDesk(data: Level) {
+  const key = slot(data.id, data.tier), track = save.bosses[key]!, sheet = card;
+  if (sheet?.phase === 3) return;
+  const phase = sheet?.phase ?? 1;
+  el("work").innerHTML = `<div class="desk-heading"><p class="eyebrow">${phase === 1 ? "Evidence desk" : "Diagnosis desk"}</p>
+    <h2>${phase === 1 ? "Examine the incident" : "File your diagnosis"}</h2></div>
+    ${!sheet ? `<div class="question-body"><p>Only the symptom is known. Request the incident record before drawing a conclusion.</p>
+      <button id="collect" class="secondary">Collect evidence</button></div>` :
+    `<div class="question-body"><details id="log-panel" ${phase === 1 ? "open" : ""}><summary>Incident log</summary><pre id="log"></pre></details>
+      <div id="questions"></div><button id="send-answers" class="primary">${phase === 1 ? "Submit evidence" : "Submit diagnosis"}</button></div>`}
+    <div id="phase-feedback" class="phase-feedback" role="status"></div>`;
+  const feedback = el("phase-feedback");
+  if (!sheet) {
+    el("collect").onclick = async () => {
+      if (busy) return;
+      setBusy(true);
+      try {
+        const found = await evidence(data.id, data.tier);
+        track.receipts[1] = found.receipt; data.log = found.log; card = found;
+        persist(); render(data); notice("message", "");
+      } catch (e) { feedback.textContent = message(e); } finally { setBusy(false); }
+    };
+    return;
+  }
+  el("log").textContent = sheet.log ?? data.log ?? ""; el("log-panel").hidden = !el("log").textContent;
+  const picks = track.choices[phase] ?? [];
+  sheet.questions.forEach((q, i) => {
+    const label = document.createElement("label"), text = document.createElement("span"), sel = document.createElement("select");
+    text.textContent = `${i + 1}. ${q.prompt}`; questionSelect(sel, q, picks[i]);
+    label.append(text, sel); el("questions").append(label);
+    sel.onchange = () => {
+      track.choices[phase] = Array.from(el("questions").querySelectorAll("select"), s => s.value === "" ? null : Number(s.value));
+      persist(); feedback.replaceChildren(); delete feedback.dataset.state;
+    };
+  });
+  el("send-answers").onclick = async () => {
+    if (busy) return;
+    const selected = track.choices[phase] ?? [];
+    if (selected.length !== sheet.questions.length || !selected.every((v): v is number => v !== null)) {
+      feedback.textContent = "Choose one finding for every question before submitting."; return;
+    }
+    setBusy(true); notice("message", "");
+    try {
+      const result = await answers(data.id, data.tier, phase, sheet.receipt, selected);
+      if (!result.passed) {
+        const real = document.createElement("strong"), help = document.createElement("p");
+        real.textContent = result.message;
+        help.textContent = phase === 1 ? "At least one finding does not match the record. Compare the log, change a choice and retry." :
+          "At least one cause does not explain the evidence. Revise your diagnosis and retry.";
+        feedback.replaceChildren(real, help); feedback.dataset.state = "fail";
+      } else {
+        if (result.phase !== phase + 1 || !result.receipt) throw new Error("The checker did not issue the next phase.");
+        track.phase = result.phase; track.receipts[result.phase] = result.receipt; card = result;
+        persist(); render(data);
+      }
+    } catch (e) { feedback.textContent = message(e); } finally { setBusy(false); }
+  };
+}
+function blueprintDesk(data: Level, blueprint: Blueprint) {
+  const key = slot(data.id, data.tier), first = blueprint.edit_file ?? "main.tf";
+  const starters: Files = { [first]: blueprint.starter_code, ...blueprint.extra_files };
+  let active = first;
+  el("work").innerHTML = `<div class="file-tab"><strong id="active-file"></strong><select id="file-select" aria-label="Editable file" hidden></select>
+    <button class="quiet" id="restore">Restore starter code</button></div>
+    <div id="editor"></div><details id="readonly" class="inset" hidden><summary>Signed caller &middot; read only</summary><pre></pre></details>
+    <div id="state-panel" class="inset" hidden><button class="quiet" id="read-state">Inspect fixture state</button><pre id="state-output" hidden></pre></div>
+    <label id="lock-panel" class="inset" hidden><span></span><select id="lock-answer"></select></label>
+    <div class="actions"><button id="plan" class="secondary">Plan</button><button id="apply" class="primary">Apply to map</button>
+    <small>${data.lock_question ? "Structure only. No remote backend is opened." : "Local plan only. Nothing is deployed."}</small></div>
+    <div id="result" class="result" role="status"><p class="eyebrow">Checker dispatch</p><strong id="summary">Awaiting a blueprint.</strong>
+    <p id="detail"></p><p id="grade-advice"></p><details id="transcript" hidden><summary>Full checker output</summary><pre id="raw"></pre></details></div>`;
+  const files = el<HTMLSelectElement>("file-select");
+  for (const path of Object.keys(starters)) files.add(new Option(path, path));
+  files.hidden = files.length === 1; el("active-file").hidden = !files.hidden;
+  function edit(path: string) {
+    editor?.destroy(); active = path; el("active-file").textContent = path;
+    editor = createEditor(el("editor"), save.drafts[key]?.[path] ?? starters[path], code => {
+      (save.drafts[key] ??= {})[path] = code; persist();
+    });
+  }
+  edit(first); files.onchange = () => edit(files.value);
+  if (blueprint.readonly_files) {
+    el("readonly").hidden = false;
+    el("readonly").querySelector("pre")!.textContent = Object.entries(blueprint.readonly_files).map(([p, text]) => `${p}\n${text}`).join("\n");
+  }
+  if (data.state_viewer) {
+    el("state-panel").hidden = false;
+    el("read-state").onclick = async () => {
+      if (busy) return;
+      setBusy(true); const out = el("state-output"); out.hidden = false; out.textContent = "Reading disposable fixture…";
+      try {
+        const v = await fixtureState(data.id); out.textContent = `Fixture: ${v.address}\n\nterraform state list\n${v.list}\n\nterraform state show\n${v.show}`;
+      } catch (e) { out.textContent = message(e); } finally { setBusy(false); }
+    };
+  }
+  const lock = el<HTMLSelectElement>("lock-answer");
+  if (data.lock_question) {
+    el("lock-panel").hidden = false; el("lock-panel").querySelector("span")!.textContent = data.lock_question.prompt;
+    questionSelect(lock, data.lock_question);
+    lock.value = save.drafts[key]?.["lock-answer.txt"] ?? "";
+    lock.onchange = () => {
+      const draft = save.drafts[key] ??= {};
+      if (lock.value) draft["lock-answer.txt"] = lock.value; else delete draft["lock-answer.txt"];
+      persist();
+    };
+  }
+  el("restore").onclick = () => {
+    if (!busy && editor && (editor.text() === starters[active] || confirm(`Replace this tier’s draft for ${active} with its starter code?`))) {
+      editor.set(starters[active]); notice("message", "Starter code restored for this tier.");
+    }
+  };
+  function submission() {
+    const out: Files = {};
+    for (const path of Object.keys(starters)) out[path] = save.drafts[key]?.[path] ?? starters[path];
+    if (data.lock_question && lock.value) out["lock-answer.txt"] = lock.value;
+    return out;
+  }
+  el("plan").onclick = () => void grade(false, submission()); el("apply").onclick = () => void grade(true, submission());
 }
 function paintHint() {
   if (!level) return;
@@ -115,32 +257,43 @@ function showGrade(data: Grade, apply: boolean, id: Region) {
   const plan = data.stages.find(s => s.name === "plan" && s.status === "pass");
   const failed = data.stages.find(s => s.status === "error" || s.status === "fail");
   const last = data.stages.at(-1)!;
-  const verified = data.passed && !!plan && !failed && last.name === "checks" && last.status === "pass";
+  const structural = id === "L08" && data.stages.some(s => s.name === "validate" && s.status === "pass");
+  const verified = data.passed && (!!plan || structural) && !failed && last.name === "checks" && last.status === "pass";
   let title: string, detail: string;
   if (!apply && plan) {
     title = "Plan preview · nothing claimed";
     detail = plan.output?.split("\n").map(l => l.trim()).filter(l => /^(# |Plan:|No changes\.)/.test(l)).join("\n") || plan.message;
   } else if (failed) {
-    title = advice[failed.name] ?? "The checker could not finish this blueprint.";
-    detail = `${failed.name}: ${failed.output?.trim() || failed.message}`;
+    title = isBoss(id) ? "Repair not accepted" : advice[failed.name] ?? "The checker could not finish this blueprint.";
+    const prefix = failed.name === "validate" ? "Terraform diagnostic · validate" : failed.name;
+    detail = `${prefix}: ${failed.message}${failed.output?.trim() && failed.output.trim() !== failed.message ? "\n" + failed.output.trim() : ""}`;
+    if (isBoss(id)) el("grade-advice").textContent = `${advice[failed.name] ?? "Review the checker output."} Edit the file and retry, or restore its starter.`;
+  } else if (!apply && structural && verified) {
+    title = "Structure preview · nothing claimed"; detail = last.message;
   } else if (apply && verified) {
     const reward = claim(save, id); persist();
-    title = reward ? `Region claimed · +${reward} XP` : "Region already claimed · no extra XP";
+    const what = isBoss(id) ? "Crisis" : "Region", action = isBoss(id) ? "cleared" : "claimed";
+    title = reward ? `${what} ${action} · +${reward} XP` : `${what} already ${action} · no extra XP`;
     detail = last.message;
+    if (isBoss(id)) el("threat").textContent = "District secured. Return to the charter map to see the cleared crisis.";
   } else { throw new Error("The checker did not confirm a complete plan. No region was claimed."); }
   el("result").dataset.state = failed && (apply || !plan) ? "fail" : "pass";
   el("summary").textContent = title; el("detail").textContent = detail;
   el("raw").textContent = data.stages.map(s => `${s.name} · ${s.status}\n${s.message}${s.output ? "\n" + s.output.trim() : ""}`).join("\n\n");
   el("transcript").hidden = false;
 }
-async function grade(apply: boolean) {
+async function grade(apply: boolean, files: Files) {
   if (busy || !editor || !level) return;
-  const { id, tier: difficulty } = level, text = editor.text();
+  const { id, tier: difficulty } = level;
   setBusy(true); notice("message", ""); el("result").dataset.state = "busy";
   el("summary").textContent = "Checking your blueprint…";
   el("detail").textContent = "Checking can take up to a minute. Your draft is safe.";
+  el("grade-advice").textContent = "";
   el("transcript").hidden = true; el<HTMLDetailsElement>("transcript").open = false;
-  try { showGrade(await submit(id, difficulty, text), apply, id); }
+  try {
+    const result = card?.phase === 3 ? await repair(id, difficulty, card.receipt, files) : await submit(id, difficulty, files);
+    showGrade(result, apply, id);
+  }
   catch (e) { el("result").dataset.state = "fail"; el("summary").textContent = "No region was claimed."; el("detail").textContent = message(e); }
   finally { setBusy(false); }
 }
@@ -163,9 +316,11 @@ file.onchange = async () => {
   try {
     const imported = await importSave(f);
     if (window.confirm("Replace your current browser progress with this save?")) {
-      save = imported; persist(); home(); notice("message", "Save imported. Your charter map is ready.");
+      save = imported; district = save.unlockedChapter; overview = false; persist(); home(); notice("message", "Save imported. Your charter map is ready.");
     }
   } catch (e) { notice("message", message(e)); } finally { setBusy(false); }
 };
 el("xp").textContent = `${save.xp} XP`; tier.value = save.tier; notice("storage", storage.notice);
+const bookmarked = regions.find(id => isBoss(id) && location.hash === `#${id}` && canEnter(save.completed, id));
 home(false); performance.mark("quest-map-interactive");
+if (bookmarked) void openLevel(bookmarked, save.tier);

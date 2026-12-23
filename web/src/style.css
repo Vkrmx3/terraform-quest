@@ -50,8 +50,14 @@ h1 { font-size: clamp(31px, 4vw, 49px); font-weight: 500; line-height: 1.08; let
 .has-l01 .p1, .has-l02 .p2 { fill: #9dc197; animation: claim-in .65s ease-out }
 .has-l01:not(.has-l02) .p2 { fill: #e4ce9f }
 .has-l01 .f2 { opacity: 0 }
+.has-l02 .f3 { opacity: 0 }
+.at-risk .crisis { fill: #d7ae90; stroke: #9c6245; stroke-width: 3 }
+.has-boss .crisis { fill: #9dc197 }
+.district-2 .terrain > rect:first-of-type, .district-4 .terrain > rect:first-of-type { fill: #b6d2d3 }
+.district-3 .terrain > rect:first-of-type, .district-5 .terrain > rect:first-of-type { fill: #b3c9bb }
 @keyframes claim-in { from { fill: #e9d295 } }
 .pin { position: absolute; transform: translate(-50%, -50%); border: 1px solid #847957; border-radius: 4px; display: grid; gap: 2px; padding: 4px 8px; min-height: 39px; line-height: 1.1; text-align: center; white-space: nowrap; box-shadow: 0 2px 0 #46534440 }
+.pin { max-width: 36%; white-space: normal }
 .pin b { font-size: clamp(11px, 1.28vw, 15px) }
 .pin small { font-size: 10px }
 .pin1 { left: 21%; top: 57% }
@@ -60,6 +66,7 @@ h1 { font-size: clamp(31px, 4vw, 49px); font-weight: 500; line-height: 1.08; let
 .ready { background: #f9e3a9; color: #433a22 }
 .claimed { background: #285d48; color: white }
 .fogged { background: #e5e3d3; color: #596153 }
+.danger { background: #85462e; color: #fff3df; border-color: #693d2d }
 .pin:not(:disabled):hover, .primary:hover, .secondary:hover { filter: brightness(1.09) }
 .legend { gap: 17px; padding: 8px 14px; color: var(--muted) }
 .legend span { gap: 6px }
@@ -72,10 +79,27 @@ h1 { font-size: clamp(31px, 4vw, 49px); font-weight: 500; line-height: 1.08; let
 .secondary { background: #eee8d5; border: 1px solid #929c85 }
 button:disabled:not(.pin) { opacity: .58 }
 .primary span { margin-left: 5px }
-.beyond { margin-top: 17px }
-.beyond h2 { font-family: inherit }
-.fog-bank { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; margin-top: 7px }
-.fog-bank span { color: #60695c; padding: 9px 14px; border: 1px dashed #aaa998; border-radius: 3px; font: italic 15px Georgia, serif; background: repeating-linear-gradient(130deg,#dadbc759 0 1px,transparent 1px 7px) }
+.map-toggle { white-space: nowrap; font-size: 13px }
+.district-nav { display: grid; gap: 7px; margin-top: 14px }
+.district-nav.strip { grid-template-columns: repeat(5, minmax(0, 1fr)) }
+.district { min-width: 0; text-align: left; color: #214938; background: #edf0df; border: 1px solid #96a48c; border-radius: 5px; padding: 9px; display: grid; grid-template-columns: 31px minmax(0, 1fr); gap: 3px 7px; align-items: center }
+.district[aria-current] { border-color: var(--pine); box-shadow: inset 0 -3px var(--pine) }
+button.district:disabled { opacity: 1 }
+.district.mist { color: #60675b; border-style: dashed; background: repeating-linear-gradient(130deg,#d9dbcc 0 1px,#e7e6d9 1px 7px) }
+.district.alert, .orders.alert { border-color: #a26d4e; background: #f0dfc9 }
+.seal { width: 100%; max-width: 42px; aspect-ratio: 1; background: #ffffff60; border: 1px solid #83947c; border-radius: 50%; padding: 3px }
+.district small, .district b, .district em { display: block }
+.district small { font-size: 9px; text-transform: uppercase; letter-spacing: .1em }
+.district b { font: 600 clamp(13px, 1.55vw, 19px) Georgia, serif }
+.district strong { grid-column: 2; font-size: 10px; font-weight: 600 }
+.district em { margin-top: 5px; font-size: 13px; font-style: normal; line-height: 1.3 }
+.district:not(:disabled):hover { border-color: #3e6652; background: #faf3d8 }
+.district-nav.overview { position: relative; isolation: isolate; overflow: hidden; border: 1px solid #98a78b; border-radius: 6px; padding: 20px; min-height: 300px; grid-template-columns: repeat(6,minmax(0,1fr)); gap: 24px; align-items: center }
+.empire-terrain { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100% }
+.overview .district { grid-column: span 2; grid-template-columns: 39px minmax(0,1fr); padding: 12px; box-shadow: 0 2px 0 #46534440 }
+.overview #district-4 { grid-column: 2 / span 2 }
+.overview .district b { font-size: 21px }
+.overview .district strong { text-transform: uppercase; letter-spacing: .07em }
 footer { border-top: 1px solid var(--line); padding-block: 12px; gap: 10px; justify-content: space-between; color: var(--muted); font-size: 12px }
 footer div { gap: 14px }
 .quiet, .map-link { background: transparent; padding: 4px 0; font-size: 13px; color: #285748; font-weight: 650; text-decoration: underline; text-underline-offset: 3px }
@@ -89,6 +113,21 @@ footer div { gap: 14px }
 .brief h3 { font-size: 12px; margin: 13px 0 0; text-transform: uppercase; letter-spacing: .07em }
 .brief p { font-size: 14px; overflow-wrap: anywhere }
 .brief .eyebrow { margin: 0; font-size: 11px }
+.crisis-bar { border-block: 1px solid #bba382; background: #efe2cf; margin: -4px 0 12px; padding: 8px 14px; display: flex; align-items: center; justify-content: space-between; gap: 8px }
+.crisis-bar h2, .desk-heading h2 { font: 500 21px Georgia, serif }
+.crisis-bar .eyebrow, .desk-heading .eyebrow { margin-bottom: 3px }
+.threat { border-left: 2px solid #b97e52; padding-left: 9px; color: #6a452e }
+.desk-heading { border-bottom: 1px solid var(--line); padding: 10px 15px; background: #eeeada }
+.question-body { padding: 10px 14px }
+.question-body > button { margin-top: 10px }
+.question-body details { margin: 0 0 8px }
+#log { max-height: 8rem; margin-block: 5px; border-left: 2px solid #aeb8a1 }
+#questions { display: grid; gap: 8px }
+#questions label, #lock-panel { display: grid; gap: 3px; font-size: 14px; font-weight: 600 }
+.workbench select { max-width: 100%; min-width: 0; border: 1px solid #99a58d; background: #fffdf6; border-radius: 4px; padding: 5px 7px; font-size: 14px }
+.phase-feedback:not(:empty) { padding: 10px 14px; background: #f4e3d5; border-top: 1px solid var(--line); overflow-wrap: anywhere }
+.phase-feedback p, #grade-advice:not(:empty) { margin-top: 4px; font-size: 14px }
+.inset { margin: 0; padding: 9px 13px; border-top: 1px solid var(--line) }
 #concept-wrap, #hints { border-top: 1px solid #d5cfb9; margin-top: 13px }
 .file-tab { justify-content: space-between; gap: 6px; padding: 8px 13px; background: #eeeada; border-bottom: 1px solid var(--line); border-radius: 6px 6px 0 0 }
 .file-tab strong { font: 650 14px Consolas, monospace }
@@ -120,7 +159,12 @@ pre { max-height: 230px; overflow: auto; white-space: pre-wrap; overflow-wrap: a
   .orders p:not(.eyebrow) { margin-bottom: 0 }
   .brief { padding: 12px }
   .chart { min-height: 180px }
-  .fog-bank span { text-align: center; padding: 8px 2px }
+  .district-nav.strip { grid-template-columns: repeat(3,minmax(0,1fr)) }
+  .overview .district, .overview #district-4 { grid-column: 1; grid-template-columns: 38px minmax(0,1fr) auto; gap: 8px }
+  .district-nav.overview { grid-template-columns: minmax(0,1fr); padding: 12px; gap: 9px }
+  .overview .district strong { grid-column: 3; font-size: 9px; max-width: 55px }
+  .overview .district b { font-size: 18px }
+  .overview .district em { font-size: 12px; margin-top: 2px }
 }
 @media (max-width: 460px) {
   .mast-inner { min-height: 60px }
@@ -132,6 +176,12 @@ pre { max-height: 230px; overflow: auto; white-space: pre-wrap; overflow-wrap: a
   #xp { padding: 4px 7px }
   main { padding-block: 15px }
   .page-heading { margin-bottom: 12px }
+  .page-heading { align-items: start; gap: 8px; flex-wrap: wrap }
+  .map-toggle { padding: 6px 10px }
+  .strip .district { grid-template-columns: minmax(0,1fr); gap: 3px; padding: 7px }
+  .strip .seal { display: none }
+  .strip .district strong { grid-column: 1 }
+  .file-tab { flex-wrap: wrap }
   .legend { gap: 12px }
   .pin { padding-inline: 5px }
   footer { flex-wrap: wrap }
