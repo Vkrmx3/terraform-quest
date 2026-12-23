@@ -815,3 +815,38 @@ Unchanged: 512,000,000 bytes aggregate job commit, eight processes, one
 CPU's throughput, 100,000 submitted bytes, kill-on-close and fail-closed
 assignment. The HCL scan, offline plan-only grading and all pins remain in
 force. Earlier reports and measurements retain the limits used at the time.
+
+## W1a: a same-origin browser charter, not another grading engine
+
+The owner retired the Godot delivery and its launcher acceptance gate.
+`godot-final` points to `cd5b202`, before the move to `legacy/godot`. The
+checker, fifteen quest specs, trials, Job Object limits and provider mirror
+remain authoritative. The browser only exposes L01 and L02 so far.
+
+- Use portable Node 24 LTS (24.24.0, Windows x64), Vite 7.3.8 and
+  TypeScript 5.9.3. This combination supports the pinned runtime and builds
+  ordinary static files without a UI framework or runtime router. Use
+  CodeMirror 6's view 6.44.4, state 6.7.6, language 6.13.1 and commands
+  6.11.2; load the editor on entering a region. The official language
+  catalog and legacy modes did not contain HCL. Our small stream mode adds
+  highlighting only; it is not a parser or a safety check.
+- Serve the index and built JS/CSS/SVG assets, not the repository or a catch-all
+  SPA route. Existing API requests still hit the same handlers and loopback
+  Host middleware. There is no CORS or external content. The page policy
+  allows same-origin scripts and connections and the inline styles CodeMirror
+  needs, but no inline scripts. All map art is original SVG/CSS.
+- Plan and Apply use exactly the same submission endpoint. Only an Apply
+  with a passing plan and final passing checks can claim a region, once
+  across tiers. Plan never changes progress. Wait 70 seconds, leaving the
+  checker's 60-second total budget unchanged.
+- Browser save v1 uses `terraform-quest.empire.v1`, scoped to the origin.
+  Drafts and issued hint receipts are per level/tier. A checker restart can
+  invalidate receipts; replay previously purchased layers without charging.
+  Validate the whole import before replacing progress. Storage failures
+  leave progress in memory with a visible export notice; no Godot migration,
+  account, database, analytics or external asset request.
+- Edge tests own a fresh loopback socket chosen by Windows and an isolated
+  browser context. They run the real FastAPI app and real grader serially,
+  never connecting to another process on the normal player port or using
+  anyone's browser profile. Responsive and reduced-motion behavior belongs
+  in the page, not in a separate mobile product.

@@ -1,20 +1,13 @@
 # Terraform Quest
 
-Rebuild five village districts with real Terraform on your Windows PC.
-Foundations teaches S3, variables and debugging; Wiring adds VPC references,
-security groups and least-privilege IAM; Scale teaches bounded expansion, local
-data sources and module interfaces. State covers reading a ledger, import
-instructions, backend locking and preventing a replacement. Production teaches
-lifecycle guards, explicit dependencies and moving existing resources into modules.
-Each chapter has two levels and a boss.
-The village Scroll, CLI and loopback API share one offline grader. No AWS account,
-cloud deployment, emulator or `terraform apply`.
+Claim regions on a browser map by writing real Terraform. The first two
+Foundations quests, the Storehouse and Signpost Square, are playable on
+Guided, Standard and Expert. The Phantom Bucket is a locked crisis marker;
+later chapters are still fogged. The local checker retains all five chapters,
+bosses and veteran trials. No AWS account, cloud deployment or `terraform apply`.
 
-**Release status:** The [last full local run](Claude%20outputs/report-M7b-r3.md)
-finished with 318 tests passing and 10 failing. All 10 stopped before grading
-because the checker port (`127.0.0.1:8765`) was in use. None of the 73 grades
-that ran reached the 60-second limit; a full campaign run is still unverified
-on this revision.
+See the map on [desktop](docs/captures/W1a/01-guided-map-960x640.png) and
+[at phone width](docs/captures/W1a/06-expert-map-390x844.png).
 
 ## Set up on Windows
 
@@ -25,33 +18,23 @@ repository root in Command Prompt:
 
 ```bat
 tools\tasks.cmd setup
-tools\tasks.cmd test
-tools\tasks.cmd test --all
-tools\tasks.cmd lint
+tools\tasks.cmd serve
 ```
 
-`test` runs fast checks, including the headless game, static rejections and Windows job enforcement.
-`test --all` plays Scale, State and Production on all three tiers and all fifteen quests in order on
-Standard through the real local checker. Set `QUEST_WHOLE_GAME=1` to exercise all fifteen on
-each tier. Separate game processes check that a replay
-pays no extra XP and the restored landmarks, tier, XP and drafts survive a restart.
-These tests never use the player's save.
-Use `--all` for acceptance; CI does the same.
+Open **http://127.0.0.1:8765/** in Edge. The checker prints its URL but
+does not launch a browser or stop another service. Ctrl+C stops it.
+In PowerShell, prefix each command with `.\`.
 
-In PowerShell, prefix the commands with `.\`. Setup uses Windows' built-in `curl.exe`,
-`tar.exe` and a PowerShell SHA-256 calculation. It installs a portable Python, locked
-wheels, Terraform, the AWS provider mirror, TFLint and portable Godot 4.4.1
-(official SHA-512) under `.tools`. GDScript lint has its own locked dependencies.
-On a repeat setup, pip verifies the cached wheels against their locks before
-trying a package index; an already complete cache needs no network.
-No installed
-Python, `just`, WSL, Docker, elevation, PATH/registry changes, services, firewall
-rules or execution-policy changes are needed. Setup ends with a real Job Object probe.
+Setup installs portable Python, locked wheels, Terraform, its AWS provider
+mirror, TFLint, and Node under `.tools`, then builds the browser page. No
+installed Node or Python, browser download, administrator access, PATH or
+registry edit, WSL or Docker is required. Play uses only the local checker.
+Use installed Microsoft Edge for browser tests.
 
 **Offline installation:** after a successful online setup, copy the **entire**
 `.tools\downloads` directory to the offline machine, alongside a matching checkout.
-It contains the CPython archive, Windows wheels and four tool archives. Use the
-directory itself (spaces are fine):
+Keep all subdirectories, including the browser dependencies. Use the directory
+itself (spaces are fine):
 
 ```bat
 tools\tasks.cmd setup --offline "D:\Transfer\Quest downloads"
@@ -61,100 +44,39 @@ This mode does not contact a package index, GitHub or HashiCorp. Missing files a
 checksum mismatches are errors, never a reason to fall back to downloading. Tests,
 lint and submissions do not perform installation.
 
-## Play the village
+## Play the charter map
 
-Close any standalone `serve`, then run `.\tools\tasks.cmd play` in PowerShell.
-The launcher owns the loopback socket, waits for a healthy checker, and opens
-the village. Closing the game stops its checker. An occupied port is an error;
-the launcher never takes over or stops an existing server.
+Select a tier and enter the Storehouse. **Plan** previews the real offline
+Terraform plan but cannot claim a region. A passing **Apply to map** claims
+it and awards 10/15/20 XP the first time, depending on tier. Returning to the
+map reveals Signpost Square. Guided includes the first hint; additional hints
+cost 1 XP, never below zero. Expert has no hints.
 
-On first visit, take the six-question placement quiz or pick a tier yourself.
-Expert quiz placement starts you in **Chapter 3: Scale**, even if you choose
-to play Guided. Otherwise, start in Foundations: defeating the Phantom Bucket
-opens Wiring, defeating the Circular Gate opens Scale, and defeating the Broken
-Module opens State. Defeating the Drifted Vault opens Production. A previously recorded
-intended chapter of four or five unlocks districts through that chapter. **Travel** cycles
-through your unlocked districts. **Settings** lets you
-retake placement or change tier without losing XP, drafts or unlocked chapters.
+Drafts and purchased hints are separate per region and tier. Browser save v1
+is local to this origin and profile; it does not read Godot saves. **Export
+save** writes JSON and **Import save** validates it before asking to replace
+current progress (200 KB maximum). If browser storage is unavailable, the page
+shows a warning: export before leaving.
 
-Walk with arrows or WASD to the gold-coated keeper. Press **E** to talk, then
-**E** again to open the Scroll. Choose a tier, edit `main.tf`, and **Plan** to
-preview the actual planned changes. **Apply to village** grades the same plan;
-only a passing Apply rebuilds the on-screen storehouse. Nothing is deployed.
-Your first passing completion earns 10 XP per level or 25 XP for the boss,
-multiplied by 1 for Guided, 1.5 for Standard or 2 for Expert. The first Guided
-hint is included; each hint you ask for costs 1 XP, down to zero. You can
-always continue at zero. Escape returns to the village.
+## Developer checks
 
-After the Storehouse is rebuilt, follow the road east to the purple-coated
-keeper at **Signpost Square**. Press **E** twice to open L02. The keeper supplies
-the input value; declare the variable in HCL rather than uploading a `.tfvars`
-file. Your Scroll keeps separate drafts and hint progress for each level.
+```bat
+tools\tasks.cmd lint
+tools\tasks.cmd test
+tools\tasks.cmd test --all
+tools\tasks.cmd web-build
+tools\tasks.cmd web-test
+```
 
-Once the signpost is upright, walk west to the teal-coated keeper at the
-**Phantom Well**. Match five Terraform diagnostics, choose their causes, then
-repair the broken file. Use Previous/Next to review your choices before submitting
-the set. Guided has a concept card and the casebook; Standard has the casebook;
-Expert must press **Plan: collect evidence** and has no hints. Changing tiers or
-reopening the boss restarts the investigation but preserves that tier's repair
-draft. Only **Repair the well** with a passing plan records the defeat. The
-chapter summary shows what you learned, remaining XP and hints requested.
-You can reopen the current district's summary from Settings.
+The fast and full Python suites check the grader independently of the browser.
+`web-test` exercises browser-save rules and the built app in installed Edge,
+using isolated profiles and a real checker on an ephemeral loopback port. To
+iterate on TypeScript, run `serve` and `web-dev` in separate terminals; the
+Vite development page proxies API requests to the local checker.
+`web-setup` restores the locked browser dependencies separately.
 
-In **Chapter 2: Wiring**, meet the Roadwright at the central junction map.
-Wire a VPC, subnet and route table by reference. The eastern Gatekeeper then
-needs a single HTTPS entrance and a role that can read exactly one manifest.
-Finally, meet the West warden at the **Circular Gate**. Diagnose the two
-security groups' dependency cycle and the credential in the repair notes;
-separate the rules and remove the credential before choosing **Repair the gate**.
-Never paste real credentials into the Scroll.
-
-In **Scale**, the quartermaster at the Barracks supplies a small guild map.
-Plan a kit and a local listing policy per guild. At the eastern Workshop, use
-the Scroll's file selector to edit the root order and its reusable bucket
-module. At the western Broken Module, inspect the signed callers and repair
-only the child file. The inspector checks types and outputs with Terraform,
-and descriptions against the workshop's own rules.
-
-In **State**, visit the central Archives and choose **Read state** for real
-`terraform state list` and `state show` output from a disposable ledger. Match
-the import block to that entry. Terraform validates the instructions; the
-no-change plan is for an **already-bound** fixture, not a successful live import.
-At the eastern Vault, write the encrypted S3 backend with a DynamoDB locking
-table and answer how it works. **Check config** never enables a remote backend.
-At the western Drifted Vault, distinguish a real replacement plan and local
-lock error from the story's crashed remote writer. Repair the blueprint, not
-the state. There is no shell, state upload or unlock command in the game.
-
-In **Production**, read the Broken Bridge replacement plan. Fix the span's
-name rather than hiding the difference, protect it with `prevent_destroy`, and
-declare its dependency on the anchor. At the Guild Hall, use the file selector
-to split two existing buckets into environment calls of one shared module.
-The western Legacy Monolith asks you to explain the four proposed destroys,
-then refactor its four bindings without changing their IDs. `moved` blocks
-are planned against a private fixture; `terraform state mv` is explained,
-never run. The closing journal shows your actual tier, recorded quests,
-XP and hints. Travel and replay remain available.
-
-Godot saves unlocked chapters, current district, placement, tier, XP, hints, drafts and completions under
-`user://saves` (normally the game's folder under `%APPDATA%\Godot\app_userdata`).
-Version 4 preserves prior completions, drafts, hints, placement and earned
-districts. A v3 save reopens its previous district even if it now unlocks
-Scale; v1 profiles without reward history start at zero XP.
-**Restore starter** resets only the selected editable file and tier. For a headless launcher
-check without your save, use `.\tools\tasks.cmd play --headless-smoke`.
-
-For developer screenshots, run `.\tools\tasks.cmd play --screenshots "D:\Quest captures"`
-with a **new or empty** output folder. This opens a real Godot window and captures
-only the game: placement, XP, all three keepers, boss casebooks and failures at
-four window sizes, rebuilt landmarks and the chapter ending. Progress is
-displayed in memory in Chapters 1-4. Add `--chapter 2` for Wiring, `--chapter 3`
-for Scale, `--chapter 4` for State or `--chapter 5` for Production. The last uses
-a throwaway save so its closing journal reports recorded progress; it never
-opens the player profile. Use `docs\captures\full\M7a` for the ignored full gallery; only
-named key frames belong in Git.
-For first-grade timing, run `.\tools\tasks.cmd play --grade-timing B01` or
-`L02`. Each fresh launcher measures three previews and records no completions.
+The retired Godot project is preserved under `legacy\godot`; `godot-final`
+marks the original checkout, including its README and developer commands.
 
 ## Local API
 
