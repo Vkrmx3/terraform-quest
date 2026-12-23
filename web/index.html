@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#183c37">
+  <title>Terraform Quest · The Survey Office</title>
+  <link rel="icon" href="/src/standard.svg">
+</head>
+<body>
+  <a class="skip" href="#screen">Skip to field notes</a>
+  <header class="mast"><div class="mast-inner">
+    <div class="brand"><img src="/src/standard.svg" width="42" height="42" alt=""><div><span class="overline">The survey office</span><strong>Terraform Quest</strong></div></div>
+    <div class="head-tools"><output id="xp" aria-label="Experience points">0 XP</output>
+      <label class="tier-label">Tier <select id="tier"><option value="guided">Guided</option><option value="standard">Standard</option><option value="expert">Expert</option></select></label>
+    </div>
+  </div></header>
+  <main>
+    <p id="storage" class="notice" role="status" hidden></p>
+    <p id="message" class="notice" role="status" hidden></p>
+    <section id="screen" tabindex="-1" aria-label="Survey office"></section>
+  </main>
+  <footer><span><b>Field archive</b> · This browser only</span><div>
+    <button id="export" class="quiet">Export save</button>
+    <button id="import" class="quiet">Import save</button>
+    <input id="save-file" type="file" accept=".json,application/json" hidden>
+  </div></footer>
+  <noscript>Enable JavaScript to open the map and its local checker.</noscript>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>
