@@ -20,6 +20,7 @@ from . import sandbox
 from .inputs import CHILD_FILE, MAX_BYTES, Rejected, TooLarge, check_files, uses_modules
 from .levels import LEVELS, load_level, trial_spec
 from .placement import Placement
+from .web import mount_web
 
 HOST, PORT = "127.0.0.1", 8765
 # A single submitted byte can occupy six bytes in JSON (e.g. \u0009).
@@ -137,6 +138,7 @@ async def lifespan(app):
 
 
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+mount_web(app)
 
 
 @app.middleware("http")
@@ -458,4 +460,5 @@ def local_server():
 
 
 def serve():
+    print(f"Terraform Quest: http://{HOST}:{PORT}/", flush=True)
     local_server().run()

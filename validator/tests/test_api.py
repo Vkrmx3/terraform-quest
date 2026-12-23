@@ -31,6 +31,29 @@ def client(monkeypatch):
         yield c
 
 
+def test_browser_build_and_assets_share_checker_host_without_masking_api(
+    client, tmp_path, monkeypatch
+):
+    from validator import web
+
+    monkeypatch.setattr(web, "DIST", tmp_path)
+    assert client.get("/").status_code == 503
+    (tmp_path / "assets").mkdir()
+    (tmp_path / "index.html").write_text("<title>Territories</title>")
+    (tmp_path / "assets" / "atlas-ui.js").write_text("export {};")
+    page = client.get("/")
+    assert page.status_code == 200 and page.headers["content-type"].startswith("text/html")
+    assert "connect-src 'self'" in page.headers["content-security-policy"]
+    asset = client.get("/assets/atlas-ui.js")
+    assert asset.text == "export {};" and asset.headers["x-content-type-options"] == "nosniff"
+    assert client.get("/", headers={"Host": "invalid.test"}).status_code == 400
+    assert client.get("/assets/atlas-ui.js", headers={"Host": "invalid.test"}).status_code == 400
+    assert client.get("/assets/missing.js").status_code == 404
+    assert client.get("/v1/missing").json() == {"code": "not_found", "message": "Not Found"}
+    assert client.post("/v1/submissions", content="{}").status_code == 415
+    assert "access-control-allow-origin" not in page.headers
+
+
 def test_catalog_is_public_and_starter_and_hints_follow_the_tier(client):
     assert client.get("/health").json()["runner"] == "ready"
     entries = client.get("/v1/levels").json()
