@@ -1,10 +1,10 @@
-import type { Files, Hint, Region, Tier } from "./save";
+import type { Files, Hint, Recommendation, Region, Tier } from "./save";
 
 export type Question = { prompt: string; choices: string[] };
 export type Blueprint = { goal: string; starter_code: string; edit_file?: string; extra_files?: Files; readonly_files?: Files };
 export type Dossier = { phase: 1 | 2; receipt: string; questions: Question[]; log?: string };
 export type Card = Dossier | (Blueprint & { phase: 3; receipt: string });
-export type Level = Blueprint & { id: Region; title: string; tier: Tier; story?: string; concept_card?: string;
+export type Level = Blueprint & { id: Region; kind: "level" | "boss" | "trial"; title: string; tier: Tier; story?: string; concept_card?: string;
   hint?: Hint; hint_count: number; phase?: 1; receipt?: string; log?: string; questions?: Question[];
   state_viewer?: boolean; lock_question?: Question };
 export type Stage = { name: string; status: string; message: string; output?: string };
@@ -26,11 +26,16 @@ async function request<T>(path: string, body?: unknown): Promise<T> {
   if (!response.ok) throw new CheckerError(value.code, value.message || `Checker returned HTTP ${response.status}.`);
   return value;
 }
-export const levelView = (id: Region, tier: Tier) => request<Level>(`/v1/levels/${id}?tier=${tier}`);
-export const nextHint = (id: Region, tier: Tier, cursor?: string) =>
-  request<Hint>(`/v1/hints/${id}`, { tier, cursor });
-export const submit = (id: Region, tier: Tier, files: Files) =>
-  request<Grade>("/v1/submissions", { level_id: id, tier, files });
+export const levelView = (id: Region, tier: Tier, trial = false) => request<Level>(`/v1/${trial ? "trials" : "levels"}/${id}?tier=${tier}`);
+export const nextHint = (id: Region, tier: Tier, cursor?: string, trial = false) =>
+  request<Hint>(trial ? `/v1/trials/${id}/hints` : `/v1/hints/${id}`, { tier, cursor });
+export const submit = (id: Region, tier: Tier, files: Files, trial = false) => trial ?
+  request<Grade>(`/v1/trials/${id}/submissions`, { tier, files }) : request<Grade>("/v1/submissions", { level_id: id, tier, files });
+export const trialCatalog = () => request<{ levels: Region[] }>("/v1/trials");
+export const districtCatalog = (chapter: number) => request<{ id: Region; title: string }[]>(`/v1/levels?chapter=${chapter}`);
+export type QuizSheet = { number: number; total: number; receipt: string; question: Question & { id: string } };
+export const startQuiz = () => request<QuizSheet>("/v1/placement/start", {});
+export const answerQuiz = (receipt: string, choice: number) => request<QuizSheet | { result: Recommendation }>("/v1/placement/answer", { receipt, choice });
 export const evidence = (id: Region, tier: Tier) => request<Dossier>(`/v1/bosses/${id}/evidence`, { tier });
 export const answers = (id: Region, tier: Tier, phase: 1 | 2, receipt: string, choices: number[]) =>
   request<({ passed: true } & Card) | { passed: false; message: string }>(`/v1/bosses/${id}/answers`,

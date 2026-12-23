@@ -1,6 +1,6 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
-import { blank, claim, exportSave, importSave, KEY, LIMIT, openSave } from "../src/save.ts";
+import { blank, canEnter, claim, exportSave, hintRequests, importSave, KEY, LIMIT, openSave, place, slot } from "../src/save.ts";
 
 const load = value => importSave(new Blob([JSON.stringify(value)]));
 const input = "resource \"aws_s3_bucket\" \"dock\" {}";
@@ -26,7 +26,7 @@ test("v1 migrates in the original slot without losing spent XP, empty drafts or 
     getItem: k => { assert.equal(k, KEY); return raw; },
     setItem: (k, text) => { assert.equal(k, KEY); raw = text; },
   }));
-  const expected = { ...old, version: 2, unlockedChapter: 1, bosses: {}, drafts: {
+  const expected = { ...blank(), ...old, version: 3, quiz: { source: "legacy" }, ledger: { L01: null, L02: null }, drafts: {
     "L01:guided": { "main.tf": input }, "L01:expert": { "main.tf": "" }, "L02:standard": { "main.tf": "  # incomplete\n" },
   } };
   assert.deepEqual(restored.save, expected); assert.deepEqual(JSON.parse(raw), expected);
@@ -35,6 +35,39 @@ test("v1 migrates in the original slot without losing spent XP, empty drafts or 
     await assert.rejects(load({ ...old, ...patch }));
 });
 
+test("v2 migration preserves the balance, half XP, tier drafts and a live crisis without guessing historical awards", async () => {
+  const v2 = { version: 2, tier: "expert", xp: 64.5, unlockedChapter: 2, quiz: null,
+    completed: ["L01", "L02", "B01"], drafts: { "B01:standard": { "main.tf": "" } }, hints: { "B01:guided": hint },
+    bosses: { "B01:standard": { phase: 2, choices: { 1: [0, 2], 2: [1, null] }, receipts: { 1: "issued-one", 2: "issued-two" } } } };
+  const s = await load(v2);
+  for (const k of ["tier", "xp", "unlockedChapter", "completed", "drafts", "hints", "bosses"]) assert.deepEqual(s[k], v2[k]);
+  assert.deepEqual(s.ledger, { L01: null, L02: null, B01: null }); assert.deepEqual(s.trials, {});
+  assert.equal(s.quiz.source, "legacy"); assert.equal(hintRequests(s, "B01"), 1); assert.deepEqual(await load(s), s);
+  await assert.rejects(load({ ...v2, completed: ["L05"], unlockedChapter: 3 }));
+});
+
+test("placement opens an entry point without awarding claims, and a later lower result never relocks it", async () => {
+  const s = blank();
+  place(s, { recommended_tier: "expert", intended_chapter: 3, starting_chapter: 1 });
+  assert.deepEqual(s.completed, []); assert.equal(s.xp, 0); assert.equal(canEnter(s, "L03"), true);
+  assert.equal(claim(s, "B03"), 0); assert.equal(claim(s, "L05"), 20);
+  place(s, { recommended_tier: "guided", intended_chapter: 1, starting_chapter: 1 });
+  assert.equal(s.unlockedChapter, 3); assert.equal(claim(s, "L06"), 10); assert.equal(claim(s, "B03"), 25);
+  assert.equal(s.unlockedChapter, 4); assert.equal(claim(s, "L01"), 10); assert.deepEqual(await load(s), s);
+  await assert.rejects(load({ ...s, placementChapter: 1 }));
+});
+
+test("optional trials have isolated drafts and hints, need a base claim, and pay five XP only once", async () => {
+  const s = blank(); assert.equal(claim(s, "L02", true), 0);
+  claim(s, "L01"); claim(s, "L02"); const before = [...s.completed]; s.tier = "standard";
+  s.drafts[slot("L02", s.tier, true)] = { "main.tf": "trial notes" };
+  s.hints[slot("L02", s.tier, true)] = hint;
+  assert.equal(hintRequests(s, "L02", true), 2); assert.equal(hintRequests(s, "L02"), 0);
+  assert.equal(claim(s, "L02", true), 5); s.tier = "expert"; assert.equal(claim(s, "L02", true), 0);
+  assert.deepEqual(s.completed, before); assert.equal(s.unlockedChapter, 1); assert.deepEqual(await load(s), s);
+  for (const patch of [{ trials: { L03: { tier: "expert", xp: 5 } } }, { trials: { L02: { tier: "guided", xp: 10 } } },
+    { ledger: { L01: null } }, { xp: 60 }, { drafts: { "trial:L04:guided": {} } }]) await assert.rejects(load({ ...s, ...patch }));
+});
 test("only ordered claims open districts; half XP and scoped crisis drafts round-trip", async () => {
   const s = blank(); s.tier = "standard";
   assert.equal(claim(s, "L01"), 15); assert.equal(claim(s, "L02"), 15);

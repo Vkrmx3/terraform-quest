@@ -1,5 +1,6 @@
-import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
-import { defaultHighlightStyle, StreamLanguage, syntaxHighlighting } from "@codemirror/language";
+import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
+import { HighlightStyle, StreamLanguage, syntaxHighlighting } from "@codemirror/language";
+import { tags } from "@lezer/highlight";
 import { Compartment, EditorState } from "@codemirror/state";
 import { EditorView, keymap, lineNumbers } from "@codemirror/view";
 
@@ -41,8 +42,11 @@ export function makeEditor(parent: HTMLElement, doc: string, update: (code: stri
   const view = new EditorView({
     parent, doc,
     extensions: [
-      hcl, syntaxHighlighting(defaultHighlightStyle), lineNumbers(), history(), EditorView.lineWrapping,
-      keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]), lock.of(permissions(false)),
+      hcl, syntaxHighlighting(HighlightStyle.define([
+        { tag: tags.keyword, color: "#752461" }, { tag: tags.string, color: "#7d341b" },
+        { tag: tags.comment, color: "#405e4e" }, { tag: [tags.atom, tags.number], color: "#194c72" },
+      ])), lineNumbers(), history(), EditorView.lineWrapping,
+      keymap.of([...defaultKeymap, ...historyKeymap]), lock.of(permissions(false)),
       EditorView.contentAttributes.of({ "aria-label": "Terraform code", spellcheck: "false" }),
       EditorView.updateListener.of(change => { if (change.docChanged) update(change.state.doc.toString()); }),
     ],

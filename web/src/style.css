@@ -9,7 +9,9 @@ button, select { font: inherit; color: inherit }
 button, select, summary { cursor: pointer }
 button { border: 0 }
 button:disabled, select:disabled { cursor: default }
-:focus-visible { outline: 3px solid #aa5a16; outline-offset: 3px }
+:focus-visible, #screen:focus-visible { outline: 3px solid #164779; outline-offset: 3px; box-shadow: 0 0 0 3px #fffbea }
+.mast :focus-visible { outline-color: #ffe198; box-shadow: 0 0 0 3px #173f37 }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
 [hidden] { display: none !important }
 .skip { position: absolute; z-index: 4; left: 1rem; top: -5rem; padding: .6rem; background: white }
 .skip:focus { top: .6rem }
@@ -25,6 +27,9 @@ button:disabled, select:disabled { cursor: default }
 .tier-label select { border: 1px solid #789082; border-radius: 4px; background: #f1eddb; color: var(--pine); padding: 5px 7px }
 #xp { border: 1px solid #7e8d70; color: #ffe4a3; border-radius: 20px; font-size: 13px; font-weight: 700; padding: 5px 12px; white-space: nowrap }
 main { flex: 1; padding-block: 25px 22px }
+.office-menu { display: flex; flex-wrap: wrap; gap: 2px 6px; justify-content: center; padding: 5px 12px; background: #e6e9d8; border-bottom: 1px solid #aeb8a1 }
+.office-menu button { padding: 5px 9px; color: #284f41; background: transparent; border-radius: 2px; font-size: 13px; font-weight: 650 }
+.office-menu [aria-current] { color: #fff8df; background: #315744 }
 #screen { outline: none }
 .page-heading { align-items: end; justify-content: space-between; gap: 15px; margin-bottom: 18px }
 .eyebrow { color: #556a59; margin: 0 0 6px }
@@ -94,12 +99,23 @@ button.district:disabled { opacity: 1 }
 .district strong { grid-column: 2; font-size: 10px; font-weight: 600 }
 .district em { margin-top: 5px; font-size: 13px; font-style: normal; line-height: 1.3 }
 .district:not(:disabled):hover { border-color: #3e6652; background: #faf3d8 }
-.district-nav.overview { position: relative; isolation: isolate; overflow: hidden; border: 1px solid #98a78b; border-radius: 6px; padding: 20px; min-height: 300px; grid-template-columns: repeat(6,minmax(0,1fr)); gap: 24px; align-items: center }
+.district-nav.overview { position: relative; isolation: isolate; overflow: hidden; border: 1px solid #6c887a; border-radius: 6px; padding: 12px; background: #bdd9cd; grid-template-columns: repeat(6,minmax(0,1fr)); gap: 3px 8px; align-items: center }
 .empire-terrain { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100% }
-.overview .district { grid-column: span 2; grid-template-columns: 39px minmax(0,1fr); padding: 12px; box-shadow: 0 2px 0 #46534440 }
-.overview #district-4 { grid-column: 2 / span 2 }
-.overview .district b { font-size: 21px }
-.overview .district strong { text-transform: uppercase; letter-spacing: .07em }
+.province { position: relative; display: grid; place-items: center; grid-column: span 2; height: clamp(135px,15vw,167px) }
+.province:nth-last-child(2) { grid-column: 2 / span 2 }
+.island-art { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1 }
+.island-art .coast { fill: #e5ce97 }
+.island-art.mist .coast { fill: #c9cbb9 }
+.island-art.settled .coast { fill: #a4c295 }
+.island-art.alert .coast { fill: #e2b99a }
+.overview .district { margin-top: 21px; width: max-content; max-width: 90%; display: block; position: relative; text-align: center; padding: 3px 8px; border: 1px solid #526c59; color: #243f32; background: #fff6db; border-radius: 3px; box-shadow: 0 2px 0 #45614e55 }
+.overview .district::before { content: ""; position: absolute; bottom: 100%; left: calc(50% - 1px); height: 7px; border-left: 2px solid #445f4b }
+.overview .district .seal, .overview .district small { display: none }
+.overview .district b { font-size: clamp(14px,1.7vw,19px) }
+.overview .district strong { font-size: 10px; font-weight: 650 }
+.overview .district.settled { color: #fff8df; background: #2b5542 }
+.overview .district.mist { color: #414e43; background: #e8e9dc; border-style: dashed }
+.overview .district.alert { color: #57351f; background: #ffe5c7 }
 footer { border-top: 1px solid var(--line); padding-block: 12px; gap: 10px; justify-content: space-between; color: var(--muted); font-size: 12px }
 footer div { gap: 14px }
 .quiet, .map-link { background: transparent; padding: 4px 0; font-size: 13px; color: #285748; font-weight: 650; text-decoration: underline; text-underline-offset: 3px }
@@ -148,6 +164,37 @@ footer div { gap: 14px }
 details { margin-top: 7px; font-size: 13px }
 summary { font-weight: 600; width: fit-content }
 pre { max-height: 230px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; color: #23392e; background: #ffffff80; padding: 8px }
+.trial-board, .screen-actions, .tallies { display: flex; align-items: center; flex-wrap: wrap; gap: 10px }
+.trial-board { border-block: 1px solid var(--line); margin-top: 14px; padding: 10px 0; font-size: 13px }
+.trial-board > div { flex: 1 1 230px }
+.trial-board .secondary { font-size: 13px }
+.folio-panel { max-width: 735px; margin: 12px auto; padding: clamp(16px,4vw,36px); border: 1px solid var(--line); border-top: 4px solid #658269; border-radius: 5px; background: var(--paper) }
+.folio-panel h1 { font-size: clamp(28px,3.8vw,42px) }
+.intro, .closing p, #ending > p:not(.eyebrow), .ledger-note { line-height: 1.5; margin-top: 10px }
+.field-slip { margin-block: 16px; padding: 12px 15px; border-left: 3px solid #72896c; background: #e8ecdf; line-height: 1.5 }
+.screen-actions { margin-block: 17px }
+.quiz-field { display: grid; gap: 5px; margin-top: 20px; font-weight: 650 }
+.quiz-field select { width: 100%; min-width: 0; padding: 8px; color: var(--ink); background: #fffdf6; border: 1px solid #62715e; border-radius: 4px }
+.choice-note { padding-top: 8px; overflow-wrap: anywhere }
+.recommendation { margin-block: 15px; border-left: 3px solid #6c8468; padding: 10px 14px; background: #e6eddb; font-size: 20px; text-transform: capitalize }
+.book-grid, .ledger { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,235px),1fr)); gap: 10px; margin: 16px 0; padding: 0 }
+.leaf, .ledger li { list-style: none; padding: 12px 15px; border-radius: 4px; background: var(--paper); border: 1px solid var(--line); overflow-wrap: anywhere }
+.leaf.known, .ledger li { border-top: 3px solid #6c886c }
+.leaf.unmet { border-style: dashed; background: #e9e9dc; color: #4a5749 }
+.leaf h2, .ledger h2 { font-size: 18px; font-weight: 500 }
+.leaf p, .ledger p, .leaf a { font-size: 14px; line-height: 1.45; margin-top: 7px }
+.leaf a { display: inline-block; color: #245347; font-weight: 650 }
+.ledger small { font-size: 11px; color: #455e4a }
+.closing { display: grid; grid-template-columns: minmax(170px,.8fr) minmax(0,2fr); align-items: center; gap: 20px; margin-top: 14px }
+.closing-seal { width: 100%; max-height: 165px; display: block }
+.tallies { margin-block: 15px; padding: 10px 14px; gap: 10px 25px; border-block: 1px solid #a9b69b; background: #e4ead9 }
+.tallies p { font-size: 13px }
+.tallies b { display: block; font-size: 20px }
+#ending #result { margin-top: 13px }
+.secondary, .workbench select, .district { border-color: #65735f }
+.cm-editor .cm-gutters { color: #4e604e }
+.cm-editor.cm-focused { outline: 3px solid #164779; outline-offset: -3px }
+button:disabled { opacity: 1 }
 @media (max-width: 700px) {
   .folio { display: none }
   .map-grid, .work-grid { grid-template-columns: minmax(0, 1fr) }
@@ -160,11 +207,17 @@ pre { max-height: 230px; overflow: auto; white-space: pre-wrap; overflow-wrap: a
   .brief { padding: 12px }
   .chart { min-height: 180px }
   .district-nav.strip { grid-template-columns: repeat(3,minmax(0,1fr)) }
-  .overview .district, .overview #district-4 { grid-column: 1; grid-template-columns: 38px minmax(0,1fr) auto; gap: 8px }
-  .district-nav.overview { grid-template-columns: minmax(0,1fr); padding: 12px; gap: 9px }
-  .overview .district strong { grid-column: 3; font-size: 9px; max-width: 55px }
-  .overview .district b { font-size: 18px }
-  .overview .district em { font-size: 12px; margin-top: 2px }
+  .district-nav.overview { grid-template-columns: minmax(0,1fr); padding: 8px; gap: 2px }
+  .overview .province { grid-column: 1; width: 76%; height: 79px; justify-self: start }
+  .overview .province:nth-last-child(even) { justify-self: end }
+  .overview .district { margin-top: 8px; padding: 2px 8px }
+  .overview .district b { font-size: 15px }
+  .overview .district strong { font-size: 10px }
+  .sailing-route { display: none }
+  .province:not(:last-child)::after { content: ""; position: absolute; top: 94%; left: 55%; width: 22%; border-top: 2px dashed #456758; transform: rotate(25deg); z-index: -1 }
+  .province:nth-last-child(even)::after { left: 24%; transform: rotate(-25deg) }
+  .closing { grid-template-columns: minmax(0,1fr); gap: 8px }
+  .closing-seal { max-height: 100px }
 }
 @media (max-width: 460px) {
   .mast-inner { min-height: 60px }
@@ -183,7 +236,9 @@ pre { max-height: 230px; overflow: auto; white-space: pre-wrap; overflow-wrap: a
   .strip .district strong { grid-column: 1 }
   .file-tab { flex-wrap: wrap }
   .legend { gap: 12px }
+  .office-menu { justify-content: start; gap: 1px; padding-inline: 8px }
+  .office-menu button { font-size: 12px; padding: 6px }
   .pin { padding-inline: 5px }
   footer { flex-wrap: wrap }
 }
-@media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; scroll-behavior: auto !important; transition: none !important } }

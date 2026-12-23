@@ -9,9 +9,17 @@ export const regions = [
 export type Region = typeof regions[number];
 export const chapterOf = (id: Region) => 1 + Math.floor(regions.indexOf(id) / 3);
 export const isBoss = (id: Region) => id.startsWith("B");
-export const canEnter = (completed: Region[], id: Region) => regions.indexOf(id) <= completed.length;
-const openChapter = (completed: Region[]) => Math.min(5, 1 + Math.floor(completed.length / 3));
-type Slot = `${Region}:${Tier}`;
+export const trialIds: readonly Region[] = ["L02", "L03", "L06", "L07", "L09"];
+export function canEnter(s: Pick<Save, "completed" | "unlockedChapter">, id: Region) {
+  const i = regions.indexOf(id);
+  return i >= 0 && chapterOf(id) <= s.unlockedChapter && (i % 3 === 0 || s.completed.includes(regions[i - 1]));
+}
+const openChapter = (completed: Region[], placement: number) =>
+  Math.min(5, Math.max(placement, ...completed.filter(isBoss).map(id => chapterOf(id) + 1)));
+type Slot = `${Region}:${Tier}` | `trial:${Region}:${Tier}`;
+export type Recommendation = { recommended_tier: Tier; intended_chapter: number; starting_chapter: number };
+type Quiz = null | { source: "skip" | "legacy" } | ({ source: "quiz" } & Recommendation);
+type Entry = { tier: Tier; xp: number };
 export type Hint = { hint: string; cursor: string; layer: number; remaining: number; xp_cost: number };
 export type Files = Record<string, string>;
 export type Phase = 1 | 2 | 3;
@@ -21,7 +29,7 @@ export type BossProgress = {
   choices: Partial<Record<1 | 2, (number | null)[]>>;
 };
 export type Save = {
-  version: 2;
+  version: 3;
   tier: Tier;
   xp: number;
   completed: Region[];
@@ -29,14 +37,18 @@ export type Save = {
   drafts: Partial<Record<Slot, Files>>;
   hints: Partial<Record<Slot, Hint>>;
   bosses: Partial<Record<Slot, BossProgress>>;
-  quiz: null;
+  quiz: Quiz;
+  placementChapter: number;
+  ledger: Partial<Record<Region, Entry | null>>;
+  trials: Partial<Record<Region, Entry>>;
 };
 
 export function blank(): Save {
-  return { version: 2, tier: "guided", xp: 0, completed: [], unlockedChapter: 1, drafts: {}, hints: {}, bosses: {}, quiz: null };
+  return { version: 3, tier: "guided", xp: 0, completed: [], unlockedChapter: 1, placementChapter: 1,
+    drafts: {}, hints: {}, bosses: {}, quiz: null, ledger: {}, trials: {} };
 }
 export const startBoss = (): BossProgress => ({ phase: 1, receipts: {}, choices: {} });
-export function slot(id: Region, tier: Tier): Slot { return `${id}:${tier}`; }
+export function slot(id: Region, tier: Tier, trial = false): Slot { return trial ? `trial:${id}:${tier}` : `${id}:${tier}`; }
 const object = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 const integer = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v);
@@ -75,32 +87,75 @@ function validBoss(v: unknown): boolean {
     Object.entries(choices).every(([k, a]) => ["1", "2"].includes(k) &&
       Array.isArray(a) && a.length <= 32 && a.every(i => i === null || (integer(i) && i >= 0 && i < 32)));
 }
+const rewardFor = (id: Region, tier: Tier) => (isBoss(id) ? 25 : 10) * { guided: 1, standard: 1.5, expert: 2 }[tier];
+function recommendation(v: Record<string, unknown>) {
+  return tiers.some(t => t === v.recommended_tier) && v.intended_chapter === (v.recommended_tier === "expert" ? 3 : 1) &&
+    v.starting_chapter === 1;
+}
+function validQuiz(v: unknown): boolean {
+  return v === null || (object(v) && (
+    (fields(v, ["source"]) && (v.source === "skip" || v.source === "legacy")) ||
+    (fields(v, ["source", "recommended_tier", "intended_chapter", "starting_chapter"]) && v.source === "quiz" && recommendation(v))
+  ));
+}
+export function place(save: Save, result: Recommendation) {
+  if (!recommendation(result)) throw new Error("Unrecognized checker recommendation. Your progress was not changed.");
+  save.quiz = { ...result, source: "quiz" };
+  save.tier = result.recommended_tier;
+  save.placementChapter = Math.max(save.placementChapter, result.intended_chapter);
+  save.unlockedChapter = openChapter(save.completed, save.placementChapter);
+}
 function decode(text: string): { value: Save; migrated: boolean } {
   let v: unknown;
   try { v = JSON.parse(text); } catch { throw new Error("The file is not valid JSON."); }
-  if (!object(v) || (v.version !== 1 && v.version !== 2)) throw new Error("Expected a version 1 or 2 Terraform Quest browser save.");
-  const legacy = v.version === 1;
-  const keys = legacy ? ["version", "tier", "xp", "completed", "drafts", "hints", "quiz"] : Object.keys(blank());
-  if (!fields(v, keys) || !tiers.some(t => t === v.tier) || v.quiz !== null ||
+  if (!object(v) || (v.version !== 1 && v.version !== 2 && v.version !== 3))
+    throw new Error("Expected a version 1, 2 or 3 Terraform Quest browser save.");
+  const legacy = v.version === 1, current = v.version === 3;
+  const oldKeys = ["version", "tier", "xp", "completed", "drafts", "hints", "quiz"];
+  const keys = current ? Object.keys(blank()) : legacy ? oldKeys : [...oldKeys, "unlockedChapter", "bosses"];
+  const invalid = () => new Error("Invalid progress, tier, drafts or hint records. Your current save was not replaced.");
+  if (!fields(v, keys) || !tiers.some(t => t === v.tier) || (current ? !validQuiz(v.quiz) : v.quiz !== null) ||
       !Array.isArray(v.completed) || v.completed.length > (legacy ? 2 : regions.length) ||
-      !v.completed.every((id, i) => id === regions[i]) ||
-      typeof v.xp !== "number" || !integer(v.xp * (legacy ? 1 : 2)) || v.xp < 0 ||
-      v.xp > v.completed.reduce((cap, id) => cap + (isBoss(id) ? 50 : 20), 0) ||
+      !v.completed.every((id, i) => current ? regions.includes(id) : id === regions[i]) ||
+      typeof v.xp !== "number" || !integer(v.xp * (legacy ? 1 : 2)) || v.xp < 0) throw invalid();
+  const completed = v.completed as Region[], placement = current ? v.placementChapter : 1;
+  if ((placement !== 1 && placement !== 3) || (placement === 3 && (!object(v.quiz) || v.quiz.source !== "quiz")) ||
+      (object(v.quiz) && v.quiz.source === "quiz" && Number(v.quiz.intended_chapter) > placement)) throw invalid();
+  const prior: Region[] = [];
+  for (const id of completed) {
+    if (prior.includes(id) || !canEnter({ completed: prior, unlockedChapter: openChapter(prior, placement) }, id)) throw invalid();
+    prior.push(id);
+  }
+  const unlockedChapter = openChapter(completed, placement);
+  function recordId(k: string) {
+    if (!k.startsWith("trial:")) return slotId(k, legacy);
+    const id = slotId(k.slice(6), false);
+    return current && id && trialIds.includes(id) && completed.includes(id) ? id : undefined;
+  }
+  if ((!legacy && v.unlockedChapter !== unlockedChapter) ||
       !object(v.drafts) || !Object.entries(v.drafts).every(([k, d]) => {
-        const id = slotId(k, legacy); return id && (legacy ? typeof d === "string" : validDraft(id, d));
+        const id = recordId(k); return id && (legacy ? typeof d === "string" : validDraft(id, d));
       }) ||
-      !object(v.hints) || !Object.entries(v.hints).every(([k, h]) => slotId(k, legacy) && !k.endsWith(":expert") && isHint(h))) {
-    throw new Error("Invalid progress, tier, drafts or hint records. Your current save was not replaced.");
+      !object(v.hints) || !Object.entries(v.hints).every(([k, h]) => recordId(k) && !k.endsWith(":expert") && isHint(h)) ||
+      (!legacy && (!object(v.bosses) || !Object.entries(v.bosses).every(([k, b]) => {
+        const id = slotId(k, false); return id && isBoss(id) && canEnter({ completed, unlockedChapter }, id) && validBoss(b);
+      })))) throw invalid();
+  let max = completed.reduce((n, id) => n + rewardFor(id, "expert"), 0);
+  if (!current) {
+    if (v.xp > max) throw invalid();
+    const drafts = legacy ? Object.fromEntries(Object.entries(v.drafts).map(([k, code]) => [k, { "main.tf": code as string }])) : v.drafts as Save["drafts"];
+    return { value: { ...blank(), tier: v.tier as Tier, xp: v.xp, completed, unlockedChapter, drafts, hints: v.hints as Save["hints"],
+      bosses: legacy ? {} : v.bosses as Save["bosses"], ledger: Object.fromEntries(completed.map(id => [id, null])), quiz: { source: "legacy" } }, migrated: true };
   }
-  if (legacy) {
-    const drafts = Object.fromEntries(Object.entries(v.drafts).map(([k, code]) => [k, { "main.tf": code as string }]));
-    return { value: { ...blank(), tier: v.tier as Tier, xp: v.xp, completed: v.completed, drafts, hints: v.hints as Save["hints"] }, migrated: true };
-  }
-  const completed = v.completed as Region[];
-  if (v.unlockedChapter !== openChapter(completed) || !object(v.bosses) || !Object.entries(v.bosses).every(([k, b]) => {
-    const id = slotId(k, false); return id && isBoss(id) && canEnter(completed, id) && validBoss(b);
-  })) throw new Error("Invalid chapter or crisis progress. Your current save was not replaced.");
-  return { value: v as Save, migrated: false };
+  const entry = (e: unknown, id: Region, trial: boolean) => object(e) && fields(e, ["tier", "xp"]) && tiers.some(t => t === e.tier) &&
+    e.xp === (trial ? 5 : rewardFor(id, e.tier as Tier));
+  if (!object(v.ledger) || !fields(v.ledger, completed) || !Object.entries(v.ledger).every(([k, e]) =>
+    e === null || entry(e, k as Region, false)) || !object(v.trials) || !Object.entries(v.trials).every(([k, e]) =>
+    trialIds.includes(k as Region) && completed.includes(k as Region) && entry(e, k as Region, true))) throw invalid();
+  const value = v as Save;
+  max = completed.reduce((n, id) => n + (value.ledger[id]?.xp ?? rewardFor(id, "expert")), 5 * Object.keys(value.trials).length);
+  if (value.xp > max) throw invalid();
+  return { value, migrated: false };
 }
 const withinLimit = (text: string) => new TextEncoder().encode(text).byteLength <= LIMIT;
 export function exportSave(save: Save): string {
@@ -137,11 +192,24 @@ export function openSave(storage: () => Pick<Storage, "getItem" | "setItem">) {
   }
   return { save, get notice() { return notice; }, persist };
 }
-export function claim(save: Save, id: Region): number {
-  if (regions[save.completed.length] !== id) return 0;
-  const reward = (isBoss(id) ? 25 : 10) * { guided: 1, standard: 1.5, expert: 2 }[save.tier];
-  save.completed.push(id);
-  save.unlockedChapter = openChapter(save.completed);
+export function claim(save: Save, id: Region, trial = false): number {
+  if (!canEnter(save, id)) return 0;
+  const reward = trial ? 5 : rewardFor(id, save.tier);
+  if (trial) {
+    if (!trialIds.includes(id) || !save.completed.includes(id) || save.trials[id]) return 0;
+    save.trials[id] = { tier: save.tier, xp: reward };
+  } else {
+    if (save.completed.includes(id)) return 0;
+    save.completed.push(id);
+    save.ledger[id] = { tier: save.tier, xp: reward };
+    save.unlockedChapter = openChapter(save.completed, save.placementChapter);
+  }
   save.xp += reward;
   return reward;
+}
+export function hintRequests(save: Save, id: Region, trial = false): number {
+  return tiers.reduce((n, tier) => {
+    const h = save.hints[slot(id, tier, trial)];
+    return n + (h ? h.layer - (tier === "guided" ? 1 : 0) : 0);
+  }, 0);
 }

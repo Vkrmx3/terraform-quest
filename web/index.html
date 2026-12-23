@@ -15,7 +15,12 @@
       <label class="tier-label">Tier <select id="tier"><option value="guided">Guided</option><option value="standard">Standard</option><option value="expert">Expert</option></select></label>
     </div>
   </div></header>
+  <nav id="menu" class="office-menu" aria-label="Survey office navigation" hidden>
+    <button id="menu-map">Charter map</button><button id="menu-book">Spellbook</button><button id="menu-journal">Field journal</button>
+    <button id="menu-quiz">Placement quiz</button><button id="menu-ending" hidden>Closing survey</button>
+  </nav>
   <main>
+    <div id="announce" class="visually-hidden" role="status" aria-live="polite" aria-atomic="true"></div>
     <p id="storage" class="notice" role="status" hidden></p>
     <p id="message" class="notice" role="status" hidden></p>
     <section id="screen" tabindex="-1" aria-label="Survey office"></section>
