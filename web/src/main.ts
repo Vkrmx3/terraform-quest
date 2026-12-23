@@ -95,7 +95,7 @@ async function openLevel(id: Region, wanted: Tier, fromStart = false, trial = fa
   if (!busy && offline && (trial || !covered(id))) {
     leaveDesk(); nav("map"); district = chapterOf(id); overview = false;
     screen.innerHTML = `<section class="folio-panel"><p class="eyebrow">Static mode / Field orders</p><h1 id="unavailable"></h1>
-      <p class="intro">${needsChecker}</p><p class="field-slip">No structural check, claim or XP is available here. The full checker is available in the Codespaces route.</p>
+      <p class="intro">${needsChecker}</p><p class="field-slip">No structural check, claim or XP is available here. Use the local checker today. The full checker is available in the Codespaces route once it launches.</p>
       <button id="back" class="secondary">Return to charter map</button></section>`;
     el("unavailable").textContent = `${content.notes[id].title}${trial ? " · veteran trial" : ""}`;
     el("back").onclick = () => home(); heading(needsChecker, "unavailable"); return;
@@ -222,7 +222,7 @@ function blueprintDesk(data: Level, blueprint: Blueprint) {
     <label id="lock-panel" class="inset" hidden><span></span><select id="lock-answer"></select></label>
     <div class="actions"><button id="plan" class="secondary">${offline ? "Preview structure" : "Plan"}</button><button id="apply" class="primary">${offline ? "Claim structurally" : "Apply to map"}</button>
     <small>${offline ? "Quick structural check (no Terraform)" : data.lock_question ? "Structure only. No remote backend is opened." : "Local plan only. Nothing is deployed."}</small></div>
-    <div id="result" class="result" role="region" aria-label="Checker dispatch"><p class="eyebrow">Checker dispatch</p><strong id="summary">Awaiting a blueprint.</strong>
+    <div id="result" class="result" role="region" aria-label="Checker dispatch"><p class="eyebrow">${offline ? `Structural check / ${data.tier} tier` : "Checker dispatch"}</p><strong id="summary">Awaiting a blueprint.</strong>
     <p id="detail"></p><p id="grade-advice"></p><details id="transcript" hidden><summary>Full checker output</summary><pre id="raw"></pre></details></div>`;
   const files = el<HTMLSelectElement>("file-select");
   for (const path of Object.keys(starters)) files.add(new Option(path, path));

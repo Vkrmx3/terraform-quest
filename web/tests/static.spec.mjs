@@ -5,6 +5,7 @@ import { cp, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createInterface } from "node:readline";
+import { blank, regions } from "../src/save.ts";
 import { capture, chapterBlueprint, edit, exportSave, importSave, key, observeJSON, readSave,
   results, root, test as localTest, watchLocalPage } from "./journey.mjs";
 
@@ -126,6 +127,18 @@ test("the project 404 recovers a nested URL; existing v3 awards remain Terraform
   await expect(page.locator("#journal li").first()).toContainText("Not recorded"); await expect(page.locator("#journal li")).toHaveCount(3);
   for (const row of await page.locator("#journal li").all()) await expect(row).toContainText("Terraform-verified");
   sameOrigin();
+});
+
+test("the closing survey names the remaining structural region in an imported mixed charter", async ({ page, staticSite }) => {
+  const sameOrigin = await watchLocalPage(page, staticSite.origin);
+  const ledger = Object.fromEntries(regions.map(id => [id, { tier: "guided", xp: id.startsWith("B") ? 25 : 10,
+    verified: id === "L02" ? "structural" : "terraform" }]));
+  const mixed = { ...blank(), quiz: { source: "skip" }, xp: 225, completed: [...regions], unlockedChapter: 5, ledger };
+  await startStatic(page, staticSite.url); await importSave(page, "mixed-charter.json", JSON.stringify(mixed));
+  await page.locator("#menu-ending").click();
+  await expect(page.locator("#ending")).toContainText("Structurally checked, not Terraform-verified: L02.");
+  await expect(page.locator("#ending")).toContainText("Replay a structurally checked region with the local checker");
+  expect(await readSave(page)).toEqual(mixed); sameOrigin();
 });
 
 test("only an explicit reconnect changes mode; only a real passing Apply upgrades the replayed region", async ({ page, context, staticSite, checker }) => {

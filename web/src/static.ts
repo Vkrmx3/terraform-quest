@@ -3,7 +3,7 @@ import type { Level } from "./api";
 import type { Hint, Region, Tier } from "./save";
 
 export const needsChecker = "This level needs the real Terraform checker.";
-export const upgradeNote = "Replay a structurally checked region with the real checker to verify it. The full checker is available in the Codespaces route.";
+export const upgradeNote = "Replay a structurally checked region with the local checker to verify it. The full checker is available in the Codespaces route once it launches.";
 export const covered = (id: Region) => Object.hasOwn(content.rules, id);
 export function staticHint(id: Region, layer: number): Hint {
   const hints = content.notes[id].hints;
