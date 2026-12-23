@@ -965,3 +965,21 @@ the subset may need the real checker.
   On returning to the checker, reissue already read layers before charging
   only for a newly requested layer. Separate origins share progress only by
   the player's explicit export/import.
+
+## W3a: keep Linux grading disabled
+
+The Windows job counts processes. The [Linux cgroup v2 PID controller](https://docs.kernel.org/admin-guide/cgroup-v2.html#pid)
+counts **threads**, including each process's first thread. With `pids.max=8`,
+a normal provider-backed grade does not fit: one Python worker plus at least
+four Linux tasks each for Terraform and its AWS plugin is **at least nine**.
+Both Go programs register for signals; each needs an ordinary execution
+thread, a system monitor, a locked signal-mask thread and a template thread.
+`GOMAXPROCS=1` is not a limit on OS threads. This is a lower bound from the
+pinned sources, not a Linux measurement.
+
+`RLIMIT_NPROC` also counts threads, across the real user ID rather than the
+grade. Polling resident memory can detect an overage after the fact, not
+enforce the 512,000,000-byte ceiling at allocation. Neither requested path
+can both preserve the contract and run this grade. Stop under W3a step 2;
+do not increase a limit, exclude the worker, or enable a partial runner.
+The [handoff](../Claude%20outputs/report-W3a.md) records the source trace.
