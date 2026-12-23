@@ -1,0 +1,6 @@
+level,case,real_pass,stage,checker_elapsed_s,authoritative,diagnostic
+L01,mutation/invalid-local-name,False,init,1.891,True,"Terraform encountered problems during initialisation, including problems; Invalid resource name"
+L01,mutation/bad-compact-block,False,fmt,1.375,True,Invalid single-argument block definition
+L01,mutation/duplicate-argument,False,fmt,1.297,True,Attribute redefined
+L02,mutation/invalid-local-name,False,init,1.672,True,"Terraform encountered problems during initialisation, including problems; Invalid resource name"
+L02,mutation/unbound-local,False,plan,4.906,True,Reference to undeclared local value

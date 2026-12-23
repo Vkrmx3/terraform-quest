@@ -1,0 +1,74 @@
+level,case,browser_pass,real_pass,stage,checker_elapsed_s,comparison,browser_message
+L01,reference,True,True,checks,6.781,match,The declarations match the field order. Terraform did not run.
+L01,bad/local-exec,False,False,safety,1.047,match,Line 4: expected =.
+L01,bad/misspelled-argument,False,False,validate,5.828,match,"Unknown resource argument ""buckte"". Did you mean ""bucket""?"
+L01,bad/outside-file,False,False,safety,1.625,match,Line 2: unexpected character or unfinished string. Expressions and heredocs need the full checker.
+L01,bad/two-buckets,False,False,checks,8.406,match,Declare exactly one aws_s3_bucket with a local name.
+L01,bad/unlisted-provider,False,False,safety,1.203,match,Use one bucket with the literal name in the field order. Other declarations or expressions need the full checker.
+L01,bad/wrong-name,False,False,checks,11.688,match,Use one bucket with the literal name in the field order. Other declarations or expressions need the full checker.
+L01,mutation/renamed-resource,True,True,checks,15.594,match,The declarations match the field order. Terraform did not run.
+L01,mutation/wrong-resource-type,False,False,safety,1.828,match,Declare exactly one aws_s3_bucket with a local name.
+L01,mutation/extra-resource,False,False,checks,15.344,match,Declare exactly one aws_s3_bucket with a local name.
+L01,mutation/invalid-local-name,False,False,init,2.063,invalid run,Declare exactly one aws_s3_bucket with a local name.
+L01,mutation/typo-buckte,False,False,validate,6.657,match,"Unknown resource argument ""buckte"". Did you mean ""bucket""?"
+L01,mutation/missing-argument,False,False,checks,21.422,match,Use one bucket with the literal name in the field order. Other declarations or expressions need the full checker.
+L01,mutation/missing-last-brace,False,False,safety,2.985,match,Line 4: expected name.
+L01,mutation/extra-closing-brace,False,False,safety,2.735,match,Line 4: expected name.
+L01,mutation/leading-line-comment,True,True,checks,11.719,match,The declarations match the field order. Terraform did not run.
+L01,mutation/trailing-slash-comment,True,True,checks,9.594,match,The declarations match the field order. Terraform did not run.
+L01,mutation/whole-line-block-comment,True,True,checks,15.453,match,The declarations match the field order. Terraform did not run.
+L01,mutation/crlf,True,True,checks,13.968,match,The declarations match the field order. Terraform did not run.
+L01,mutation/no-final-newline,True,True,checks,13.687,match,The declarations match the field order. Terraform did not run.
+L01,mutation/extra-blank-lines,True,True,checks,12.516,match,The declarations match the field order. Terraform did not run.
+L01,mutation/tabs,True,True,checks,13.078,match,The declarations match the field order. Terraform did not run.
+L01,mutation/inline-comment,True,True,checks,15.188,match,The declarations match the field order. Terraform did not run.
+L01,mutation/unfinished-string,False,False,safety,1.454,match,Line 1: unexpected character or unfinished string. Expressions and heredocs need the full checker.
+L01,mutation/quoted-extra-text,False,False,safety,1.859,match,Line 4: expected name.
+L01,mutation/wrong-bucket,False,False,checks,12.531,match,Use one bucket with the literal name in the field order. Other declarations or expressions need the full checker.
+L01,mutation/compact-block,True,True,checks,12.515,match,The declarations match the field order. Terraform did not run.
+L01,mutation/bad-compact-block,False,False,fmt,1.703,invalid run,A single-line block must close immediately after its one argument.
+L01,mutation/duplicate-argument,False,False,fmt,1.812,invalid run,Duplicate argument: bucket.
+L01,mutation/numeric-bucket,False,False,checks,10.829,match,Use one bucket with the literal name in the field order. Other declarations or expressions need the full checker.
+L01,mutation/literal-tags,True,True,checks,16.016,match,The declarations match the field order. Terraform did not run.
+L01,mutation/reordered-attributes,True,True,checks,11.75,match,The declarations match the field order. Terraform did not run.
+L01,mutation/computed-string,False,True,checks,11.422,safe rejection,Line 2: unexpected character or unfinished string. Expressions and heredocs need the full checker.
+L02,reference,True,True,checks,11.578,match,The declarations match the field order. Terraform did not run.
+L02,bad/forbidden-module,False,False,safety,1.391,match,Declare exactly one aws_s3_bucket with a local name.
+L02,bad/hardcoded-name,False,False,checks,16.656,match,Set bucket directly from the declared var.bucket_name input.
+L02,bad/missing-output,False,False,checks,18.156,match,"Use one variable, one locals block, one bucket and one output."
+L02,bad/unused-local,False,False,checks,16.875,match,Set tags directly from the map declared in your locals block.
+L02,bad/unused-variable,False,False,checks,17.157,match,Set bucket directly from the declared var.bucket_name input.
+L02,bad/wrong-output,False,False,checks,18.296,match,"Return the bucket's .bucket directly from output ""bucket_name""."
+L02,bad/wrong-tags,False,False,checks,17.203,match,The Place tag does not match the field order.
+L02,mutation/renamed-resource,True,True,checks,18.719,match,The declarations match the field order. Terraform did not run.
+L02,mutation/wrong-resource-type,False,False,safety,2.531,match,Declare exactly one aws_s3_bucket with a local name.
+L02,mutation/extra-resource,False,False,checks,14.765,match,Declare exactly one aws_s3_bucket with a local name.
+L02,mutation/invalid-local-name,False,False,init,3.75,invalid run,Declare exactly one aws_s3_bucket with a local name.
+L02,mutation/typo-buckte,False,False,safety,2.125,match,"Unknown resource argument ""buckte"". Did you mean ""bucket""?"
+L02,mutation/missing-argument,False,False,checks,26.672,match,Set bucket directly from the declared var.bucket_name input.
+L02,mutation/missing-last-brace,False,False,safety,1.453,match,Line 22: expected name.
+L02,mutation/extra-closing-brace,False,False,safety,1.469,match,Line 22: expected name.
+L02,mutation/leading-line-comment,True,True,checks,13.5,match,The declarations match the field order. Terraform did not run.
+L02,mutation/trailing-slash-comment,True,True,checks,13.265,match,The declarations match the field order. Terraform did not run.
+L02,mutation/whole-line-block-comment,True,True,checks,13.844,match,The declarations match the field order. Terraform did not run.
+L02,mutation/crlf,True,True,checks,18.64,match,The declarations match the field order. Terraform did not run.
+L02,mutation/no-final-newline,True,True,checks,13.859,match,The declarations match the field order. Terraform did not run.
+L02,mutation/extra-blank-lines,True,True,checks,15.718,match,The declarations match the field order. Terraform did not run.
+L02,mutation/tabs,True,True,checks,12.906,match,The declarations match the field order. Terraform did not run.
+L02,mutation/inline-comment,True,True,checks,12.641,match,The declarations match the field order. Terraform did not run.
+L02,mutation/unfinished-string,False,False,safety,1.422,match,Line 14: unexpected character or unfinished string. Expressions and heredocs need the full checker.
+L02,mutation/quoted-extra-text,False,False,safety,1.485,match,Line 22: expected name.
+L02,mutation/reordered-blocks,True,True,checks,12.031,match,The declarations match the field order. Terraform did not run.
+L02,mutation/renamed-local,True,True,checks,13.156,match,The declarations match the field order. Terraform did not run.
+L02,mutation/unbound-local,False,False,plan,8.437,match,Set tags directly from the map declared in your locals block.
+L02,mutation/wrong-tag-value,False,False,checks,11.891,match,The Guild tag does not match the field order.
+L02,mutation/missing-tag,False,False,checks,12.907,match,The Place tag does not match the field order.
+L02,mutation/extra-tag,True,True,checks,12.672,match,The declarations match the field order. Terraform did not run.
+L02,mutation/reordered-tags,True,True,checks,12.75,match,The declarations match the field order. Terraform did not run.
+L02,mutation/compact-map,True,True,checks,13.843,match,The declarations match the field order. Terraform did not run.
+L02,mutation/wrong-input-type,False,False,safety,1.578,match,Use the string input type.
+L02,mutation/no-default,True,True,checks,11.938,match,The declarations match the field order. Terraform did not run.
+L02,mutation/no-input-type,True,True,checks,10.547,match,The declarations match the field order. Terraform did not run.
+L02,mutation/wrong-output-reference,False,False,checks,11.203,match,"Return the bucket's .bucket directly from output ""bucket_name""."
+L02,mutation/renamed-output,False,False,checks,16.156,match,"Return the bucket's .bucket directly from output ""bucket_name""."
+L02,mutation/computed-output,False,True,checks,12.0,safe rejection,Line 20: unexpected character or unfinished string. Expressions and heredocs need the full checker.

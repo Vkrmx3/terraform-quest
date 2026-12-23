@@ -1,0 +1,41 @@
+time,test,retry,worker,id,tier,action,trial,pathname,http,passed,stage,elapsed_s
+2026-12-23T14:05:56.989Z,"keyboard campaign: real six-miss placement, 15 claims and five crises, trial fail/pass, ending and portable charter",0,0,L01,guided,apply,False,/v1/submissions,200,True,checks,7.609
+2026-12-23T14:06:09.086Z,"keyboard campaign: real six-miss placement, 15 claims and five crises, trial fail/pass, ending and portable charter",0,0,L02,guided,apply,False,/v1/submissions,200,True,checks,9.594
+2026-12-23T14:06:20.357Z,"keyboard campaign: real six-miss placement, 15 claims and five crises, trial fail/pass, ending and portable charter",0,0,L02,guided,apply,True,/v1/trials/L02/submissions,200,False,checks,9.812
+2026-12-23T14:06:30.977Z,"keyboard campaign: real six-miss placement, 15 claims and five crises, trial fail/pass, ending and portable charter",0,0,L02,guided,apply,True,/v1/trials/L02/submissions,200,True,checks,9.844
+2026-12-23T14:06:49.336Z,"keyboard campaign: real six-miss placement, 15 claims and five crises, trial fail/pass, ending and portable charter",0,0,B01,guided,apply,False,/v1/bosses/B01/fix,200,False,checks,9.391
+2026-12-23T14:07:00.114Z,"keyboard campaign: real six-miss placement, 15 claims and five crises, trial fail/pass, ending and portable charter",0,0,B01,guided,plan,False,/v1/bosses/B01/fix,200,True,checks,9.453
+2026-12-23T14:07:09.615Z,"keyboard campaign: real six-miss placement, 15 claims and five crises, trial fail/pass, ending and portable charter",0,0,B01,guided,apply,False,/v1/bosses/B01/fix,200,True,checks,8.766
+2026-12-23T14:07:22.322Z,"keyboard campaign: real six-miss placement, 15 claims and five crises, trial fail/pass, ending and portable charter",0,0,L03,standard,apply,False,/v1/submissions,200,True,checks,11.062
+2026-12-23T14:07:34.829Z,"keyboard campaign: real six-miss placement, 15 claims and five crises, trial fail/pass, ending and portable charter",0,0,L04,standard,apply,False,/v1/submissions,200,True,checks,11.25
+2026-12-23T14:07:48.166Z,"keyboard campaign: real six-miss placement, 15 claims and five crises, trial fail/pass, ending and portable charter",0,0,B02,standard,apply,False,/v1/bosses/B02/fix,200,True,checks,11.218
+2026-12-23T14:08:03.443Z,"keyboard campaign: real six-miss placement, 15 claims and five crises, trial fail/pass, ending and portable charter",0,0,L05,expert,apply,False,/v1/submissions,200,True,checks,10.39
+2026-12-23T14:08:17.906Z,"keyboard campaign: real six-miss placement, 15 claims and five crises, trial fail/pass, ending and portable charter",0,0,L06,expert,apply,False,/v1/submissions,200,True,checks,12.937
+2026-12-23T14:08:29.693Z,"keyboard campaign: real six-miss placement, 15 claims and five crises, trial fail/pass, ending and portable charter",0,0,B03,expert,apply,False,/v1/bosses/B03/fix,200,True,checks,9.156
+2026-12-23T14:08:48.433Z,"keyboard campaign: real six-miss placement, 15 claims and five crises, trial fail/pass, ending and portable charter",0,0,L07,guided,apply,False,/v1/submissions,200,True,checks,11.109
+2026-12-23T14:08:55.377Z,"keyboard campaign: real six-miss placement, 15 claims and five crises, trial fail/pass, ending and portable charter",0,0,L08,guided,plan,False,/v1/submissions,200,True,checks,5.828
+2026-12-23T14:09:02.334Z,"keyboard campaign: real six-miss placement, 15 claims and five crises, trial fail/pass, ending and portable charter",0,0,L08,guided,apply,False,/v1/submissions,200,True,checks,6.172
+2026-12-23T14:09:11.511Z,"keyboard campaign: real six-miss placement, 15 claims and five crises, trial fail/pass, ending and portable charter",0,0,B04,guided,apply,False,/v1/bosses/B04/fix,200,True,checks,6.953
+2026-12-23T14:09:26.333Z,"keyboard campaign: real six-miss placement, 15 claims and five crises, trial fail/pass, ending and portable charter",0,0,L09,standard,apply,False,/v1/submissions,200,True,checks,13.234
+2026-12-23T14:09:36.199Z,"keyboard campaign: real six-miss placement, 15 claims and five crises, trial fail/pass, ending and portable charter",0,0,L10,standard,apply,False,/v1/submissions,200,True,checks,7.938
+2026-12-23T14:09:45.647Z,"keyboard campaign: real six-miss placement, 15 claims and five crises, trial fail/pass, ending and portable charter",0,0,B05,standard,apply,False,/v1/bosses/B05/fix,200,True,checks,6.562
+2026-12-23T14:09:59.892Z,"guided: real blueprints, map claims and portable saves",0,0,L01,guided,apply,,/v1/submissions,200,False,validate,3.734
+2026-12-23T14:10:07.888Z,"guided: real blueprints, map claims and portable saves",0,0,L01,guided,plan,,/v1/submissions,200,True,checks,7.75
+2026-12-23T14:10:17.417Z,"guided: real blueprints, map claims and portable saves",0,0,L01,guided,apply,,/v1/submissions,200,True,checks,9.36
+2026-12-23T14:10:28.386Z,"guided: real blueprints, map claims and portable saves",0,0,L02,guided,apply,,/v1/submissions,200,False,checks,10.578
+2026-12-23T14:10:40.636Z,"guided: real blueprints, map claims and portable saves",0,0,L02,guided,plan,,/v1/submissions,200,True,checks,11.953
+2026-12-23T14:10:53.511Z,"guided: real blueprints, map claims and portable saves",0,0,L02,guided,apply,,/v1/submissions,200,True,checks,12.641
+2026-12-23T14:11:07.040Z,"standard: real blueprints, map claims and portable saves",0,0,L01,standard,apply,,/v1/submissions,200,False,validate,7.375
+2026-12-23T14:11:18.070Z,"standard: real blueprints, map claims and portable saves",0,0,L01,standard,plan,,/v1/submissions,200,True,checks,10.656
+2026-12-23T14:11:28.126Z,"standard: real blueprints, map claims and portable saves",0,0,L01,standard,apply,,/v1/submissions,200,True,checks,9.875
+2026-12-23T14:11:40.445Z,"standard: real blueprints, map claims and portable saves",0,0,L02,standard,apply,,/v1/submissions,200,False,checks,11.938
+2026-12-23T14:11:53.620Z,"standard: real blueprints, map claims and portable saves",0,0,L02,standard,plan,,/v1/submissions,200,True,checks,12.843
+2026-12-23T14:12:07.504Z,"standard: real blueprints, map claims and portable saves",0,0,L02,standard,apply,,/v1/submissions,200,True,checks,13.547
+2026-12-23T14:12:21.024Z,"expert: real blueprints, map claims and portable saves",0,0,L01,expert,apply,,/v1/submissions,200,False,validate,7.25
+2026-12-23T14:12:31.790Z,"expert: real blueprints, map claims and portable saves",0,0,L01,expert,plan,,/v1/submissions,200,True,checks,10.547
+2026-12-23T14:12:42.719Z,"expert: real blueprints, map claims and portable saves",0,0,L01,expert,apply,,/v1/submissions,200,True,checks,10.687
+2026-12-23T14:12:56.133Z,"expert: real blueprints, map claims and portable saves",0,0,L02,expert,apply,,/v1/submissions,200,False,checks,12.969
+2026-12-23T14:13:08.667Z,"expert: real blueprints, map claims and portable saves",0,0,L02,expert,plan,,/v1/submissions,200,True,checks,12.234
+2026-12-23T14:13:20.916Z,"expert: real blueprints, map claims and portable saves",0,0,L02,expert,apply,,/v1/submissions,200,True,checks,12.047
+2026-12-23T14:14:54.379Z,only an explicit reconnect changes mode; only a real passing Apply upgrades the replayed region,0,1,L01,expert,plan-replay,,/v1/submissions,200,True,checks,7.703
+2026-12-23T14:15:04.093Z,only an explicit reconnect changes mode; only a real passing Apply upgrades the replayed region,0,1,L01,expert,apply-replay,,/v1/submissions,200,True,checks,9.531

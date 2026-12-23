@@ -1,0 +1,102 @@
+suite,case,last_stage,status,checker_elapsed_s,peak_job_bytes
+fast,B01 argument,safety,fail,0.844,28971008
+fast,B01 provider,safety,fail,0.844,29011968
+fast,L02 forbidden-module,safety,fail,0.906,29220864
+fast,L01 local-exec,safety,fail,0.953,29020160
+fast,L01 outside-file,safety,fail,0.907,29081600
+fast,L01 unlisted-provider,safety,fail,0.921,29220864
+fast,B02 inline-rules,safety,fail,0.984,28991488
+fast,B02 key-in-note,safety,fail,0.937,20226048
+fast,L05 other-data,safety,fail,0.954,28975104
+fast,L05 too-many,safety,fail,0.907,28975104
+fast,B03 caller-edit,safety,fail,0.86,20140032
+fast,L06 remote-source,safety,fail,0.953,29196288
+fast,L08 endpoint,safety,fail,1.047,28971008
+full,B01 solution,checks,pass,8.046,203001856
+full,B01 argument,safety,fail,1.265,29138944
+full,B01 incomplete-repair,checks,fail,7.656,195866624
+full,B01 output-value,init,fail,2.062,54996992
+full,B01 provider,safety,fail,1.14,29216768
+full,B01 reference,plan,fail,5.781,193249280
+full,B01 tag-type,plan,fail,4.734,199626752
+full,L02 solution,checks,pass,7.282,193413120
+full,L02 forbidden-module,safety,fail,0.859,29040640
+full,L02 hardcoded-name,checks,fail,7.438,198254592
+full,L02 missing-output,checks,fail,7.157,206020608
+full,L02 unused-local,checks,fail,7.578,191868928
+full,L02 unused-variable,checks,fail,7.953,199061504
+full,L02 wrong-output,checks,fail,8.047,206061568
+full,L02 wrong-tags,checks,fail,8.281,198512640
+full,L01 solution,checks,pass,8.813,195764224
+full,L01 local-exec,safety,fail,2.422,29188096
+full,L01 misspelled-argument,validate,fail,10.5,195629056
+full,L01 outside-file,safety,fail,2.203,28987392
+full,L01 two-buckets,checks,fail,11.921,199729152
+full,L01 unlisted-provider,safety,fail,1.234,29081600
+full,L01 wrong-name,checks,fail,7.797,201736192
+full,B02 solution,checks,pass,8.203,198602752
+full,B02 inline-rules,safety,fail,1.484,29097984
+full,B02 key-in-note,safety,fail,1.328,20361216
+full,B02 one-way,checks,fail,8.281,198291456
+full,B02 still-cycle,plan,fail,4.906,154144768
+full,L04 solution,checks,pass,9.0,202371072
+full,L04 open-port,checks,fail,11.0,199557120
+full,L04 unattached,checks,fail,11.703,203407360
+full,L04 wildcard-action,checks,fail,14.125,210632704
+full,L04 wildcard-resource,checks,fail,7.125,197545984
+full,L04 wrong-trust,checks,fail,8.609,200200192
+full,L03 solution,checks,pass,7.219,196984832
+full,L03 missing-junction,checks,fail,6.672,202813440
+full,L03 outside-vpc,checks,fail,7.343,196313088
+full,L03 typed-id,checks,fail,7.719,201650176
+full,L05 solution,checks,pass,7.312,199225344
+full,L05 no-roster,checks,fail,5.937,197677056
+full,L05 other-data,safety,fail,1.156,29159424
+full,L05 too-many,safety,fail,1.109,29331456
+full,L05 wrong-policy,checks,fail,6.687,194220032
+full,B03 solution,checks,pass,7.453,208490496
+full,B03 caller-edit,safety,fail,1.109,20275200
+full,B03 missing-output,plan,fail,5.297,190009344
+full,B03 no-description,checks,fail,7.079,191471616
+full,B03 wrong-types,plan,fail,4.328,199278592
+full,L06 solution,checks,pass,7.953,194850816
+full,L06 missing-output,checks,fail,6.359,198279168
+full,L06 one-call,checks,fail,6.188,201338880
+full,L06 remote-source,safety,fail,0.921,29220864
+full,L07 solution,checks,pass,7.75,197160960
+full,L07 missing-import,checks,fail,4.0,187015168
+full,L07 would-replace,checks,fail,8.343,204713984
+full,L07 wrong-id,checks,fail,3.843,192057344
+full,B04 solution,checks,pass,5.625,196587520
+full,B04 delete-only,checks,fail,5.281,191528960
+full,B04 new-address,checks,fail,6.266,206315520
+full,B04 replace,checks,fail,5.391,202203136
+full,L08 solution,checks,pass,5.469,154312704
+full,L08 endpoint,safety,fail,1.11,29138944
+full,L08 no-table,checks,fail,3.437,147390464
+full,L08 unencrypted,checks,fail,3.453,152031232
+full,L08 wrong-answer,checks,fail,3.5,154181632
+full,L09 solution,checks,pass,6.296,191672320
+full,L09 guarded-replacement,plan,fail,5.328,200896512
+full,L09 masked-name,checks,fail,6.953,204111872
+full,L09 no-order,checks,fail,5.75,199794688
+full,L09 unprotected,checks,fail,11.828,200138752
+full,L10 solution,checks,pass,8.718,205217792
+full,L10 swapped-inputs,checks,fail,11.671,205639680
+full,L10 unmapped,checks,fail,18.047,206323712
+full,B05 solution,checks,pass,17.641,203780096
+full,B05 delete-all,checks,fail,21.766,192532480
+full,B05 flat-only,checks,fail,15.657,197984256
+full,B05 one-missing-move,checks,fail,11.953,198037504
+full,Trial L02 bad first,checks,fail,10.906,197472256
+full,Trial L03 bad first,checks,fail,12.297,208855040
+full,Trial L06 bad first,checks,fail,10.516,206495744
+full,Trial L07 bad first,checks,fail,12.625,201666560
+full,Trial L09 bad first,checks,fail,8.937,204808192
+full,Trial L02 reference first,checks,pass,6.734,196079616
+full,Trial L03 reference first,checks,pass,6.328,195899392
+full,Trial L06 reference first,checks,pass,6.453,198619136
+full,Trial L07 reference first,checks,pass,8.0,200679424
+full,Trial L09 reference first,checks,pass,6.125,198201344
+full,L01 CLI alternative,,pass,6.75,
+full,L08 backend endpoint test,,pass,4.0,
