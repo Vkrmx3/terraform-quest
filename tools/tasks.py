@@ -25,7 +25,9 @@ def main() -> None:
     )
     tasks.add_parser("lint")
     tasks.add_parser("serve")
-    for name in ("web-build", "web-dev", "web-test"):
+    tasks.add_parser("web-serve-static").add_argument("--port", type=int, default=8766)
+    tasks.add_parser("web-parity")
+    for name in ("web-build", "web-build-static", "web-dev", "web-test"):
         tasks.add_parser(name)
     args = parser.parse_args()
     if sys.platform != "win32" or platform.machine().lower() not in {"amd64", "x86_64"}:
@@ -49,6 +51,25 @@ def main() -> None:
         web_tooling.install_packages(bundle)
         if args.task == "setup":
             web_tooling.npm("run", "build")
+            web_tooling.npm("run", "build-static")
+    elif args.task == "web-parity":
+        run(py, "-m", "tools.web_parity")
+    elif args.task == "web-serve-static":
+        directory = ROOT / "web" / "dist-static"
+        if not (directory / "index.html").is_file():
+            parser.exit(2, "Run tools\\tasks.cmd web-build-static first.\n")
+        run(
+            py,
+            "-I",
+            "-u",
+            "-m",
+            "http.server",
+            str(args.port),
+            "--bind",
+            "127.0.0.1",
+            "--directory",
+            directory,
+        )
     elif args.task.startswith("web-"):
         web_tooling.npm("run", args.task.removeprefix("web-"))
     elif args.task == "test":
@@ -56,8 +77,9 @@ def main() -> None:
     elif args.task == "serve":
         run(py, "-m", "validator")
     else:
-        run(py, "-m", "ruff", "check", "validator", "tools")
-        run(py, "-m", "ruff", "format", "--check", "validator", "tools")
+        python_sources = ("validator", "tools", "web/public_content.py")
+        run(py, "-m", "ruff", "check", *python_sources)
+        run(py, "-m", "ruff", "format", "--check", *python_sources)
         for folder in ("tools", "levels"):
             run(BIN / "terraform.exe", "fmt", "-check", "-recursive", folder)
         run(BIN / "tflint.exe", "--chdir=tools/policy", f"--config={ROOT / 'tools/tflint.hcl'}")
