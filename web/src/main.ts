@@ -258,16 +258,18 @@ function showGrade(data: Grade, apply: boolean, id: Region) {
   const failed = data.stages.find(s => s.status === "error" || s.status === "fail");
   const last = data.stages.at(-1)!;
   const structural = id === "L08" && data.stages.some(s => s.name === "validate" && s.status === "pass");
-  const verified = data.passed && (!!plan || structural) && !failed && last.name === "checks" && last.status === "pass";
+  const verified = data.passed && (id === "L08" ? structural : !!plan) && !failed && last.name === "checks" && last.status === "pass";
   let title: string, detail: string;
-  if (!apply && plan) {
+  if (!apply && plan && id !== "L08") {
     title = "Plan preview · nothing claimed";
     detail = plan.output?.split("\n").map(l => l.trim()).filter(l => /^(# |Plan:|No changes\.)/.test(l)).join("\n") || plan.message;
   } else if (failed) {
-    title = isBoss(id) ? "Repair not accepted" : advice[failed.name] ?? "The checker could not finish this blueprint.";
+    const help = id === "L08" && failed.name === "checks" ? "The backend structure or lock answer does not match the field order." :
+      advice[failed.name] ?? "The checker could not finish this blueprint.";
+    title = isBoss(id) ? "Repair not accepted" : help;
     const prefix = failed.name === "validate" ? "Terraform diagnostic · validate" : failed.name;
     detail = `${prefix}: ${failed.message}${failed.output?.trim() && failed.output.trim() !== failed.message ? "\n" + failed.output.trim() : ""}`;
-    if (isBoss(id)) el("grade-advice").textContent = `${advice[failed.name] ?? "Review the checker output."} Edit the file and retry, or restore its starter.`;
+    if (isBoss(id)) el("grade-advice").textContent = `${help} Edit the file and retry, or restore its starter.`;
   } else if (!apply && structural && verified) {
     title = "Structure preview · nothing claimed"; detail = last.message;
   } else if (apply && verified) {
@@ -276,7 +278,7 @@ function showGrade(data: Grade, apply: boolean, id: Region) {
     title = reward ? `${what} ${action} · +${reward} XP` : `${what} already ${action} · no extra XP`;
     detail = last.message;
     if (isBoss(id)) el("threat").textContent = "District secured. Return to the charter map to see the cleared crisis.";
-  } else { throw new Error("The checker did not confirm a complete plan. No region was claimed."); }
+  } else { throw new Error("The checker did not confirm the expected stages. No region was claimed."); }
   el("result").dataset.state = failed && (apply || !plan) ? "fail" : "pass";
   el("summary").textContent = title; el("detail").textContent = detail;
   el("raw").textContent = data.stages.map(s => `${s.name} · ${s.status}\n${s.message}${s.output ? "\n" + s.output.trim() : ""}`).join("\n\n");

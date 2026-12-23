@@ -1,10 +1,9 @@
 # Terraform Quest
 
-Claim regions on a browser map by writing real Terraform. The first two
-Foundations quests, the Storehouse and Signpost Square, are playable on
-Guided, Standard and Expert. The Phantom Bucket is a locked crisis marker;
-later chapters are still fogged. The local checker retains all five chapters,
-bosses and veteran trials. No AWS account, cloud deployment or `terraform apply`.
+Claim regions on a browser map by writing real Terraform. Five districts each
+have two regions and a three-phase crisis. Clear the crisis to reveal the next
+district. Play on Guided, Standard or Expert with the local checker: no AWS
+account, cloud deployment or `terraform apply`.
 
 See the map on [desktop](docs/captures/W1a/01-guided-map-960x640.png) and
 [at phone width](docs/captures/W1a/06-expert-map-390x844.png).
@@ -46,14 +45,22 @@ lint and submissions do not perform installation.
 
 ## Play the charter map
 
-Select a tier and enter the Storehouse. **Plan** previews the real offline
-Terraform plan but cannot claim a region. A passing **Apply to map** claims
-it and awards 10/15/20 XP the first time, depending on tier. Returning to the
-map reveals Signpost Square. Guided includes the first hint; additional hints
-cost 1 XP, never below zero. Expert has no hints.
+Select a tier and enter the Storehouse. **Plan** previews the offline result;
+it never claims a region. A passing **Apply to map** awards 10/15/20 XP once.
+The Vault checks backend structure and your lock choice without opening a
+remote backend or running a plan. At each crisis, read the incident record,
+identify the cause, then repair the blueprint. Only a passing final Apply
+clears the crisis and awards 25/37.5/50 XP. **Full empire map** shows all
+five districts, including those still in fog.
 
-Drafts and purchased hints are separate per region and tier. Browser save v1
-is local to this origin and profile; it does not read Godot saves. **Export
+Guided includes the first hint; Standard reveals none until asked. Each
+explicit hint request costs 1 XP, never below zero. Expert has no hints
+and must request the incident record. Files, selections, phase receipts and
+hints are kept separately by quest and tier. Reload a crisis to resume it.
+If the checker restarts, re-enter the evidence phases; your drafts stay intact.
+
+Browser save v2 upgrades v1 in the same local storage slot without awarding
+new claims. It stays in this origin and profile; it does not read Godot saves. **Export
 save** writes JSON and **Import save** validates it before asking to replace
 current progress (200 KB maximum). If browser storage is unavailable, the page
 shows a warning: export before leaving.

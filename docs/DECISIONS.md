@@ -850,3 +850,30 @@ remain authoritative. The browser only exposes L01 and L02 so far.
   never connecting to another process on the normal player port or using
   anyone's browser profile. Responsive and reduced-motion behavior belongs
   in the page, not in a separate mobile product.
+
+## W1b: the five-district charter and crisis ledger
+
+- Use the curriculum order: two sequential regions, then their crisis. A
+  cleared crisis opens the next district. B05 is playable without introducing
+  an ending, placement or trials. The full atlas shows all five; native
+  keyboard-accessible district buttons switch to a three-marker detail map.
+  At phone width the full atlas folds into a vertical route rather than
+  shrinking fifteen targets onto one chart.
+- The same screen handles all five crises. The checker issues the public
+  questions, diagnostic log, repair files and opaque receipts. Save the
+  player's choices and issued receipts, not an answer key. On reload, fetch
+  the current public sheet using the preceding receipt and the player's
+  submission. A checker restart requires fresh phases; it does not erase
+  choices or edited HCL. Expert must request evidence and receives the
+  checker's broken repair file, not a regular level's empty starter.
+- Keep the v1 storage key. Validate and migrate v1 before writing v2; preserve
+  empty drafts, hints, earned claims and actual XP. File drafts, answer drafts
+  and phase receipts are per quest/tier. Claims are shared across tiers and
+  must form a curriculum prefix. Validate chapter unlocks against that prefix.
+  Support half-XP so the Standard crisis reward is exactly 37.5.
+- Submit only files offered for editing; the Broken Module's signed caller
+  stays read-only. The Archives can display the checker's disposable fixture;
+  the Vault submits the player's lock choice alongside HCL. A Vault claim
+  needs its real `validate` and closing `checks` passes, not a fabricated
+  plan. Elsewhere a `validate` *diagnostic* can come from the real plan;
+  the label does not mean a separate CLI command was run.
