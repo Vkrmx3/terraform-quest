@@ -14,7 +14,8 @@ async function fixture(id, good) {
 }
 async function bothRegionsClaimed(page) {
   await expect(page.getByText("2 / 2 regions claimed", { exact: true })).toBeVisible();
-  for (const id of ["#l01", "#l02"]) await expect(page.locator(id)).toContainText(/\bclaimed\b/i);
+  for (const name of ["Storehouse Claimed", "Signpost Square Claimed"])
+    await expect(page.getByRole("button", { name, exact: true })).toBeEnabled();
   await expect(page.locator("#b01")).toBeEnabled();
   await expect(page.locator("#district-2")).toBeDisabled();
 }
