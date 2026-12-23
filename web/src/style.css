@@ -90,7 +90,7 @@ button:disabled:not(.pin) { opacity: .58 }
 .district { min-width: 0; text-align: left; color: #214938; background: #edf0df; border: 1px solid #96a48c; border-radius: 5px; padding: 9px; display: grid; grid-template-columns: 31px minmax(0, 1fr); gap: 3px 7px; align-items: center }
 .district[aria-current] { border-color: var(--pine); box-shadow: inset 0 -3px var(--pine) }
 button.district:disabled { opacity: 1 }
-.district.mist { color: #60675b; border-style: dashed; background: repeating-linear-gradient(130deg,#d9dbcc 0 1px,#e7e6d9 1px 7px) }
+.district.mist { color: #475444; border-style: dashed; background: repeating-linear-gradient(130deg,#d9dbcc 0 1px,#e7e6d9 1px 7px) }
 .district.alert, .orders.alert { border-color: #a26d4e; background: #f0dfc9 }
 .seal { width: 100%; max-width: 42px; aspect-ratio: 1; background: #ffffff60; border: 1px solid #83947c; border-radius: 50%; padding: 3px }
 .district small, .district b, .district em { display: block }

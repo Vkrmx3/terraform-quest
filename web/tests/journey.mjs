@@ -1,7 +1,7 @@
 import { test as base, expect } from "@playwright/test";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdir, readFile } from "node:fs/promises";
+import { appendFile, mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { createInterface } from "node:readline";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -10,6 +10,12 @@ import { fileURLToPath } from "node:url";
 export const root = fileURLToPath(new URL("../../", import.meta.url));
 export const results = path.join(root, "web", "test-results");
 export const key = "terraform-quest.empire.v1";
+export const w1c = path.join(results, "w1c");
+let fixtures;
+export function referenceFixtures() {
+  return fixtures ??= JSON.parse(execFileSync(path.join(root, ".tools", "python", "python.exe"),
+    ["-I", path.join(root, "web", "tests", "campaign_fixtures.py")], { encoding: "utf8", windowsHide: true }));
+}
 export const test = base.extend({
   checker: [async ({}, use) => {
     const server = spawn(path.join(root, ".tools", "python", "python.exe"), ["-I", path.join(root, "web", "tests", "serve.py")], {
@@ -37,14 +43,51 @@ export const test = base.extend({
   }, { scope: "worker", timeout: 160_000 }],
 });
 
-export async function watchLocalPage(page, checker) {
+export async function watchLocalPage(page, checker, { pageOnly = false } = {}) {
   const errors = [], external = [];
   page.on("pageerror", e => errors.push(e.message));
-  await page.context().route("**/*", route => {
+  await (pageOnly ? page : page.context()).route("**/*", route => {
     if (new URL(route.request().url()).origin === checker) return route.continue();
     external.push(route.request().url()); return route.abort();
   });
   return () => { expect(errors).toEqual([]); expect(external).toEqual([]); };
+}
+
+export async function evidenceRow(file, row) {
+  const info = test.info();
+  await mkdir(w1c, { recursive: true });
+  await appendFile(path.join(w1c, file), JSON.stringify({
+    time: new Date().toISOString(), test: info.title, retry: info.retry, worker: info.workerIndex, ...row,
+  }) + "\n");
+}
+
+// Observe the request made by the real UI. Record each grade before asserting its outcome.
+export async function observeJSON(page, trigger, method, pathname, { timeout = 20_000, grade } = {}) {
+  const origin = new URL(page.url()).origin;
+  const observed = page.waitForResponse(r => r.request().method() === method &&
+    new URL(r.url()).origin === origin && new URL(r.url()).pathname === pathname, { timeout }).then(async response => {
+    const data = await response.json();
+    if (grade) {
+      const stage = data.stages?.at(-1)?.name ?? null;
+      const row = { ...grade, pathname, http: response.status(), passed: data.passed ?? null, stage, elapsed_s: data.elapsed_s ?? null };
+      await evidenceRow("grades.jsonl", row);
+      console.log(`grade ${row.id} ${row.tier} ${row.action}: ${row.passed}; ${stage}; ${row.elapsed_s} s`);
+      expect(data.elapsed_s, `${pathname} real checker timing`).toEqual(expect.any(Number));
+      expect(data.elapsed_s).toBeGreaterThanOrEqual(0);
+    }
+    expect(response.status(), `${method} ${pathname}: ${data.message ?? ""}`).toBe(200);
+    return { data, body: method === "POST" ? response.request().postDataJSON() : undefined };
+  });
+  const [exchange] = await Promise.all([observed, trigger()]);
+  return exchange;
+}
+
+export async function skipWelcome(page) {
+  await expect(page.locator("#welcome")).toBeVisible();
+  await expect(page.locator("#quiz-start")).toBeEnabled();
+  await page.locator("#quiz-skip").click();
+  await expect(page.locator("#l01")).toBeEnabled();
+  await expect(page.locator("#tier")).toHaveValue("guided");
 }
 
 export async function edit(page, text) {
@@ -55,7 +98,13 @@ export async function edit(page, text) {
 
 export async function capture(page, directory, name) {
   await mkdir(directory, { recursive: true });
-  await page.screenshot({ path: path.join(directory, name + ".png"), animations: "disabled" });
+  return page.screenshot({ path: path.join(directory, name + ".png"), animations: "disabled" });
+}
+
+export async function w1cFrame(page, name) {
+  const { width, height } = page.viewportSize();
+  const png = await capture(page, w1c, `${name}-${width}x${height}`);
+  expect([png.readUInt32BE(16), png.readUInt32BE(20)], `Native PNG dimensions: ${name}`).toEqual([width, height]);
 }
 
 export const readSave = page => page.evaluate(k => JSON.parse(localStorage.getItem(k)), key);
