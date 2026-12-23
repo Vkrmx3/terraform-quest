@@ -5,8 +5,9 @@
   "type": "module",
   "scripts": {
     "build": "tsc --noEmit && vite build",
+    "build-static": "tsc --noEmit && vite build --mode static",
     "dev": "vite",
-    "test": "node --test tests/save.test.mjs && playwright test"
+    "test": "node --test tests/save.test.mjs tests/structural.test.mjs && playwright test"
   },
   "dependencies": {
     "@codemirror/commands": "6.11.2",

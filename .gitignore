@@ -26,5 +26,6 @@ plan.bin
 docs/captures/full/
 web/node_modules/
 web/dist/
+web/dist-static/
 web/test-results/
 web/playwright-report/

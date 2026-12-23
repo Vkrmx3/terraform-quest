@@ -1,17 +1,8 @@
 import { expect } from "@playwright/test";
-import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { capture, edit, exportSave, importSave, key, observeJSON, readSave, results, root, skipWelcome, test, watchLocalPage } from "./journey.mjs";
+import { capture, chapterBlueprint, edit, exportSave, importSave, key, observeJSON, readSave, results, skipWelcome, test, watchLocalPage } from "./journey.mjs";
 
 const frame = (page, name) => capture(page, path.join(results, "frames"), name);
-const cases = {
-  L01: ["storehouse", "misspelled-argument"],
-  L02: ["signpost-square", "wrong-tags"],
-};
-async function fixture(id, good) {
-  const [dir, bad] = cases[id];
-  return readFile(path.join(root, "levels", "ch1", dir, ...(good ? ["solution"] : ["bad", bad]), "main.tf"), "utf8");
-}
 async function bothRegionsClaimed(page) {
   await expect(page.getByText("2 / 2 regions claimed", { exact: true })).toBeVisible();
   for (const name of ["Storehouse Claimed", "Signpost Square Claimed"])
@@ -72,14 +63,14 @@ for (const [tier, width, height, reward] of [["guided", 960, 640, 10], ["standar
       if (tier === "expert" && id === "L01") {
         await area.scrollIntoViewIfNeeded(); await frame(page, "07-expert-L01-editor-390x844");
       }
-      await edit(page, await fixture(id, false)); await grade(page, true, id, tier, false);
+      await edit(page, await chapterBlueprint(id, false)); await grade(page, true, id, tier, false);
       await expect(page.locator("#result")).toHaveAttribute("data-state", "fail");
       await expect(page.locator("#detail")).not.toBeEmpty();
       await expect(page.locator("#xp")).toHaveText(`${before} XP`);
       if (tier === "standard" && id === "L01") {
         await page.locator("#result").scrollIntoViewIfNeeded(); await frame(page, "04-standard-L01-diagnostic-1152x648");
       }
-      await edit(page, await fixture(id, true));
+      await edit(page, await chapterBlueprint(id, true));
       await grade(page, false, id, tier, true);
       await expect(page.locator("#summary")).toContainText("nothing claimed");
       await expect(page.locator("#detail")).toContainText("Plan:");
@@ -96,7 +87,7 @@ for (const [tier, width, height, reward] of [["guided", 960, 640, 10], ["standar
     await bothRegionsClaimed(page);
     if (tier !== "standard") await frame(page, `${tier === "guided" ? "03" : "08"}-${tier}-claimed-${width}x${height}`);
     const raw = await exportSave(page), exported = JSON.parse(raw);
-    expect(exported.version).toBe(3); expect(exported.unlockedChapter).toBe(1);
+    expect(exported.version).toBe(4); expect(exported.unlockedChapter).toBe(1);
     expect(exported.completed).toEqual(["L01", "L02"]); expect(exported.xp).toBe(reward * 2);
     expect(exported.drafts[`L02:${tier}`]["main.tf"]).toContain("resource"); expect(exported.quiz).toMatchObject({ source: "skip" });
     if (tier !== "expert") expect(exported.hints[`L01:${tier}`].cursor).toMatch(/^[a-f0-9]{64}$/);
@@ -114,7 +105,7 @@ for (const [tier, width, height, reward] of [["guided", 960, 640, 10], ["standar
     await page.evaluate(k => localStorage.removeItem(k), key); await page.reload(); await skipWelcome(page);
     await expect(page.locator("#l02")).toBeDisabled();
     const beforeImport = await readSave(page);
-    await page.locator("#save-file").setInputFiles({ name: "wrong.json", mimeType: "application/json", buffer: Buffer.from('{"version":4}') });
+    await page.locator("#save-file").setInputFiles({ name: "wrong.json", mimeType: "application/json", buffer: Buffer.from('{"version":5}') });
     await expect(page.locator("#message")).toContainText(/version/i);
     expect(await readSave(page)).toEqual(beforeImport);
     await importSave(page, "charter.json", raw);
@@ -129,7 +120,7 @@ test("importing a v1 charter preserves its tier, XP and existing editor draft wi
   const legacy = { version: 1, tier: "standard", xp: 15, completed: ["L01"], quiz: null, hints: {},
     drafts: { "L02:standard": draft } };
   await page.goto(checker); await importSave(page, "v1-charter.json", JSON.stringify(legacy));
-  expect(await readSave(page)).toMatchObject({ version: 3, quiz: { source: "legacy" }, ledger: { L01: null }, tier: "standard", xp: 15, completed: ["L01"],
+  expect(await readSave(page)).toMatchObject({ version: 4, quiz: { source: "legacy" }, ledger: { L01: { tier: null, xp: null, verified: "terraform" } }, tier: "standard", xp: 15, completed: ["L01"],
     unlockedChapter: 1, drafts: { "L02:standard": { "main.tf": draft } } });
   await expect(page.locator("#b01")).toBeDisabled(); await expect(page.locator("#district-2")).toBeDisabled();
   await page.locator("#l02").click(); await expect(page.locator(".cm-content")).toContainText(draft.trim()); local();
@@ -143,7 +134,7 @@ test("a stale receipt replays bought hints without charging twice", async ({ pag
   })), key);
   await page.goto(checker);
   await expect(page.locator("#welcome")).toBeHidden(); await expect(page.locator("#l01")).toBeEnabled();
-  expect(await readSave(page)).toMatchObject({ version: 3, quiz: { source: "legacy" }, ledger: { L01: null }, tier: "guided", xp: 10, completed: ["L01"], unlockedChapter: 1 });
+  expect(await readSave(page)).toMatchObject({ version: 4, quiz: { source: "legacy" }, ledger: { L01: { tier: null, xp: null, verified: "terraform" } }, tier: "guided", xp: 10, completed: ["L01"], unlockedChapter: 1 });
   await page.locator("#l01").click();
   await expect(page.locator("#hint-text")).toContainText("Already bought");
   await page.locator("#hint").click();

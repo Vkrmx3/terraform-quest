@@ -7,7 +7,7 @@ test("six real hits recommend Expert in District 3; a lower retake preserves acc
   const local = await watchLocalPage(page, checker);
   await page.setViewportSize({ width: 1152, height: 648 }); await page.goto(checker);
   await placement(page, true, { resultFrame: "02-expert-placement-result" });
-  const noClaims = { version: 3, xp: 0, completed: [], ledger: {}, trials: {}, unlockedChapter: 3 };
+  const noClaims = { version: 4, xp: 0, completed: [], ledger: {}, trials: {}, unlockedChapter: 3 };
   expect(await readSave(page)).toMatchObject({ ...noClaims, tier: "expert" });
   await expect(page.locator("#l05")).toBeEnabled(); await expect(page.locator("#l06")).toBeDisabled();
   for (const [district, first, second] of [[1, "l01", "l02"], [2, "l03", "l04"]]) {
@@ -34,8 +34,8 @@ test("existing v2 opens map, keeps spent half-XP balance, drafts, hints and part
   await expect(page.locator("#b02")).toBeEnabled(); await expect(page.locator("#welcome")).toBeHidden();
   await expect(page.locator("#xp")).toHaveText("85.5 XP");
   const migrated = await readSave(page);
-  expect(migrated).toMatchObject({ ...legacy, version: 3, quiz: { source: "legacy" }, trials: {},
-    ledger: Object.fromEntries(legacy.completed.map(id => [id, null])) });
+  expect(migrated).toMatchObject({ ...legacy, version: 4, quiz: { source: "legacy" }, trials: {},
+    ledger: Object.fromEntries(legacy.completed.map(id => [id, { tier: null, xp: null, verified: "terraform" }])) });
   for (const field of ["completed", "drafts", "hints", "bosses"]) expect(migrated[field]).toEqual(legacy[field]);
   await navigate(page, "#menu-journal");
   const rows = page.locator("#journal").getByRole("listitem"); await expect(rows).toHaveCount(5);

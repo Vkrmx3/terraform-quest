@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <meta name="terraform-quest" content="charter">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#183c37">
   <title>Terraform Quest · The Survey Office</title>
@@ -21,11 +22,13 @@
   </nav>
   <main>
     <div id="announce" class="visually-hidden" role="status" aria-live="polite" aria-atomic="true"></div>
+    <aside id="static-banner" class="notice" hidden><b>Static mode · no Terraform</b> — Practice the first two regions in this browser. Other regions, crises and trials need the real checker.</aside>
     <p id="storage" class="notice" role="status" hidden></p>
     <p id="message" class="notice" role="status" hidden></p>
     <section id="screen" tabindex="-1" aria-label="Survey office"></section>
   </main>
-  <footer><span><b>Field archive</b> · This browser only</span><div>
+  <footer><span><b>Field archive</b> · This browser only · <span id="mode-label">Detecting checker…</span></span><div>
+    <button id="detect" class="quiet">Recheck connection</button>
     <button id="export" class="quiet">Export save</button>
     <button id="import" class="quiet">Import save</button>
     <input id="save-file" type="file" accept=".json,application/json" hidden>

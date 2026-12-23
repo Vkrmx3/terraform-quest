@@ -11,6 +11,10 @@ export const root = fileURLToPath(new URL("../../", import.meta.url));
 export const results = path.join(root, "web", "test-results");
 export const key = "terraform-quest.empire.v1";
 export const w1c = path.join(results, "w1c");
+export async function chapterBlueprint(id, good) {
+  const [dir, bad] = { L01: ["storehouse", "misspelled-argument"], L02: ["signpost-square", "wrong-tags"] }[id];
+  return readFile(path.join(root, "levels", "ch1", dir, ...(good ? ["solution"] : ["bad", bad]), "main.tf"), "utf8");
+}
 let fixtures;
 export function referenceFixtures() {
   return fixtures ??= JSON.parse(execFileSync(path.join(root, ".tools", "python", "python.exe"),
@@ -117,6 +121,7 @@ export async function exportSave(page) {
 }
 
 export async function importSave(page, name, raw) {
+  await expect(page.locator("#import")).toBeEnabled();
   page.once("dialog", dialog => dialog.accept());
   await page.locator("#save-file").setInputFiles({
     name, mimeType: "application/json", buffer: Buffer.from(raw),

@@ -5,6 +5,7 @@ import { blank, canEnter, claim, exportSave, hintRequests, importSave, KEY, LIMI
 const load = value => importSave(new Blob([JSON.stringify(value)]));
 const input = "resource \"aws_s3_bucket\" \"dock\" {}";
 const hint = { hint: "Read the key.", layer: 2, remaining: 1, cursor: "a1".repeat(32), xp_cost: 1 };
+const legacyAward = { tier: null, xp: null, verified: "terraform" };
 
 test("a claimed charter, separate drafts, and hint receipts survive export and import", async () => {
   const save = blank();
@@ -26,7 +27,7 @@ test("v1 migrates in the original slot without losing spent XP, empty drafts or 
     getItem: k => { assert.equal(k, KEY); return raw; },
     setItem: (k, text) => { assert.equal(k, KEY); raw = text; },
   }));
-  const expected = { ...blank(), ...old, version: 3, quiz: { source: "legacy" }, ledger: { L01: null, L02: null }, drafts: {
+  const expected = { ...blank(), ...old, version: 4, quiz: { source: "legacy" }, ledger: { L01: legacyAward, L02: legacyAward }, drafts: {
     "L01:guided": { "main.tf": input }, "L01:expert": { "main.tf": "" }, "L02:standard": { "main.tf": "  # incomplete\n" },
   } };
   assert.deepEqual(restored.save, expected); assert.deepEqual(JSON.parse(raw), expected);
@@ -41,7 +42,7 @@ test("v2 migration preserves the balance, half XP, tier drafts and a live crisis
     bosses: { "B01:standard": { phase: 2, choices: { 1: [0, 2], 2: [1, null] }, receipts: { 1: "issued-one", 2: "issued-two" } } } };
   const s = await load(v2);
   for (const k of ["tier", "xp", "unlockedChapter", "completed", "drafts", "hints", "bosses"]) assert.deepEqual(s[k], v2[k]);
-  assert.deepEqual(s.ledger, { L01: null, L02: null, B01: null }); assert.deepEqual(s.trials, {});
+  assert.deepEqual(s.ledger, { L01: legacyAward, L02: legacyAward, B01: legacyAward }); assert.deepEqual(s.trials, {});
   assert.equal(s.quiz.source, "legacy"); assert.equal(hintRequests(s, "B01"), 1); assert.deepEqual(await load(s), s);
   await assert.rejects(load({ ...v2, completed: ["L05"], unlockedChapter: 3 }));
 });
@@ -89,12 +90,32 @@ test("only ordered claims open districts; half XP and scoped crisis drafts round
 
 test("malformed saves cannot replace the current charter or unlock a later region", async () => {
   for (const patch of [
-    { version: 4 }, { tier: 2 }, { xp: "10" }, { xp: 1 }, { completed: ["L02"] },
+    { version: 5 }, { tier: 2 }, { xp: "10" }, { xp: 1 }, { completed: ["L02"] },
     { completed: ["L01", "L01"] }, { completed: {} }, { quiz: [] }, { drafts: [] },
     { drafts: { "L02:standard": 42 } }, { hints: { "L01:expert": hint } },
     { hints: { "L01:guided": { ...hint, layer: 1 } } }, { hints: { "L01:guided": { ...hint, cursor: "" } } },
   ]) await assert.rejects(load({ ...blank(), ...patch }));
   await assert.rejects(importSave(new Blob(["{"])), /valid JSON/);
+});
+
+test("v3 awards gain provenance without changing prior unknowns, tiers, XP or trial history", async () => {
+  const old = { ...blank(), version: 3, tier: "expert", quiz: { source: "legacy" }, completed: ["L01","L02"],
+    xp: 23, ledger: { L01: null, L02: { tier: "guided", xp: 10 } }, trials: { L02: { tier: "standard", xp: 5 } },
+    drafts: { "L01:expert": { "main.tf": "# unfinished" } }, hints: { "L02:standard": hint } };
+  const s = await load(old);
+  assert.deepEqual(s, { ...old, version: 4, ledger: { L01: legacyAward, L02: { ...old.ledger.L02, verified: "terraform" } },
+    trials: { L02: { ...old.trials.L02, verified: "terraform" } } });
+  assert.deepEqual(await load(s), s);
+});
+
+test("only a real replay upgrades an existing structural claim, without repaying or changing its first-clear tier", async () => {
+  const s = blank(); s.quiz = { source: "skip" };
+  assert.equal(claim(s, "L01", false, "structural"), 10); assert.equal(claim(s, "L02", false, "structural"), 10);
+  assert.equal(claim(s, "B01", false, "structural"), 0); assert.equal(claim(s, "L02", true, "structural"), 0);
+  s.tier = "expert"; assert.equal(claim(s, "L01"), 0); assert.equal(claim(s, "L01", false, "structural"), 0);
+  assert.deepEqual(s.ledger.L01, { tier: "guided", xp: 10, verified: "terraform" });
+  assert.equal(s.ledger.L02.verified, "structural"); assert.equal(s.xp, 20); assert.deepEqual(await load(s), s);
+  claim(s, "B01"); s.ledger.B01.verified = "structural"; await assert.rejects(load(s));
 });
 
 test("the 200 KB transport cap applies to bytes before reading, in both directions", async () => {

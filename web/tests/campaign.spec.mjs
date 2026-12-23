@@ -37,7 +37,7 @@ const keyJSON = (page, button, method, pathname, timeout) =>
 async function progress(page, earned) {
   await expect(page.locator("#xp")).toHaveText(`${earned.xp} XP`);
   const saved = await readSave(page);
-  expect(saved).toMatchObject({ version: 3, xp: earned.xp, unlockedChapter: earned.chapter });
+  expect(saved).toMatchObject({ version: 4, xp: earned.xp, unlockedChapter: earned.chapter });
   expect(saved.completed.toSorted()).toEqual(earned.ids.toSorted());
 }
 
@@ -249,7 +249,7 @@ async function quest(page, id, tier, record, earned, grades) {
   earned.xp += reward; earned.ids.push(id);
   if (boss) earned.chapter = Math.min(chapters.length, earned.chapter + 1);
   await expect(page.locator("#summary")).toContainText(`+${reward} XP`); await progress(page, earned);
-  expect((await readSave(page)).ledger[id]).toEqual({ tier, xp: reward });
+  expect((await readSave(page)).ledger[id]).toEqual({ tier, xp: reward, verified: "terraform" });
   if (id === "L01") await swatches(page, "Passing checker summary and detail", "#result :is(#summary,#detail)");
   if (id === "B02") await frame(page, "05-standard-B02-crisis-cleared-37.5XP", page.locator("#summary"));
   if (id === "B05") {
@@ -283,13 +283,13 @@ async function trialJourney(page, record, earned, grades) {
     expect(saved.completed).toEqual(before.completed); expect(saved.ledger).toEqual(before.ledger);
     expect(saved.drafts["L02:guided"]).toEqual(before.drafts["L02:guided"]);
     expect(saved.drafts["trial:L02:guided"]["main.tf"].trimEnd()).toBe(files["main.tf"].replaceAll("\r\n", "\n").trimEnd());
-    expect(saved.trials).toEqual(pass ? { L02: { tier, xp: 5 } } : before.trials);
+    expect(saved.trials).toEqual(pass ? { L02: { tier, xp: 5, verified: "terraform" } } : before.trials);
   }
   await navigate(page, "#back"); await choose(page, "#tier", "expert");
   await expect(page.locator("#trial-l02")).toContainText(/clear/i);
   await navigate(page, "#trial-l02"); await expect(page.locator("#level-number")).toContainText("expert tier");
   await expect(editor(page)).toHaveText("");
-  expect((await readSave(page)).trials).toEqual({ L02: { tier, xp: 5 } }); await progress(page, earned);
+  expect((await readSave(page)).trials).toEqual({ L02: { tier, xp: 5, verified: "terraform" } }); await progress(page, earned);
   await navigate(page, "#back"); await choose(page, "#tier", tier);
 }
 

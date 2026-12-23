@@ -1,5 +1,5 @@
 import "./style.css";
-import { answerQuiz, answers, CheckerError, evidence, fixtureState, levelView, nextHint, repair, startQuiz, submit, trialCatalog,
+import { answerQuiz, answers, CheckerError, detectChecker, evidence, fixtureState, levelView, nextHint, repair, startQuiz, submit, trialCatalog,
   type Blueprint, type Card, type Grade, type Level, type Question, type QuizSheet } from "./api";
 import { restart, resume } from "./boss";
 import { districts, drawMap } from "./map";
@@ -7,6 +7,9 @@ import { ending, journal, spellbook } from "./office";
 import { canEnter, chapterOf, claim, exportSave, importSave, isBoss, openSave, place, regions, slot, tiers, trialIds,
   type Files, type Hint, type Region, type Tier } from "./save";
 import type { makeEditor } from "./editor";
+import content from "virtual:quest-content";
+import { covered, needsChecker, staticHint, staticLevel, upgradeNote } from "./static";
+import { structuralCheck } from "./structural";
 
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const screen = el("screen"), tier = el<HTMLSelectElement>("tier"), file = el<HTMLInputElement>("save-file");
@@ -14,6 +17,7 @@ const storage = openSave(() => window.localStorage);
 let save = storage.save, level: Level | undefined, editor: ReturnType<typeof makeEditor> | undefined;
 let createEditor: typeof makeEditor, card: Card | undefined;
 let busy = false, district = save.unlockedChapter, overview = false;
+let offline = false;
 let trialList: Promise<{ levels: Region[] }> | undefined;
 const scope = (data: Level) => slot(data.id, data.tier, data.kind === "trial");
 function announce(target: HTMLElement, text: string) {
@@ -40,7 +44,7 @@ function persist() {
 function setBusy(next: boolean) {
   busy = next;
   for (const ctl of document.querySelectorAll<HTMLButtonElement | HTMLSelectElement>(
-    "#tier,#import,#export,#back,#restore,#plan,#apply,#file-select,#lock-answer,#read-state,#restart-boss,#collect,#send-answers,#questions select,#menu button,#quiz-skip,#quiz-start,#quiz-submit,#quiz-choice,#enter-map"))
+    "#tier,#import,#export,#detect,#back,#restore,#plan,#apply,#file-select,#lock-answer,#read-state,#restart-boss,#collect,#send-answers,#questions select,#menu button,#quiz-skip,#quiz-start,#quiz-submit,#quiz-choice,#enter-map"))
     ctl.disabled = next;
   editor?.busy(next);
   if (level && el("hint")) {
@@ -65,20 +69,20 @@ function home(focus = true) {
   leaveDesk(); nav("map");
   drawMap(screen, save, district, overview,
     id => { if (!busy) void openLevel(id, save.tier); },
-    n => { if (!busy && n <= save.unlockedChapter) { district = n; overview = false; home(); } },
-    () => { if (!busy) { overview = !overview; home(); } });
+    n => { if (!busy && (offline || n <= save.unlockedChapter)) { district = n; overview = false; home(); } },
+    () => { if (!busy) { overview = !overview; home(); } }, offline);
   const board = el("trial-board");
   const claimed = save.completed.filter(id => chapterOf(id) === district && trialIds.includes(id));
   if (board && claimed.length) {
-    trialList ??= trialCatalog().catch(e => { trialList = undefined; throw e; });
-    void trialList.then(({ levels }) => {
+    const list = offline ? Promise.resolve({ levels: trialIds }) : trialList ??= trialCatalog().catch(e => { trialList = undefined; throw e; });
+    void list.then(({ levels }) => {
       if (!board.isConnected) return;
       const available = claimed.filter(id => levels.includes(id));
       if (!available.length) return;
       board.innerHTML = '<div><p class="eyebrow">Veteran trials</p><p>Optional, harder field orders. A first clear earns 5 XP; no trial blocks the map.</p></div>';
       for (const id of available) {
         const button = document.createElement("button"); button.id = `trial-${id.toLowerCase()}`; button.className = "secondary";
-        button.textContent = `${id} veteran trial${save.trials[id] ? " · cleared" : ""}`;
+        button.textContent = `${id} veteran trial${save.trials[id] ? " · cleared" : ""}${offline ? " · real checker needed" : ""}`;
         button.onclick = () => { if (!busy) void openLevel(id, save.tier, false, true); }; board.append(button);
       }
       board.hidden = false;
@@ -88,10 +92,18 @@ function home(focus = true) {
   if (!performance.getEntriesByName("quest-map-interactive").length) performance.mark("quest-map-interactive");
 }
 async function openLevel(id: Region, wanted: Tier, fromStart = false, trial = false) {
+  if (!busy && offline && (trial || !covered(id))) {
+    leaveDesk(); nav("map"); district = chapterOf(id); overview = false;
+    screen.innerHTML = `<section class="folio-panel"><p class="eyebrow">Static mode / Field orders</p><h1 id="unavailable"></h1>
+      <p class="intro">${needsChecker}</p><p class="field-slip">No structural check, claim or XP is available here. The full checker is available in the Codespaces route.</p>
+      <button id="back" class="secondary">Return to charter map</button></section>`;
+    el("unavailable").textContent = `${content.notes[id].title}${trial ? " · veteran trial" : ""}`;
+    el("back").onclick = () => home(); heading(needsChecker, "unavailable"); return;
+  }
   if (busy || !canEnter(save, id) || (trial && (!trialIds.includes(id) || !save.completed.includes(id)))) return;
   setBusy(true); notice("message", "Opening the field notes…");
   try {
-    const [data, tools] = await Promise.all([levelView(id, wanted, trial), import("./editor")]);
+    const [data, tools] = await Promise.all([offline ? staticLevel(id, wanted) : levelView(id, wanted, trial), import("./editor")]);
     const key = scope(data);
     if (data.id !== id || data.tier !== wanted || (data.kind === "trial") !== trial) throw new Error("The checker returned notes for a different quest or tier.");
     const crisis = isBoss(id) ? (fromStart ? { ...restart(data, save.bosses[key]), notice: "Crisis restarted. Your drafts are safe." } :
@@ -208,8 +220,8 @@ function blueprintDesk(data: Level, blueprint: Blueprint) {
     <div id="editor"></div><details id="readonly" class="inset" hidden><summary>Signed caller &middot; read only</summary><pre></pre></details>
     <div id="state-panel" class="inset" hidden><button class="quiet" id="read-state">Inspect fixture state</button><pre id="state-output" hidden></pre></div>
     <label id="lock-panel" class="inset" hidden><span></span><select id="lock-answer"></select></label>
-    <div class="actions"><button id="plan" class="secondary">Plan</button><button id="apply" class="primary">Apply to map</button>
-    <small>${data.lock_question ? "Structure only. No remote backend is opened." : "Local plan only. Nothing is deployed."}</small></div>
+    <div class="actions"><button id="plan" class="secondary">${offline ? "Preview structure" : "Plan"}</button><button id="apply" class="primary">${offline ? "Claim structurally" : "Apply to map"}</button>
+    <small>${offline ? "Quick structural check (no Terraform)" : data.lock_question ? "Structure only. No remote backend is opened." : "Local plan only. Nothing is deployed."}</small></div>
     <div id="result" class="result" role="region" aria-label="Checker dispatch"><p class="eyebrow">Checker dispatch</p><strong id="summary">Awaiting a blueprint.</strong>
     <p id="detail"></p><p id="grade-advice"></p><details id="transcript" hidden><summary>Full checker output</summary><pre id="raw"></pre></details></div>`;
   const files = el<HTMLSelectElement>("file-select");
@@ -274,13 +286,19 @@ async function buyHint() {
   setBusy(true); notice("message", "");
   try {
     let h: Hint;
-    try { h = await nextHint(id, difficulty, old?.cursor, trial); }
-    catch (e) {
-      if (!(e instanceof CheckerError) || e.code !== "invalid_cursor" || !old) throw e;
-      // The checker rotates its signing key at restart. Reissue bought layers without charging again.
+    async function replayHints() {
       let replay = await nextHint(id, difficulty, undefined, trial);
-      while (replay.layer < old.layer) replay = await nextHint(id, difficulty, replay.cursor, trial);
-      h = await nextHint(id, difficulty, replay.cursor, trial);
+      while (replay.layer < old!.layer) replay = await nextHint(id, difficulty, replay.cursor, trial);
+      return nextHint(id, difficulty, replay.cursor, trial);
+    }
+    if (offline) h = staticHint(id, (old?.layer ?? 0) + 1);
+    else if (old?.cursor === null) h = await replayHints();
+    else {
+      try { h = await nextHint(id, difficulty, old?.cursor, trial); }
+      catch (e) {
+        if (!(e instanceof CheckerError) || e.code !== "invalid_cursor" || !old) throw e;
+        h = await replayHints();
+      }
     }
     save.hints[key] = h; save.xp = Math.max(0, save.xp - h.xp_cost); persist(); paintHint(); announce(el("hint-text"), h.hint);
   } catch (e) { notice("message", message(e)); announce(el("message"), message(e)); } finally { setBusy(false); }
@@ -313,9 +331,10 @@ function showGrade(data: Grade, apply: boolean, id: Region, trial: boolean) {
   } else if (!apply && structural && verified) {
     title = "Structure preview · nothing claimed"; detail = last.message;
   } else if (apply && verified) {
+    const upgrading = !trial && save.ledger[id]?.verified === "structural";
     const reward = claim(save, id, trial); persist();
     const what = trial ? "Veteran trial" : isBoss(id) ? "Crisis" : "Region", action = trial || isBoss(id) ? "cleared" : "claimed";
-    title = reward ? `${what} ${action} · +${reward} XP` : `${what} already ${action} · no extra XP`;
+    title = upgrading ? "Region now Terraform-verified · no extra XP" : reward ? `${what} ${action} · +${reward} XP` : `${what} already ${action} · no extra XP`;
     detail = last.message;
     if (isBoss(id)) el("threat").textContent = "District secured. Return to the charter map to see the cleared crisis.";
   } else { throw new Error("The checker did not confirm the expected stages. No region was claimed."); }
@@ -329,6 +348,16 @@ function showGrade(data: Grade, apply: boolean, id: Region, trial: boolean) {
 async function grade(apply: boolean, files: Files) {
   if (busy || !editor || !level) return;
   const { id, tier: difficulty } = level, trial = level.kind === "trial";
+  if (offline) {
+    const r = structuralCheck(!trial ? content.rules[id] : undefined, files);
+    const xp = r.passed && apply ? claim(save, id, false, "structural") : 0;
+    if (xp) persist();
+    const title = !r.passed ? "Structural check did not pass" : !apply ? "Structural preview · nothing claimed" :
+      xp ? `Structurally checked · +${xp} XP` : "Structural check passed · no extra XP";
+    el("result").dataset.state = r.passed ? "pass" : "fail"; el("summary").textContent = title;
+    el("detail").textContent = r.message; el("grade-advice").textContent = r.passed && apply ? upgradeNote : "Quick structural check (no Terraform).";
+    el("transcript").hidden = true; announce(el("result"), `${title}. ${r.message}`); return;
+  }
   setBusy(true); notice("message", ""); el("result").dataset.state = "busy";
   el("summary").textContent = "Checking your blueprint…";
   el("detail").textContent = "Checking can take up to a minute. Your draft is safe.";
@@ -345,24 +374,24 @@ function welcome() {
   leaveDesk(); nav("quiz");
   screen.innerHTML = `<section id="welcome" class="folio-panel"><p class="eyebrow">Survey office / Placement</p>
     <h1>${save.quiz ? "Revisit placement" : "Choose your starting shore"}</h1>
-    <p class="intro">Six short Terraform questions suggest a tier and a district. The next question adapts to your answer. The survey awards no XP.</p>
+    <p class="intro">${offline ? "Placement is unavailable in static mode. The full checker selects and scores the questions; the answer key is not downloaded." : "Six short Terraform questions suggest a tier and a district. The next question adapts to your answer. The survey awards no XP."}</p>
     <div class="field-slip"><b>Prefer to explore?</b><p>${save.quiz ? "Your claims, open districts and balance stay in your charter." :
     "Skip placement to start in Foundations on Guided. You can retake it from the office menu at any time."}</p></div>
-    <div class="screen-actions"><button class="primary" id="quiz-start">Start placement quiz</button>
+    <div class="screen-actions">${offline ? "" : '<button class="primary" id="quiz-start">Start placement quiz</button>'}
     <button class="secondary" id="quiz-skip">${save.quiz ? "Return to map" : "Skip quiz · start Guided"}</button></div></section>`;
   el("quiz-skip").onclick = () => {
     if (busy) return;
     if (!save.quiz) { save.quiz = { source: "skip" }; save.tier = "guided"; district = 1; persist(); }
     home();
   };
-  el("quiz-start").onclick = async () => {
+  if (!offline) el("quiz-start").onclick = async () => {
     if (busy) return;
     setBusy(true);
     try { quizQuestion(await startQuiz()); }
     catch (e) { notice("message", message(e)); announce(el("message"), message(e)); }
     finally { setBusy(false); }
   };
-  heading("Placement. Take six questions or return to the map.");
+  heading(offline ? "Static mode. Placement needs the real checker. Continue to the map." : "Placement. Take six questions or return to the map.");
 }
 function quizQuestion(sheet: QuizSheet) {
   const { question, number, total } = sheet;
@@ -399,8 +428,8 @@ async function library(where: "book" | "journal") {
   if (busy) return;
   leaveDesk(); nav(where); setBusy(true);
   try {
-    if (where === "book") await spellbook(screen, save, id => void openLevel(id, save.tier));
-    else await journal(screen, save);
+    if (where === "book") await spellbook(screen, save, id => void openLevel(id, save.tier), offline);
+    else await journal(screen, save, offline);
     heading(where === "book" ? "Spellbook. Field notes from your claims." : "Field journal. Read-only record of your awards.");
   } catch (e) { home(); notice("message", message(e)); announce(el("message"), message(e)); }
   finally { setBusy(false); }
@@ -444,6 +473,19 @@ file.onchange = async () => {
   } catch (e) { notice("message", message(e)); announce(el("message"), message(e)); } finally { setBusy(false); }
 };
 el("xp").textContent = `${save.xp} XP`; tier.value = save.tier; notice("storage", storage.notice);
-const bookmarked = regions.find(id => isBoss(id) && location.hash === `#${id}` && canEnter(save, id));
-if (save.quiz) home(false); else welcome();
-if (bookmarked) void openLevel(bookmarked, save.tier);
+async function connect(first = false) {
+  if (busy) return;
+  setBusy(true);
+  const next = await detectChecker(), changed = offline !== (next === "static");
+  offline = next === "static"; el("static-banner").hidden = !offline; el("mode-label").textContent = offline ? "Static mode" : "Local checker";
+  setBusy(false);
+  if (first || changed) {
+    const bookmarked = first && regions.find(id => isBoss(id) && location.hash === `#${id}` && canEnter(save, id));
+    district = save.unlockedChapter; overview = false;
+    if (save.quiz) home(!first); else welcome();
+    if (bookmarked) void openLevel(bookmarked, save.tier);
+  }
+  if (!first) { notice("message", offline ? "Static mode. No live checker detected." : "Local checker detected. Claims require a real passing Apply."); announce(el("message"), el("message").textContent!); }
+}
+el("detect").onclick = () => void connect();
+void connect(true);

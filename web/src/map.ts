@@ -1,4 +1,5 @@
 import { canEnter, regions, type Region, type Save } from "./save";
+import { covered } from "./static";
 
 export const districts = [
   { name: "Foundations", pins: ["Storehouse", "Signpost Square", "Phantom Bucket"], dispatch: "A roof for the harvest", threat: "The well rattles. Until the Phantom Bucket is repaired, the road to Wiring stays closed.", glyph: "M5 31h30V16L20 6 5 16Zm9 0V20h10v11" },
@@ -52,7 +53,7 @@ const sea = `<svg class="empire-terrain" viewBox="0 0 960 320" preserveAspectRat
 const folio = (n: number) => String(n).padStart(2, "0");
 const seal = (i: number) => `<svg class="seal" viewBox="0 0 40 40" aria-hidden="true"><path d="${districts[i].glyph}" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 export function drawMap(screen: HTMLElement, save: Save, chapter: number, overview: boolean,
-  open: (id: Region) => void, select: (n: number) => void, toggle: () => void) {
+  open: (id: Region) => void, select: (n: number) => void, toggle: () => void, offline = false) {
   const { completed } = save;
   const i = chapter - 1, d = districts[i], ids = regions.slice(i * 3, i * 3 + 3);
   const count = ids.filter(id => completed.includes(id)).length, crisis = count === 2;
@@ -62,15 +63,17 @@ export function drawMap(screen: HTMLElement, save: Save, chapter: number, overvi
     const status = locked ? "In fog" : earned === 3 ? "Crisis cleared" : earned === 2 ? "Crisis active" : `${earned} / 2 regions`;
     const state = locked ? "mist" : earned === 3 ? "settled" : earned === 2 ? "alert" : "charted";
     const button = `<button id="district-${n + 1}" class="district ${state}" title="${entry.pins.join(' · ')}"
-      ${locked ? "disabled" : ""} ${!overview && n === i ? 'aria-current="location"' : ""}>${seal(n)}
+      ${locked && !offline ? "disabled" : ""} ${!overview && n === i ? 'aria-current="location"' : ""}>${seal(n)}
       <span><small>District ${folio(n + 1)}</small><b>${entry.name}</b></span>
-      <strong>${status}</strong></button>`;
+      <strong>${locked && offline ? "Real checker needed" : status}</strong></button>`;
     return overview ? `<div class="province">${island(n, state)}${button}</div>` : button;
   }).join("");
   const pins = ids.map((id, p) => {
     const done = completed.includes(id), available = canEnter(save, id);
-    const label = done ? (p === 2 ? "Crisis cleared" : "Claimed") : available ? (p === 2 ? "Face crisis" : "Claimable") : p === 2 ? "Locked crisis" : "In fog";
-    return `<button id="${id.toLowerCase()}" class="pin pin${p + 1} ${done ? "claimed" : available ? (p === 2 ? "danger" : "ready") : "fogged"}" ${available ? "" : "disabled"}>
+    const info = offline && !covered(id);
+    const label = save.ledger[id]?.verified === "structural" ? "Structurally checked" : done ? (p === 2 ? "Crisis cleared" : "Claimed") :
+      info ? "Real checker needed" : available ? (p === 2 ? "Face crisis" : "Claimable") : p === 2 ? "Locked crisis" : "In fog";
+    return `<button id="${id.toLowerCase()}" class="pin pin${p + 1} ${done ? "claimed" : info ? "fogged" : available ? (p === 2 ? "danger" : "ready") : "fogged"}" ${available || info ? "" : "disabled"}>
       <b>${d.pins[p]}</b><small>${label}</small></button>`;
   }).join("");
   screen.innerHTML = `<div class="page-heading"><div><p class="eyebrow">Field atlas &nbsp; / &nbsp; ${overview ? "Five districts" : `Chapter ${folio(chapter)}`}</p>
@@ -81,7 +84,7 @@ export function drawMap(screen: HTMLElement, save: Save, chapter: number, overvi
       <div class="legend"><span><i class="swatch ready"></i>Claimable</span><span><i class="swatch claimed"></i>Claimed</span><span><i class="swatch fogged"></i>In fog</span></div></article>
       <aside class="orders ${crisis ? "alert" : ""}"><p class="eyebrow">${crisis ? "Crisis dispatch" : "Dispatch"} / ${folio(chapter)}</p>
       <h2>${crisis ? d.pins[2] : count === 3 ? "District secured" : count === 1 ? d.pins[1] : d.dispatch}</h2>
-      <p>${crisis ? d.threat : count === 3 ? (onward ? `The road to ${districts[i + 1].name} is open. Your claimed regions can still be revisited.` : "The final crisis is cleared. Revisit open districts and any regions you skipped.") : `Claim ${d.pins[next]} to reach ${d.pins[next + 1]}. A region changes hands only after a passing Apply.`}</p>
+      <p>${offline && (chapter !== 1 || crisis) ? "This level needs the real Terraform checker. You can read its availability here; no structural claim is possible." : crisis ? d.threat : count === 3 ? (onward ? `The road to ${districts[i + 1].name} is open. Your claimed regions can still be revisited.` : "The final crisis is cleared. Revisit open districts and any regions you skipped.") : `Claim ${d.pins[next]} to reach ${d.pins[next + 1]}. ${offline ? "Static claims are marked as structurally checked." : "A region changes hands only after a passing Apply."}`}</p>
       <button class="primary" id="orders">${onward ? `Survey ${districts[i + 1].name}` : `${count === 3 ? "Revisit" : crisis ? "Investigate" : "Enter"} ${d.pins[next]}`} &rarr;</button></aside></div>`}
     <nav class="district-nav ${overview ? "overview" : "strip"}" aria-label="Empire districts">${overview ? sea : ""}${nav}</nav>
     ${overview ? "" : '<section id="trial-board" class="trial-board" aria-label="Optional veteran trials" hidden></section>'}`;

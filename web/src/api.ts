@@ -14,6 +14,15 @@ export class CheckerError extends Error {
   code: string;
   constructor(code: string, message: string) { super(message); this.code = code; }
 }
+export async function detectChecker(): Promise<"local" | "static"> {
+  try {
+    const r = await fetch("/health", { mode: "same-origin", redirect: "error", cache: "no-store", signal: AbortSignal.timeout(2200) });
+    if (!r.headers.get("content-type")?.includes("application/json")) return "static";
+    const value = await r.json();
+    return (value?.runner === "ready" && typeof value.versions?.terraform === "string") ||
+      value?.code === "runner_unavailable" ? "local" : "static";
+  } catch { return "static"; }
+}
 async function request<T>(path: string, body?: unknown): Promise<T> {
   const response = await fetch(path, {
     method: body === undefined ? "GET" : "POST", mode: "same-origin", cache: "no-store",
@@ -28,7 +37,7 @@ async function request<T>(path: string, body?: unknown): Promise<T> {
 }
 export const levelView = (id: Region, tier: Tier, trial = false) => request<Level>(`/v1/${trial ? "trials" : "levels"}/${id}?tier=${tier}`);
 export const nextHint = (id: Region, tier: Tier, cursor?: string, trial = false) =>
-  request<Hint>(trial ? `/v1/trials/${id}/hints` : `/v1/hints/${id}`, { tier, cursor });
+  request<Hint & { cursor: string }>(trial ? `/v1/trials/${id}/hints` : `/v1/hints/${id}`, { tier, cursor });
 export const submit = (id: Region, tier: Tier, files: Files, trial = false) => trial ?
   request<Grade>(`/v1/trials/${id}/submissions`, { tier, files }) : request<Grade>("/v1/submissions", { level_id: id, tier, files });
 export const trialCatalog = () => request<{ levels: Region[] }>("/v1/trials");

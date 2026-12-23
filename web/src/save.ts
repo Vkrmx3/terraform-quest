@@ -19,8 +19,12 @@ const openChapter = (completed: Region[], placement: number) =>
 type Slot = `${Region}:${Tier}` | `trial:${Region}:${Tier}`;
 export type Recommendation = { recommended_tier: Tier; intended_chapter: number; starting_chapter: number };
 type Quiz = null | { source: "skip" | "legacy" } | ({ source: "quiz" } & Recommendation);
-type Entry = { tier: Tier; xp: number };
-export type Hint = { hint: string; cursor: string; layer: number; remaining: number; xp_cost: number };
+export type Verification = "terraform" | "structural";
+export const structuralRegions: readonly Region[] = ["L01", "L02"];
+type Entry = { tier: Tier; xp: number; verified: Verification };
+type LegacyEntry = { tier: null; xp: null; verified: "terraform" };
+const legacyEntry = (): LegacyEntry => ({ tier: null, xp: null, verified: "terraform" });
+export type Hint = { hint: string; cursor: string | null; layer: number; remaining: number; xp_cost: number };
 export type Files = Record<string, string>;
 export type Phase = 1 | 2 | 3;
 export type BossProgress = {
@@ -29,7 +33,7 @@ export type BossProgress = {
   choices: Partial<Record<1 | 2, (number | null)[]>>;
 };
 export type Save = {
-  version: 3;
+  version: 4;
   tier: Tier;
   xp: number;
   completed: Region[];
@@ -39,12 +43,12 @@ export type Save = {
   bosses: Partial<Record<Slot, BossProgress>>;
   quiz: Quiz;
   placementChapter: number;
-  ledger: Partial<Record<Region, Entry | null>>;
+  ledger: Partial<Record<Region, Entry | LegacyEntry>>;
   trials: Partial<Record<Region, Entry>>;
 };
 
 export function blank(): Save {
-  return { version: 3, tier: "guided", xp: 0, completed: [], unlockedChapter: 1, placementChapter: 1,
+  return { version: 4, tier: "guided", xp: 0, completed: [], unlockedChapter: 1, placementChapter: 1,
     drafts: {}, hints: {}, bosses: {}, quiz: null, ledger: {}, trials: {} };
 }
 export const startBoss = (): BossProgress => ({ phase: 1, receipts: {}, choices: {} });
@@ -60,10 +64,10 @@ function slotId(key: string, legacy: boolean) {
     ? regions.slice(0, legacy ? 2 : regions.length).find(r => r === id) : undefined;
 }
 
-function isHint(h: unknown): h is Hint {
+function isHint(h: unknown, offline: boolean): h is Hint {
   return object(h) && fields(h, ["hint", "cursor", "layer", "remaining", "xp_cost"]) &&
     typeof h.hint === "string" && h.hint.length > 0 && h.hint.length <= 2048 &&
-    typeof h.cursor === "string" && /^[0-9a-f]{64}$/.test(h.cursor) &&
+    ((offline && h.cursor === null) || (typeof h.cursor === "string" && /^[0-9a-f]{64}$/.test(h.cursor))) &&
     integer(h.layer) && h.layer >= 1 && h.layer <= 3 && h.remaining === 3 - h.layer && h.xp_cost === 1;
 }
 
@@ -108,9 +112,9 @@ export function place(save: Save, result: Recommendation) {
 function decode(text: string): { value: Save; migrated: boolean } {
   let v: unknown;
   try { v = JSON.parse(text); } catch { throw new Error("The file is not valid JSON."); }
-  if (!object(v) || (v.version !== 1 && v.version !== 2 && v.version !== 3))
-    throw new Error("Expected a version 1, 2 or 3 Terraform Quest browser save.");
-  const legacy = v.version === 1, current = v.version === 3;
+  if (!object(v) || ![1, 2, 3, 4].includes(v.version as number))
+    throw new Error("Expected a version 1, 2, 3 or 4 Terraform Quest browser save.");
+  const legacy = v.version === 1, v4 = v.version === 4, current = v.version === 3 || v4;
   const oldKeys = ["version", "tier", "xp", "completed", "drafts", "hints", "quiz"];
   const keys = current ? Object.keys(blank()) : legacy ? oldKeys : [...oldKeys, "unlockedChapter", "bosses"];
   const invalid = () => new Error("Invalid progress, tier, drafts or hint records. Your current save was not replaced.");
@@ -136,7 +140,9 @@ function decode(text: string): { value: Save; migrated: boolean } {
       !object(v.drafts) || !Object.entries(v.drafts).every(([k, d]) => {
         const id = recordId(k); return id && (legacy ? typeof d === "string" : validDraft(id, d));
       }) ||
-      !object(v.hints) || !Object.entries(v.hints).every(([k, h]) => recordId(k) && !k.endsWith(":expert") && isHint(h)) ||
+      !object(v.hints) || !Object.entries(v.hints).every(([k, h]) => {
+        const id = recordId(k); return id && !k.endsWith(":expert") && isHint(h, v4 && !k.startsWith("trial:") && structuralRegions.includes(id));
+      }) ||
       (!legacy && (!object(v.bosses) || !Object.entries(v.bosses).every(([k, b]) => {
         const id = slotId(k, false); return id && isBoss(id) && canEnter({ completed, unlockedChapter }, id) && validBoss(b);
       })))) throw invalid();
@@ -145,17 +151,21 @@ function decode(text: string): { value: Save; migrated: boolean } {
     if (v.xp > max) throw invalid();
     const drafts = legacy ? Object.fromEntries(Object.entries(v.drafts).map(([k, code]) => [k, { "main.tf": code as string }])) : v.drafts as Save["drafts"];
     return { value: { ...blank(), tier: v.tier as Tier, xp: v.xp, completed, unlockedChapter, drafts, hints: v.hints as Save["hints"],
-      bosses: legacy ? {} : v.bosses as Save["bosses"], ledger: Object.fromEntries(completed.map(id => [id, null])), quiz: { source: "legacy" } }, migrated: true };
+      bosses: legacy ? {} : v.bosses as Save["bosses"], ledger: Object.fromEntries(completed.map(id => [id, legacyEntry()])), quiz: { source: "legacy" } }, migrated: true };
   }
-  const entry = (e: unknown, id: Region, trial: boolean) => object(e) && fields(e, ["tier", "xp"]) && tiers.some(t => t === e.tier) &&
-    e.xp === (trial ? 5 : rewardFor(id, e.tier as Tier));
+  const entry = (e: unknown, id: Region, trial: boolean) => object(e) && fields(e, v4 ? ["tier", "xp", "verified"] : ["tier", "xp"]) &&
+    (!v4 || e.verified === "terraform" || (e.verified === "structural" && !trial && structuralRegions.includes(id))) &&
+    ((v4 && !trial && e.verified === "terraform" && e.tier === null && e.xp === null) ||
+     (tiers.some(t => t === e.tier) && e.xp === (trial ? 5 : rewardFor(id, e.tier as Tier))));
   if (!object(v.ledger) || !fields(v.ledger, completed) || !Object.entries(v.ledger).every(([k, e]) =>
-    e === null || entry(e, k as Region, false)) || !object(v.trials) || !Object.entries(v.trials).every(([k, e]) =>
+    (!v4 && e === null) || entry(e, k as Region, false)) || !object(v.trials) || !Object.entries(v.trials).every(([k, e]) =>
     trialIds.includes(k as Region) && completed.includes(k as Region) && entry(e, k as Region, true))) throw invalid();
-  const value = v as Save;
+  const upgrade = (rows: Record<string, unknown>) => Object.fromEntries(Object.entries(rows).map(([id, e]) =>
+    [id, e === null ? legacyEntry() : { ...(e as Entry), verified: "terraform" }]));
+  const value = (v4 ? v : { ...v, version: 4, ledger: upgrade(v.ledger), trials: upgrade(v.trials) }) as Save;
   max = completed.reduce((n, id) => n + (value.ledger[id]?.xp ?? rewardFor(id, "expert")), 5 * Object.keys(value.trials).length);
   if (value.xp > max) throw invalid();
-  return { value, migrated: false };
+  return { value, migrated: !v4 };
 }
 const withinLimit = (text: string) => new TextEncoder().encode(text).byteLength <= LIMIT;
 export function exportSave(save: Save): string {
@@ -192,16 +202,20 @@ export function openSave(storage: () => Pick<Storage, "getItem" | "setItem">) {
   }
   return { save, get notice() { return notice; }, persist };
 }
-export function claim(save: Save, id: Region, trial = false): number {
-  if (!canEnter(save, id)) return 0;
+export function claim(save: Save, id: Region, trial = false, verified: Verification = "terraform"): number {
+  if (!canEnter(save, id) || (verified === "structural" && (trial || !structuralRegions.includes(id)))) return 0;
   const reward = trial ? 5 : rewardFor(id, save.tier);
   if (trial) {
     if (!trialIds.includes(id) || !save.completed.includes(id) || save.trials[id]) return 0;
-    save.trials[id] = { tier: save.tier, xp: reward };
+    save.trials[id] = { tier: save.tier, xp: reward, verified };
   } else {
-    if (save.completed.includes(id)) return 0;
+    if (save.completed.includes(id)) {
+      const earned = save.ledger[id];
+      if (earned?.verified === "structural" && verified === "terraform") earned.verified = "terraform";
+      return 0;
+    }
     save.completed.push(id);
-    save.ledger[id] = { tier: save.tier, xp: reward };
+    save.ledger[id] = { tier: save.tier, xp: reward, verified };
     save.unlockedChapter = openChapter(save.completed, save.placementChapter);
   }
   save.xp += reward;
