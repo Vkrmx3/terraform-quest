@@ -2,8 +2,10 @@
 
 import base64
 import binascii
+import hashlib
 import json
 import os
+import stat
 import subprocess
 import tempfile
 import tomllib
@@ -18,6 +20,37 @@ NODE = setup.TOOLS / "node"
 NPM_STATE = setup.TOOLS / "npm"
 
 
+def node_mismatch(release: zipfile.ZipFile, distribution: str) -> Path | None:
+    expected: dict[Path, zipfile.ZipInfo | None] = {Path(): None}
+    for member in release.infolist():
+        relative = Path(member.filename).relative_to(distribution)
+        expected.update((parent, None) for parent in relative.parents)
+        expected[relative] = None if member.is_dir() else member
+
+    pending = [Path()]
+    while pending:
+        relative = pending.pop()
+        path = NODE / relative
+        info = path.lstat()
+        if relative not in expected or info.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+            return path
+        member = expected.pop(relative)
+        if member is None:
+            if not stat.S_ISDIR(info.st_mode):
+                return path
+            pending.extend(relative / name for name in os.listdir(path))
+            continue
+        if not stat.S_ISREG(info.st_mode) or info.st_size != member.file_size:
+            return path
+        with release.open(member) as original, path.open("rb") as installed:
+            if (
+                hashlib.file_digest(original, "sha256").digest()
+                != hashlib.file_digest(installed, "sha256").digest()
+            ):
+                return path
+    return NODE / next(iter(expected)) if expected else None
+
+
 def install_node(bundle: Path | None) -> None:
     with (setup.ROOT / "tools" / "versions.toml").open("rb") as file:
         pin = tomllib.load(file)["node"]
@@ -26,18 +59,27 @@ def install_node(bundle: Path | None) -> None:
     archive = setup.verified_download(
         f"https://nodejs.org/dist/v{version}/{distribution}.zip", pin["sha256"], bundle
     )
-    with tempfile.TemporaryDirectory(dir=NODE.parent) as tmp:
-        with zipfile.ZipFile(archive) as release:
+    with zipfile.ZipFile(archive) as release:
+        if os.path.lexists(NODE):
+            try:
+                mismatch = node_mismatch(release, distribution)
+            except OSError as exc:
+                raise SystemExit(
+                    f"Cannot verify {NODE}: {exc}. The runtime was left untouched."
+                ) from exc
+            if mismatch is not None:
+                raise SystemExit(
+                    f"Installed Node differs from the verified release at {mismatch}. "
+                    f"Left {NODE} untouched. Once all users have finished, move the directory "
+                    "aside and rerun web-setup."
+                )
+            print(f"Verified existing Node.js {version} at {NODE}; unchanged.", flush=True)
+            return
+        # Publish only a new tree. Windows may allow renaming a live runtime's directory
+        # but deny deleting the executable inside it.
+        with tempfile.TemporaryDirectory(dir=NODE.parent) as tmp:
             release.extractall(tmp)
-        previous = Path(tmp) / "previous"
-        if NODE.exists():
-            NODE.rename(previous)
-        try:
             (Path(tmp) / distribution).rename(NODE)
-        except OSError:
-            if previous.exists():
-                previous.rename(NODE)
-            raise
     print(f"Installed Node.js {version} (Windows x64) at {NODE}.", flush=True)
 
 

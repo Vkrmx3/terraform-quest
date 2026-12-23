@@ -2,6 +2,7 @@ import base64
 import hashlib
 import io
 import json
+import os
 import shutil
 import subprocess
 import tarfile
@@ -61,6 +62,41 @@ def test_offline_artifacts_are_required_and_checked_before_extraction(
     dest.write_bytes(b"changed")
     setup.install(url, digest, {"tool.exe": dest}, bundle, algorithm=algorithm)
     assert dest.read_bytes() == b"fixture"
+
+
+def test_repeated_node_setup_verifies_the_full_tree_without_rotating_a_held_binary(
+    tmp_path, monkeypatch
+):
+    bundle = tmp_path / "offline bundle"
+    bundle.mkdir()
+    dist = "node-v24.0.0-win-x64"
+    archive = bundle / f"{dist}.zip"
+    cli = "node_modules/npm/bin/npm-cli.js"
+    with zipfile.ZipFile(archive, "w") as out:
+        out.writestr(f"{dist}/node.exe", b"fixture executable")
+        out.writestr(f"{dist}/{cli}", b"original")
+    (tmp_path / "tools").mkdir()
+    (tmp_path / "tools" / "versions.toml").write_text(
+        f'[node]\nversion = "24.0.0"\nsha256 = "{hashlib.sha256(archive.read_bytes()).hexdigest()}"'
+    )
+    home = tmp_path / ".tools" / "node"
+    monkeypatch.setattr(web_tooling, "NODE", home)
+    monkeypatch.setattr(setup, "ROOT", tmp_path)
+    monkeypatch.setattr(setup, "CACHE", home.parent / "downloads")
+    web_tooling.install_node(bundle)
+    exe = home / "node.exe"
+    with exe.open("rb") as held:
+        identity = os.fstat(held.fileno())
+        web_tooling.install_node(bundle)
+        assert os.path.samestat(identity, exe.stat())
+        (home / cli).write_bytes(b"modified")  # Same length; the executable still matches.
+        with pytest.raises(SystemExit, match=r"differs.*npm-cli\.js"):
+            web_tooling.install_node(bundle)
+        assert (home / cli).read_bytes() == b"modified" and os.path.samestat(identity, exe.stat())
+        (home / cli).write_bytes(b"original")
+        archive.write_bytes(b"unverified distribution")
+        with pytest.raises(SystemExit, match="Checksum mismatch"):
+            web_tooling.install_node(bundle)
 
 
 def test_clean_web_install_uses_only_bundle_and_skips_lifecycle_scripts(tmp_path, monkeypatch):
