@@ -324,7 +324,7 @@ async function journalEvidence(page, records) {
   expect(await readSave(page)).toEqual(before); await navigate(page, "#menu-map");
 }
 
-async function atlasFrames(page) {
+async function atlasFrames(page, complete) {
   await navigate(page, "#atlas-toggle");
   const nav = page.getByRole("navigation", { name: "Empire districts" });
   await expect(nav.getByRole("button")).toHaveCount(chapters.length);
@@ -342,7 +342,26 @@ async function atlasFrames(page) {
       expect(box.x + box.width).toBeLessThanOrEqual(size.width + 1); expect(box.y + box.height).toBeLessThanOrEqual(size.height + 1);
     }
     await reflows(page);
-    for (const card of cards) await expect(card).toContainText(/crisis cleared/i);
+    for (const [i, card] of cards.entries()) {
+      await expect(card).toContainText(complete || i < 2 ? /crisis cleared/i : i === 2 ? "0 / 2 regions" : "In fog");
+      if (complete || i < 3) await expect(card).toBeEnabled(); else await expect(card).toBeDisabled();
+    }
+    if (size.width > 700) {
+      const visited = await nav.evaluate(el => {
+        const route = el.querySelector(".sailing-route"), land = [...el.querySelectorAll(".coast")];
+        const chart = route.getScreenCTM(), intoIsland = land.map(coast => coast.getScreenCTM().inverse());
+        const order = [];
+        for (let d = 0, end = route.getTotalLength(); d <= end; d += 3) {
+          const point = route.getPointAtLength(d).matrixTransform(chart);
+          const i = land.findIndex((coast, n) => coast.isPointInFill(point.matrixTransform(intoIsland[n])));
+          if (i !== -1 && order.at(-1) !== i) order.push(i);
+        }
+        return order;
+      });
+      expect(visited, "The drawn sailing route must visit the islands in curriculum order").toEqual([0, 1, 2, 3, 4]);
+    } else {
+      expect(boxes.every((b, i) => !i || b.y >= boxes[i - 1].y + boxes[i - 1].height)).toBe(true);
+    }
     const islands = await nav.locator(".province").evaluateAll(provinces => provinces.map(p => {
       const land = p.querySelector(".coast").getBoundingClientRect(), button = p.querySelector("button").getBoundingClientRect();
       const overlap = Math.max(0, Math.min(land.right, button.right) - Math.max(land.left, button.left)) *
@@ -350,10 +369,11 @@ async function atlasFrames(page) {
       return overlap / (land.width * land.height);
     }));
     expect(islands).toHaveLength(5); expect(islands.every(r => r > 0 && r < 0.75)).toBe(true);
-    await evidenceRow("accessibility.jsonl", { state: "complete atlas", size, fractionOfCoastBoundingBoxBehindButton: islands });
-    await w1cFrame(page, `${shot}-standard-complete-five-district-atlas`);
-    if (old) await frame(page, `${old}-standard-full-five-chapter-atlas`);
+    await evidenceRow("accessibility.jsonl", { state: complete ? "complete atlas" : "partially claimed atlas", size, fractionOfCoastBoundingBoxBehindButton: islands });
+    if (!complete) await w1cFrame(page, `${shot}-standard-five-district-atlas`);
+    else if (old) await frame(page, `${old}-standard-full-five-chapter-atlas`);
   }
+  if (!complete) { await page.setViewportSize(desktop); await navigate(page, "#atlas-toggle"); }
 }
 
 test.describe.configure({ mode: "serial", retries: 0 });
@@ -399,7 +419,7 @@ test("keyboard campaign: real six-miss placement, 15 claims and five crises, tri
           await bookJourney(page, records);
         }
         if (id === "L02") await trialJourney(page, records.L02, earned, grades);
-        if (id === "B02") await journalEvidence(page, records);
+        if (id === "B02") { await journalEvidence(page, records); await atlasFrames(page, false); }
         if (i === 2 && index + 1 < chapters.length) await expect(page.locator(`#district-${index + 2}`)).toBeEnabled();
         if (id === "B01") await frame(page, "04-guided-foundations-boss-cleared", pin(page, id));
       });
@@ -409,7 +429,7 @@ test("keyboard campaign: real six-miss placement, 15 claims and five crises, tri
   const end = await readSave(page);
   expect(Object.values(end.ledger).reduce((sum, a) => sum + a.xp, 0)).toBe(315);
   expect(earned.xp).toBe(319); // 315 first claims + 5 optional trial - 1 requested hint.
-  await atlasFrames(page);
+  await atlasFrames(page, true);
 
   await navigate(page, "#menu-ending", "#ending"); await navigate(page, "#ending-journal");
   await expect(page.locator("#journal").getByRole("listitem")).toHaveCount(16);
