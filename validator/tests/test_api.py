@@ -54,6 +54,27 @@ def test_browser_build_and_assets_share_checker_host_without_masking_api(
     assert "access-control-allow-origin" not in page.headers
 
 
+def test_codespace_forwarding_accepts_only_the_configured_https_origin(client, monkeypatch):
+    domain = "app.github.dev"
+    host = f"quest-demo-8765.{domain}"
+    monkeypatch.setenv("CODESPACE_NAME", "quest-demo")
+    monkeypatch.setenv("GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN", domain)
+    monkeypatch.delenv("CODESPACES", raising=False)
+    assert client.get("/health", headers={"Host": host}).status_code == 400
+    monkeypatch.setenv("CODESPACES", "true")
+    assert client.get("/health", headers={"Host": host}).status_code == 200
+    for origin in [f"https://{host}", f"https://{host}.example.org", "null"]:
+        response = client.post("/v1/hints/L01", json={}, headers={"Host": host, "Origin": origin})
+        assert response.status_code == (200 if origin == f"https://{host}" else 400)
+        assert "access-control-allow-origin" not in response.headers
+    for other in [host + ".example.org", host + ":8765", host.replace("8765", "8766")]:
+        assert client.get("/health", headers={"Host": other}).status_code == 400
+    for missing in ("CODESPACE_NAME", "GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN"):
+        with monkeypatch.context() as m:
+            m.delenv(missing)
+            assert client.get("/health", headers={"Host": host}).status_code == 400
+
+
 def test_catalog_is_public_and_starter_and_hints_follow_the_tier(client):
     assert client.get("/health").json()["runner"] == "ready"
     entries = client.get("/v1/levels").json()

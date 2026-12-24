@@ -2,7 +2,9 @@
 
 import hmac
 import json
+import os
 import platform
+import re
 import secrets
 import tomllib
 from contextlib import asynccontextmanager, contextmanager
@@ -141,9 +143,31 @@ app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None
 mount_web(app)
 
 
+def forwarded_host():
+    if os.environ.get("CODESPACES") != "true":
+        return None
+    name = os.environ.get("CODESPACE_NAME", "")
+    domain = os.environ.get("GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN", "")
+    label = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
+    host = f"{name}-{PORT}.{domain}"
+    if (
+        re.fullmatch(label, name)
+        and len(f"{name}-{PORT}") <= 63
+        and len(host) <= 253
+        and re.fullmatch(rf"{label}(?:\.{label})+", domain)
+    ):
+        return host
+    return None
+
+
 @app.middleware("http")
 async def local_host(request: Request, call_next):
-    if request.headers.get("host", "").partition(":")[0].lower() not in {HOST, "localhost"}:
+    hosts = request.headers.getlist("host")
+    host = hosts[0].lower() if len(hosts) == 1 else ""
+    if host.partition(":")[0] not in {HOST, "localhost"} and (
+        host != forwarded_host()
+        or request.headers.getlist("origin") not in ([], [f"https://{host}"])
+    ):
         return JSONResponse({"code": "invalid_host", "message": "Use the loopback host."}, 400)
     return await call_next(request)
 
