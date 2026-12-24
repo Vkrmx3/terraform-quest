@@ -2,12 +2,14 @@
 
 import shutil
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
 from validator.levels import LEVELS, load_level
 
 ROOT = LEVELS.parent
+TFLINT = ROOT / ".tools" / "bin" / ("tflint.exe" if sys.platform == "win32" else "tflint")
 
 
 def main() -> None:
@@ -23,7 +25,7 @@ def main() -> None:
                 if level.get("scale_policy") == "locked_module":
                     (Path(work) / "main.tf").write_text(level["caller_text"], encoding="utf-8")
                 subprocess.run(
-                    [ROOT / ".tools/bin/tflint.exe", f"--config={ROOT / 'tools/tflint.hcl'}"],
+                    [TFLINT, f"--config={ROOT / 'tools/tflint.hcl'}"],
                     cwd=work,
                     check=True,
                 )

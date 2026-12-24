@@ -15,3 +15,10 @@ sha256 = "2d92018dd301852069d631a860d447458a1f75fcc66b040926a1ded7647590a9"
 version = "24.24.0"
 # https://nodejs.org/dist/v24.24.0/SHASUMS256.txt (node-v24.24.0-win-x64.zip)
 sha256 = "97cde0e6f2bfc44422cdb37ea507ca06f257b8bd70852ee532d44684e46561fc"
+
+# Linux amd64 archives, from the same versions' official release checksum files.
+[linux_amd64]
+terraform = "186e0145f5e5f2eb97cbd785bc78f21bae4ef15119349f6ad4fa535b83b10df8"
+aws = "5cdac7afea68bbd89d3bdb345d99470226482eff41f375f220fe338d2e5808da"
+tflint = "6108d84282292f11d793dc8038ce08fbc629dcd25324d6f13c63d8100b52e01f"
+node = "e18f625c59096773a08eabc889e41a9b44a265478ca3ad36441b66f8216dde17"

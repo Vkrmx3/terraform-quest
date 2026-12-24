@@ -13,7 +13,8 @@ export default defineConfig(({ mode }) => {
     load(id) {
       if (id !== "\0virtual:quest-content") return;
       const local = p => fileURLToPath(new URL(p, import.meta.url));
-      const data = execFileSync(local("../.tools/python/python.exe"), ["-I", local("public_content.py")], { encoding: "utf8" });
+      const python = local(process.platform === "win32" ? "../.tools/python/python.exe" : "../.tools/linux-python/bin/python");
+      const data = execFileSync(python, ["-I", local("public_content.py")], { encoding: "utf8" });
       return `export default ${JSON.stringify(JSON.parse(data))};`;
     },
   }, {

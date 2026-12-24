@@ -95,7 +95,9 @@ def install(
 def install_wheels(bundle: Path | None) -> None:
     with (ROOT / "uv.lock").open("rb") as file:
         packages = tomllib.load(file)["package"]
-    requirements = TOOLS / "windows-requirements.txt"
+    requirements = TOOLS / (
+        "windows-requirements.txt" if sys.platform == "win32" else "linux-requirements.txt"
+    )
     requirements.write_text(
         "\n".join(
             f"{p['name']}=={p['version']} " + " ".join("--hash=" + w["hash"] for w in p["wheels"])

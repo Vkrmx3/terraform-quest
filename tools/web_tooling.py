@@ -7,6 +7,7 @@ import json
 import os
 import stat
 import subprocess
+import sys
 import tempfile
 import tomllib
 import zipfile
@@ -16,7 +17,7 @@ from urllib.parse import urlsplit
 from tools import setup
 
 WEB = setup.ROOT / "web"
-NODE = setup.TOOLS / "node"
+NODE = setup.TOOLS / ("node" if sys.platform == "win32" else "linux-node")
 NPM_STATE = setup.TOOLS / "npm"
 
 
@@ -84,8 +85,9 @@ def install_node(bundle: Path | None) -> None:
 
 
 def npm(*args) -> None:
-    exe = NODE / "node.exe"
-    cli = NODE / "node_modules" / "npm" / "bin" / "npm-cli.js"
+    windows = sys.platform == "win32"
+    exe = NODE / ("node.exe" if windows else "bin/node")
+    cli = (NODE if windows else NODE / "lib") / "node_modules" / "npm" / "bin" / "npm-cli.js"
     if not exe.is_file() or not cli.is_file():
         raise SystemExit("Portable Node and npm are missing. Run tools\\tasks.cmd web-setup.")
     if args[0] == "run" and not (WEB / "node_modules" / ".package-lock.json").is_file():
@@ -94,7 +96,7 @@ def npm(*args) -> None:
     temp.mkdir(parents=True, exist_ok=True)
     env = {k: v for k, v in os.environ.items() if not k.upper().startswith(("NPM_", "NODE_"))}
     env.update(
-        PATH=str(NODE) + os.pathsep + os.environ.get("PATH", ""),
+        PATH=str(exe.parent) + os.pathsep + os.environ.get("PATH", ""),
         TEMP=str(temp),
         TMP=str(temp),
         NODE_COMPILE_CACHE=str(NPM_STATE / "compile-cache"),
