@@ -73,16 +73,24 @@ jobs:
           mkdir "$RUNNER_TEMP/quest"
           git archive HEAD | tar -x -C "$RUNNER_TEMP/quest"
           sudo chown -hR "$uid" "$RUNNER_TEMP/quest"
-      - name: Default container refuses setup with Errno 30 on the read-only cgroup
+      - name: Default container refuses setup and serve with the same read-only cgroup remedy
         shell: bash
         run: |
-          log="$RUNNER_TEMP/readonly.log"
-          status=0
           docker run --rm --user vscode --workdir "$WORKSPACE" \
             --mount "type=bind,src=$RUNNER_TEMP/quest,dst=$WORKSPACE" \
-            "$IMAGE" tools/tasks.sh setup >"$log" 2>&1 || status=$?
-          test "$status" = 2
-          grep -F "Linux isolation unavailable: [Errno 30] Read-only file system: '/sys/fs/cgroup/terraform-quest'" "$log"
+            "$IMAGE" bash -eu -c '
+              status=0
+              tools/tasks.sh setup >/tmp/setup.log 2>&1 || status=$?
+              test "$status" = 2
+              grep -Fq "Linux isolation unavailable: [Errno 30] Read-only file system:" /tmp/setup.log
+              status=0
+              timeout 30 tools/tasks.sh serve >/tmp/serve.log 2>&1 || status=$?
+              test "$status" = 2
+              if grep -Fq "http://127.0.0.1:8765" /tmp/serve.log; then exit 1; fi
+              grep -Fq "resource controls are read-only" /tmp/serve.log
+              grep -Fq "Codespaces: Rebuild Container" /tmp/serve.log
+              diff <(tail -1 /tmp/setup.log) <(tail -1 /tmp/serve.log)
+            '
       - name: Confirm tools, offline mirror and both web builds preceded the refusal
         run: |
           cd "$RUNNER_TEMP/quest"
@@ -93,6 +101,38 @@ jobs:
           test -x .tools/mirror/registry.terraform.io/hashicorp/aws/3.76.1/linux_amd64/terraform-provider-aws_v3.76.1_x5
           test -s web/dist/index.html
           test -s web/dist-static/index.html
+      - name: Compare private cgroup mounts without a workspace or network
+        id: options
+        shell: bash
+        run: |
+          result=
+          for profile in private capAdd privileged; do
+            flags=()
+            case "$profile" in
+              capAdd) flags=(--cap-add=SYS_ADMIN) ;;
+              privileged) flags=(--privileged) ;;
+            esac
+            state=$(docker run --rm --network none --user vscode --cgroupns=private \
+              "${flags[@]}" "$IMAGE" python3.12 -IS -c '
+          import os
+          from pathlib import Path
+          root = Path("/sys/fs/cgroup")
+          assert Path("/proc/self/cgroup").read_text().strip() == "0::/"
+          assert (root / "cgroup.type").read_text().strip() == "domain"
+          assert {"cpu", "memory", "pids"} <= set((root / "cgroup.controllers").read_text().split())
+          assert "1" in (root / "cgroup.procs").read_text().split()
+          mode = "ro" if os.statvfs(root).f_flag & os.ST_RDONLY else "rw"
+          print(mode, "enabled" if (root / "cgroup.subtree_control").read_text().strip() else "empty")
+          ')
+            [[ "$state" =~ ^(ro|rw)\ (enabled|empty)$ ]]
+            result+="$profile=$state; "
+            if [[ "$state" == rw* ]]; then break; fi
+          done
+          echo "profiles=$result" >> "$GITHUB_OUTPUT"
+      - name: "Private mount and controller state: ${{ steps.options.outputs.profiles }}"
+        run: test -n "$OBSERVED"
+        env:
+          OBSERVED: ${{ steps.options.outputs.profiles }}
 
   full:
     if: contains(github.event.head_commit.message, '[full-gate]')
