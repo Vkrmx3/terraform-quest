@@ -2,7 +2,7 @@
 name = "terraform-quest"
 version = "0.1.0"
 description = "Local, plan-only Terraform puzzles"
-requires-python = "==3.12.12"
+requires-python = ">=3.12,<3.13"
 dependencies = [
     "fastapi==0.165.2",
     "jsonschema==4.25.1",
@@ -15,13 +15,19 @@ dependencies = [
 dev = ["httpx2==2.18.0", "pytest==8.4.2", "ruff==0.14.4"]
 
 [tool.uv]
-environments = ["sys_platform == 'win32' and platform_machine == 'AMD64'"]
+environments = [
+    "sys_platform == 'win32' and platform_machine == 'AMD64'",
+    "sys_platform == 'linux' and platform_machine == 'x86_64'",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["validator/tests"]
 pythonpath = ["."]
 addopts = "--strict-markers"
-markers = ["slow: exercises a real Terraform command or the end-to-end API grading suite"]
+markers = [
+    "slow: exercises a real Terraform command or the end-to-end API grading suite",
+    "linux_only: requires a real Linux cgroup v2 and the installed guardian",
+]
 
 [tool.ruff]
 target-version = "py312"

@@ -1,4 +1,5 @@
 import re
+import sys
 from pathlib import Path
 
 MAX_BYTES = 100_000
@@ -51,6 +52,9 @@ def check_files(files: dict[str, str], modules=False) -> None:
 
 
 def read_submission(directory: Path, modules=False) -> dict[str, str]:
-    from .winfiles import read_directory
+    if sys.platform == "linux":
+        from .posixfiles import read_directory
+    else:
+        from .winfiles import read_directory
 
     return read_directory(directory, modules)

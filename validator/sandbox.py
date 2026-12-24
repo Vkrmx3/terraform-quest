@@ -10,10 +10,12 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from .inputs import Rejected, check_files, uses_modules
+from .runner import backend
 
 ROOT = Path(__file__).resolve().parents[1]
 POLICY = ROOT / "tools" / "policy"
-TERRAFORM = ROOT / ".tools" / "bin" / "terraform.exe"
+WINDOWS = sys.platform == "win32"
+TERRAFORM = ROOT / ".tools" / "bin" / ("terraform.exe" if WINDOWS else "terraform")
 START = "import sys; sys.path[:0]=sys.argv[1:3]; from validator.worker import main; main()"
 
 
@@ -23,6 +25,10 @@ def failure(stage: str, message: str, status: str = "error") -> dict:
 
 @contextmanager
 def workspace():
+    if not WINDOWS:
+        with tempfile.TemporaryDirectory(prefix="terraform-quest-", dir="/tmp") as name:
+            yield Path(name)
+        return
     from .winfiles import local_path
 
     temp = os.environ.get("TEMP") or os.environ.get("TMP")
@@ -44,7 +50,10 @@ def workspace():
 
 
 def prepare(base: Path) -> tuple[Path, dict[str, str]]:
-    from .winfiles import local_path
+    if WINDOWS:
+        from .winfiles import local_path
+    else:
+        local_path = Path.resolve
 
     work, home, temp = (base / name for name in ("work", "profile", "tmp"))
     for folder in (work, home, temp):
@@ -64,30 +73,38 @@ def prepare(base: Path) -> tuple[Path, dict[str, str]]:
     )
     empty = home / "empty-config"
     empty.touch()
-    # The per-run Terraform *data* is private. Only the setup-installed provider entry
-    # points at the verified mirror (an NTFS junction doesn't need symlink privileges).
-    import _winapi
-
     cache = base / "tfdata"
     with (ROOT / "tools" / "versions.toml").open("rb") as file:
         version = tomllib.load(file)["aws"]["version"]
-    package = Path("registry.terraform.io/hashicorp/aws") / version / "windows_amd64"
+    package = (
+        Path("registry.terraform.io/hashicorp/aws")
+        / version
+        / ("windows_amd64" if WINDOWS else "linux_amd64")
+    )
     source = local_path(ROOT / ".tools" / "mirror" / package)
-    if (
-        not TERRAFORM.is_file()
-        or not (source / f"terraform-provider-aws_v{version}_x5.exe").is_file()
-    ):
-        raise FileNotFoundError(
-            "Pinned Terraform or AWS mirror is missing; run tools\\tasks.cmd setup."
-        )
+    provider = f"terraform-provider-aws_v{version}_x5" + (".exe" if WINDOWS else "")
+    if not TERRAFORM.is_file() or not (source / provider).is_file():
+        setup = "tools\\tasks.cmd" if WINDOWS else "tools/tasks.sh"
+        raise FileNotFoundError(f"Pinned Terraform or AWS mirror is missing; run {setup} setup.")
     installed = cache / "providers" / package
     installed.parent.mkdir(parents=True)
-    _winapi.CreateJunction(str(source), str(installed))
-    windows = os.environ["SystemRoot"]
-    env = {
-        "SystemRoot": windows,
-        "WINDIR": windows,
-        "PATH": str(Path(windows) / "System32"),
+    if WINDOWS:
+        import _winapi
+
+        _winapi.CreateJunction(str(source), str(installed))
+    else:
+        installed.symlink_to(source, target_is_directory=True)
+    return work, worker_environment(home, temp, rc, cache, empty)
+
+
+def worker_environment(home, temp, rc, cache, empty):
+    if WINDOWS:
+        windows = os.environ["SystemRoot"]
+        system = {"SystemRoot": windows, "WINDIR": windows, "PATH": str(Path(windows) / "System32")}
+    else:
+        system = {"PATH": "/usr/bin:/bin", "TMPDIR": str(temp)}
+    return {
+        **system,
         "HOME": str(home),
         "USERPROFILE": str(home),
         "APPDATA": str(home),
@@ -107,7 +124,6 @@ def prepare(base: Path) -> tuple[Path, dict[str, str]]:
         "AWS_SHARED_CREDENTIALS_FILE": str(empty),
         "AWS_CONFIG_FILE": str(empty),
     }
-    return work, env
 
 
 def read_timings(base: Path, usage: dict) -> list[dict]:
@@ -134,10 +150,10 @@ def read_timings(base: Path, usage: dict) -> list[dict]:
 
 
 def run_worker(request: dict) -> dict:
-    if sys.platform != "win32":
+    if sys.platform not in {"win32", "linux"}:
         return failure("sandbox", "A Windows Job Object is required. See README.md.")
-    from . import winjob
-
+    job = backend()
+    platform = "Windows" if WINDOWS else "Linux"
     start = time.monotonic()
     try:
         with workspace() as base:
@@ -155,23 +171,23 @@ def run_worker(request: dict) -> dict:
             ]
             usage = {}
             try:
-                code = winjob.run_limited(
+                code = job.run_limited(
                     args,
                     work,
                     env,
-                    timeout=winjob.SECONDS - (time.monotonic() - start),
+                    timeout=job.SECONDS - (time.monotonic() - start),
                     usage=usage,
                 )
                 if code:
-                    raise winjob.LimitError(f"Worker exited with Windows status {code:#x}.")
+                    raise job.LimitError(f"Worker exited with {platform} status {code:#x}.")
                 result = json.loads((base / "result.json").read_text(encoding="utf-8"))
-            except winjob.LimitError as exc:
+            except job.LimitError as exc:
                 result = failure("sandbox", str(exc))
             result["timings"] = rows = read_timings(base, usage)
             result["peak_job_bytes"] = usage.get("peak_job_bytes")
             result["elapsed_s"] = round(time.monotonic() - start, 3)
             final = result["stages"][-1]
-            if final["status"] == "error" and usage:
+            if final["status"] == "error" and "peak_job_bytes" in usage:
                 where = "No Terraform command started."
                 if rows:
                     last = rows[-1]
@@ -183,8 +199,8 @@ def run_worker(request: dict) -> dict:
                     f" {where} Wall {result['elapsed_s']} s; peak job {usage['peak_job_bytes']} bytes."
                 )
             return result
-    except (OSError, ValueError, winjob.LimitError) as exc:
-        return failure("sandbox", f"Cannot run the limited Windows worker: {exc}")
+    except (OSError, ValueError, job.LimitError) as exc:
+        return failure("sandbox", f"Cannot run the limited {platform} worker: {exc}")
 
 
 def submit(spec: dict, files: dict[str, str]) -> dict:

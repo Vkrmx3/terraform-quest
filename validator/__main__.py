@@ -9,7 +9,7 @@ from .sandbox import failure, submit
 
 
 def main() -> int:
-    if sys.platform == "win32" and len(sys.argv) == 1:
+    if sys.platform in {"win32", "linux"} and len(sys.argv) == 1:
         from .api import serve
 
         serve()
@@ -18,8 +18,8 @@ def main() -> int:
     parser.add_argument("level", help="Level ID, for example L01")
     parser.add_argument("directory", type=Path, help="Directory containing the submission files")
     args = parser.parse_args()
-    if sys.platform != "win32":
-        parser.exit(2, "Run the validator on x64 Windows.\n")
+    if sys.platform not in {"win32", "linux"}:
+        parser.exit(2, "Run the validator on x64 Windows or supported Linux.\n")
     try:
         spec = find_level(args.level)
     except ValueError as exc:

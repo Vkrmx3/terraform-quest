@@ -1,4 +1,4 @@
-"""Plan-only worker; require the enforcing Job Object before reading any submission."""
+"""Plan-only worker; verify isolation before reading any submission."""
 
 import json
 import subprocess
@@ -7,9 +7,9 @@ from pathlib import Path
 
 from .checks import check_plan, seed_identity, state_contract
 from .inputs import Rejected, uses_modules
+from .runner import backend
 from .safety import scan
-from .sandbox import TERRAFORM, failure
-from .winjob import peak_job_bytes, verify
+from .sandbox import TERRAFORM, WINDOWS, failure
 
 STEPS = [
     ("fmt", ["fmt", "-check", "-no-color"]),
@@ -42,7 +42,9 @@ def terraform_step(name, args):
         [TERRAFORM, *args], capture_output=True, encoding="utf-8", errors="replace"
     )
     timing(
-        stage=name, elapsed_s=round(time.monotonic() - start, 3), peak_job_bytes=peak_job_bytes()
+        stage=name,
+        elapsed_s=round(time.monotonic() - start, 3),
+        peak_job_bytes=backend().peak_job_bytes(),
     )
     return run
 
@@ -177,7 +179,7 @@ def _validate(request: dict) -> dict:
 
 
 def main() -> None:
-    verify()
+    backend().verify()
     base = Path.cwd().parent
     try:
         request = json.loads((base / "request.json").read_text(encoding="utf-8"))
@@ -185,7 +187,13 @@ def main() -> None:
             result = {
                 "passed": True,
                 "stages": [
-                    {"name": "sandbox", "status": "pass", "message": "Windows job limits verified."}
+                    {
+                        "name": "sandbox",
+                        "status": "pass",
+                        "message": "Windows job limits verified."
+                        if WINDOWS
+                        else "Linux cgroup limits verified.",
+                    }
                 ],
             }
         elif "view_seed" in request:
