@@ -4,6 +4,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+from textwrap import dedent
 
 import pytest
 
@@ -131,15 +132,139 @@ def test_supervisor_death_removes_only_its_grade(tmp_path):
     assert not leaf.exists()
 
 
-@pytest.mark.parametrize("kind", ["task", "memory"])
-def test_kernel_enforcement_with_small_disposable_service(kind):
-    # Do not fill the production budgets. An ordinary interpreter under deliberately
-    # tiny test-only limits exercises the same kernel denials on the hosted test VM.
+@pytest.fixture
+def hosted_vm():
     if (
         os.environ.get("GITHUB_ACTIONS") != "true"
         or os.environ.get("RUNNER_ENVIRONMENT") != "github-hosted"
     ):
-        pytest.skip("low-budget systemd control probes run only on a GitHub-hosted VM")
+        pytest.skip("kernel enforcement probes run only on a GitHub-hosted VM")
+
+
+@pytest.fixture
+def production_grade(hosted_vm, tmp_path, monkeypatch, request):
+    available_kib = next(
+        int(line.split()[1])
+        for line in Path("/proc/meminfo").read_text().splitlines()
+        if line.startswith("MemAvailable:")
+    )
+    assert available_kib >= 2 * 1024**2, "Need 2 GiB available on the CI VM before testing"
+    leaf = None
+    usage = {}
+    read_counters = posixjob.counters
+
+    def observe(path):
+        nonlocal leaf
+        assert leaf is None or path == leaf
+        leaf = path
+        sample = read_counters(path)
+        usage["oom_events"], usage["pids_max_events"] = sample[3:]
+        return sample
+
+    monkeypatch.setattr(posixjob, "counters", observe)
+
+    def run(body):
+        guard = (
+            "import sys\nfrom pathlib import Path\nsys.path.insert(0, sys.argv[1])\n"
+            "from validator import posixjob\nleaf = posixjob.own_leaf()\n"
+            "posixjob.verify_leaf(leaf)\n"
+        )
+        return posixjob.run_limited(
+            [sys.executable, "-IS", "-c", guard + dedent(body), sandbox.ROOT],
+            tmp_path,
+            {},
+            timeout=15,
+            usage=usage,
+        )
+
+    yield run, usage
+    assert leaf is not None and not leaf.exists(), "The production grade leaf was not removed"
+    fields = (
+        "peak_processes",
+        "peak_tasks",
+        "peak_job_bytes",
+        "oom_events",
+        "pids_max_events",
+        "wall_usec",
+        "usage_usec",
+        "nr_throttled",
+        "throttled_usec",
+    )
+    metrics = " ".join(f"{k}={usage[k]:d}" for k in fields if k in usage)
+    if os.environ.get("QUEST_PUBLIC_PEAKS") == "1":
+        path, line, name = request.node.location
+        print(f"::notice file={path},line={line + 1},title={name}::{metrics}", flush=True)
+        with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf-8") as out:
+            print(f"- `{name}`: {metrics}", file=out)
+
+
+def test_production_memory_enforcement(production_grade):
+    run, usage = production_grade
+    with pytest.raises(posixjob.LimitError, match="exceeded the cgroup memory limit"):
+        run("""
+            import mmap
+            size = posixjob.MEMORY + 1
+            assert size <= 800_000_000
+            with mmap.mmap(-1, size, flags=mmap.MAP_PRIVATE | mmap.MAP_ANONYMOUS) as pages:
+                for offset in range(0, size, mmap.PAGESIZE):
+                    pages[offset] = 1
+        """)
+    assert usage["oom_events"] > 0
+
+
+def test_production_task_enforcement(production_grade):
+    run, usage = production_grade
+    with pytest.raises(posixjob.LimitError, match="exceeded the cgroup task limit"):
+        run("""
+            import threading
+            parked = threading.Event()
+            threading.stack_size(128 * 1024)
+            assert posixjob.TASKS <= 400
+            for _ in range(posixjob.TASKS):
+                try:
+                    threading.Thread(target=parked.wait, args=(6,), daemon=True).start()
+                except RuntimeError:
+                    parked.wait(2)
+                    break
+        """)
+    assert usage["pids_max_events"] > 0 and usage["peak_tasks"] == posixjob.TASKS
+
+
+def test_production_one_cpu_enforcement(production_grade, tmp_path):
+    run, usage = production_grade
+    assert len(os.sched_getaffinity(0)) >= 2, "Need two schedulable CPUs to exercise throttling"
+    assert (
+        run("""
+        import json, os, time
+        def stat():
+            return dict((key, int(value)) for key, value in
+                        (row.split() for row in (leaf / 'cpu.stat').read_text().splitlines()))
+        before = stat()
+        start = time.monotonic_ns()
+        deadline = start + 6_000_000_000
+        child = os.fork()
+        while time.monotonic_ns() < deadline:
+            sum(range(4096))
+        if child == 0:
+            os._exit(0)
+        assert os.waitpid(child, 0)[1] == 0
+        after = stat()
+        delta = {key: after[key] - before[key]
+                 for key in ('usage_usec', 'nr_throttled', 'throttled_usec')}
+        delta['wall_usec'] = (time.monotonic_ns() - start) // 1000
+        Path('cpu.json').write_text(json.dumps(delta))
+    """)
+        == 0
+    )
+    usage.update(json.loads((tmp_path / "cpu.json").read_text()))
+    assert usage["wall_usec"] >= 6_000_000
+    assert usage["nr_throttled"] > 0 and usage["throttled_usec"] > 0
+    assert 0 < 10 * usage["usage_usec"] <= 13 * usage["wall_usec"]
+
+
+@pytest.mark.parametrize("kind", ["task", "memory"])
+def test_kernel_enforcement_with_small_disposable_service(kind, hosted_vm):
+    # These separate systemd units exercise kernel events, not the production runner.
     task = kind == "task"
     program = (
         (
