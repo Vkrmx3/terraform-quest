@@ -25,16 +25,62 @@ and Python/npm packages are pinned; Terraform 1.9.8 uses the unpacked AWS 3.76.1
 installation happen. Start with `tools/tasks.sh serve`. Developer gates are `lint`, `test`,
 `test --all` and `web-build`.
 
-**Privilege boundary.** CI and Codespaces use the same fixed, root-owned helper, installed at
-`/usr/local/libexec/terraform-quest-cgroup`. There is no password prompt, root application
-server, sudoers modification, shell command input, arbitrary target PID or privileged
-container setting. The helper creates only a new leaf beneath `/sys/fs/cgroup/terraform-quest`.
-It enables controllers only in that subtree, verifies the values, and moves only its own new
-child into the leaf. The child drops supplementary groups and all root UIDs/GIDs, sets
+## Container permissions
+
+The owner's original Codespace exposed cgroup v2 read-only. The same image failed at
+`/sys/fs/cgroup/terraform-quest` with `Errno 30` in [stock Docker][stock]. Neither
+`--cgroupns=private` alone nor adding `SYS_ADMIN` made the mount writable in the
+[comparison][profiles]. Only the privileged profile did, and even there the container
+root held processes and was not distributing controllers to its children.
+
+[GitHub's dev container guide][github-dev] points to the [Dev Container specification][spec].
+For an image, `privileged: true` requests Docker's `--privileged`, `capAdd` adds individual
+capabilities and `runArgs` passes Docker options. We request privileged mode and
+[`--cgroupns=private`][docker-run], not a host cgroup mount or Docker socket. The
+[Codespaces limitations][support] exclude most host bind mounts, not those two settings.
+This is **not** a guarantee of writable cgroups on GitHub's service. After updating an
+existing Codespace, choose **Codespaces: Rebuild Container** to apply the configuration.
+
+**Trust the whole container as you would its VM.** [Privileged Docker][privilege] grants
+all capabilities and device access and relaxes confinement. A private cgroup namespace
+does not undo that. [Each Codespace has its own disposable VM][security]; use a trusted
+checkout without additional secrets, never a shared Docker host. Keep port 8765 private.
+
+[stock]: https://github.com/Vkrmx3/terraform-quest/actions/runs/51577125548/job/159409794428
+[profiles]: https://github.com/Vkrmx3/terraform-quest/actions/runs/51579550430/job/159417909259
+[github-dev]: https://docs.github.com/en/codespaces/setting-up-your-project-for-codespaces/adding-a-dev-container-configuration/introduction-to-dev-containers
+[spec]: https://containers.dev/implementors/json_reference/
+[support]: https://containers.dev/supporting#codespaces-specific-limitations
+[docker-run]: https://docs.docker.com/reference/cli/docker/container/run/
+[privilege]: https://docs.docker.com/engine/containers/run/#runtime-privilege-and-linux-capabilities
+[security]: https://docs.github.com/en/codespaces/reference/security-in-github-codespaces
+
+## Privilege boundary
+
+Both environments use `/usr/local/libexec/terraform-quest-cgroup`, a fixed root-owned
+helper invoked by non-interactive sudo. It accepts no arguments, caller-chosen paths
+or PIDs. On the host VM it never moves existing processes or changes root controllers.
+
+In Docker the helper requires a single [namespace-rooted cgroup v2 mount][namespace],
+a non-host domain and expected init and helper membership. To satisfy the kernel's
+[top-down and no-internal-process rules][kernel], it checks the delegated controllers,
+checks direct members against its own PID and cgroup namespaces and moves them into
+`terraform-quest/session`. It enables CPU, memory and PID control at the now-empty
+**container** root and in `terraform-quest`, then reuses the initialized hierarchy.
+The session group is a sibling of grade groups; the desktop, terminal and server are
+not part of a grade. No host remount, sudoers edit or host PID selection is involved.
+
+[namespace]: https://man7.org/linux/man-pages/man7/cgroup_namespaces.7.html
+[kernel]: https://docs.kernel.org/admin-guide/cgroup-v2.html
+
+For each grade the helper creates a fresh leaf beneath `/sys/fs/cgroup/terraform-quest`,
+verifies the controls and moves only its own new child into the leaf.
+The child drops supplementary groups and all root UIDs/GIDs, sets
 `no_new_privs`, and **only then** reads the worker launch request. The unprivileged supervisor
 verifies the limits independently before releasing it. The worker verifies its own membership
 before reading the submission. A read-only mount, missing controller, unavailable guardian or
-failed readback disables grading; `sudo` cannot make a read-only container mount writable.
+failed readback stops both `tools/tasks.sh setup` and `tools/tasks.sh serve` with a diagnostic
+and a nonzero exit. The latter refuses to start the server.
 
 Each grade has `memory.max=512000000`, `memory.swap.max=0`, `memory.oom.group=1`,
 `cpu.max=100000 100000` and `pids.max=256`. **Eight processes is a sampled limit, not a
@@ -54,8 +100,10 @@ The last district step in the public CI job retains the reference peaks and appe
 `cpu=usage_usec/wall_usec/nr_throttled/throttled_usec`.
 
 The small disposable systemd units are separate kernel probes: one denied task and an
-ordinary interpreter startup under a tiny memory ceiling. They are not production-scale
-evidence. The reference grades and the sleeping 60-second deadline test are separate as well.
+ordinary interpreter startup under a tiny memory ceiling. In the CI container without
+systemd, a temporary sibling cgroup uses the same tiny budgets and kernel events.
+Neither is production-scale evidence. Reference grades and the sleeping 60-second
+deadline test are separate as well.
 
 **Private preview.** The browser loads assets and uses relative `/v1` URLs on the same HTTPS
 origin. For a forwarded Host, the checker accepts only the configured Codespace name, port

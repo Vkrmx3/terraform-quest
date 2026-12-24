@@ -46,15 +46,25 @@ lint and submissions do not perform installation.
 
 ## Try the Linux checker in a private Codespace
 
+**Experimental: the updated configuration has not been verified in a real Codespace.**
+It requests a **privileged container** with a private cgroup namespace so the checker
+can set resource limits. This gives the container all Linux capabilities and access to
+the VM's devices, not just permission to manage cgroups. Use only trusted code on
+[your own disposable Codespace VM](https://docs.github.com/en/codespaces/reference/security-in-github-codespaces),
+not a shared or personal Docker host. Don't attach secrets. Each grade still runs
+as a non-root user inside its own verified cgroup.
+
 [Open in Codespaces](https://codespaces.new/Vkrmx3/terraform-quest/tree/linux-codespaces)
 uses the `linux-codespaces` branch of [Terraform Quest](https://github.com/Vkrmx3/terraform-quest).
-**This route has not been verified in a real Codespace.** Choose the 2-core machine.
-Setup installs the tools and probes the required kernel limits. If that succeeds,
-run `tools/tasks.sh serve` and open the preview for port **8765**. Leave its
+Choose the 2-core machine. In an existing Codespace, save your work, update that
+branch and choose **Codespaces: Rebuild Container** in the Command Palette.
+Rerunning setup alone cannot fix a read-only cgroup mount.
+
+Wait for setup to finish successfully, then run `tools/tasks.sh serve` and open
+the preview for port **8765**. Leave its
 [visibility set to Private](https://docs.github.com/en/codespaces/developing-in-a-codespace/forwarding-ports-in-your-codespace).
-The game itself still listens only on `127.0.0.1`. If isolation is unavailable,
-the checker refuses to grade; use Windows or the two-level static edition instead.
-Do not make the container privileged or expose the port to fix a failed check.
+The game listens only on `127.0.0.1`. If isolation is unavailable, setup and
+serve both stop. Use Windows or the two-level static edition instead.
 
 There is no AWS account, infrastructure bill or payment needed to play locally.
 GitHub Free personal accounts include **120 core-hours and 15 GB-month each month**
