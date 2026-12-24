@@ -15,9 +15,14 @@ or a firewall.
 | Production memory: touching pages in a mapping one byte larger than the cap triggers a cgroup OOM and a memory `LimitError`; the leaf is removed | [verified in CI][limits-ci] |
 | Production tasks: one process starts parked threads; the kernel reports a denial at 256 tasks, the supervisor raises a task `LimitError`, and the leaf is removed | [verified in CI][limits-ci] |
 | Production CPU: two runnable processes for six seconds produce positive throttling events and time; `usage_usec` is at most 1.3 times elapsed microseconds, and the leaf is removed | [verified in CI][limits-ci] |
-| Container setup and privilege boundary, preview's Host/Origin, real two-core latency and player experience | not verified (needs a real Codespace) |
+| Stock image: tools, provider mirror and both web builds complete; read-only cgroups stop setup and serve with exit 2 and the same remedy | [verified in CI stand-in][container-ci] |
+| Configured image: clean setup, then repeat setup offline in a new session; workers have no permitted, effective or ambient capabilities | [verified in CI stand-in][container-ci] |
+| All 20 references, production memory, task and CPU enforcement, wall deadline and cleanup; no skipped Linux tests or leftover grade groups | [verified in CI stand-in][container-ci] |
+| Live loopback checker: five district plans, matching forwarded Host/Origin accepted, wrong Origin rejected | [verified in CI stand-in][container-ci] |
+| GitHub applying this configuration, actual post-create setup, forwarded preview, two-core latency and player experience | not verified (needs a real Codespace) |
 
 [limits-ci]: https://github.com/Vkrmx3/terraform-quest/actions/runs/51549923812/job/159319187465
+[container-ci]: https://github.com/Vkrmx3/terraform-quest/actions/runs/51584121827/job/159433154116
 
 `tools/tasks.sh setup` uses system Python 3.12 to create `.tools/linux-python`. Tool archives
 and Python/npm packages are pinned; Terraform 1.9.8 uses the unpacked AWS 3.76.1
@@ -105,7 +110,26 @@ systemd, a temporary sibling cgroup uses the same tiny budgets and kernel events
 Neither is production-scale evidence. Reference grades and the sleeping 60-second
 deadline test are separate as well.
 
-**Private preview.** The browser loads assets and uses relative `/v1` URLs on the same HTTPS
+## What the CI stand-in exercises
+
+The `codespace` job uses `mcr.microsoft.com/devcontainers/python:1-3.12-bookworm` as
+`vscode` on an Ubuntu 24.04 Actions VM. Stock and configured containers each mount a
+fresh Git archive without credentials or `.git`. After successful setup the job
+disconnects Docker's bridge. It repeats setup from the cache and runs `linux_only`
+in separate sessions. The public `CI stand-in` step reports the passing case count
+and the same eight production counters as the host job.
+
+The HTTP test starts `tools/tasks.sh serve`, waits for `/health` and submits L01,
+L03, L05, L07 and L09 to `127.0.0.1:8765/v1/submissions`. Each must pass checks
+with real `plan` and `show` timings. With the three Codespaces variables set, the
+test sends `Host: quest-demo-8765.app.github.dev` with its matching HTTPS Origin for
+health and L01. A different Origin on the health request must return 400.
+No port is published. The host kernel, Docker configuration and lifecycle are the
+runner's, not GitHub Codespaces'; the test supplies headers, not a forwarding proxy.
+
+## Private preview
+
+The browser loads assets and uses relative `/v1` URLs on the same HTTPS
 origin. For a forwarded Host, the checker accepts only the configured Codespace name, port
 8765 and exact forwarding domain, with `CODESPACES=true`. An `Origin`, when present, must
 match that exact HTTPS origin; a normal same-origin GET can omit it. Loopback behavior is
