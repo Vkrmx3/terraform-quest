@@ -3,6 +3,8 @@ import os
 import subprocess
 import sys
 import time
+from contextlib import closing
+from http.client import HTTPConnection
 from pathlib import Path
 from textwrap import dedent
 
@@ -104,6 +106,8 @@ def test_limit_readback_private_worker_and_cleanup(tmp_path):
     script = (
         "import os,pathlib; p=pathlib.Path('/proc/self/status').read_text();"
         "assert os.geteuid()!=0 and 'NoNewPrivs:\\t1' in p;"
+        "status=dict(row.split(':',1) for row in p.splitlines());"
+        "assert all(int(status[k],16)==0 for k in ('CapPrm','CapEff','CapAmb'));"
         "pathlib.Path('group').write_text(pathlib.Path('/proc/self/cgroup').read_text())"
     )
     assert posixjob.run_limited([sys.executable, "-IS", "-c", script], tmp_path, {}) == 0
@@ -281,7 +285,7 @@ def test_production_one_cpu_enforcement(production_grade, tmp_path):
 
 @pytest.mark.parametrize("kind", ["task", "memory"])
 def test_kernel_enforcement_with_small_disposable_service(kind, hosted_vm):
-    # These separate systemd units exercise kernel events, not the production runner.
+    # These tiny control probes are separate from the production runner.
     task = kind == "task"
     program = (
         (
@@ -295,6 +299,9 @@ def test_kernel_enforcement_with_small_disposable_service(kind, hosted_vm):
         if task
         else "pass"
     )
+    if Path("/.dockerenv").is_file():
+        check_container_unit(kind, program)
+        return
     command = [
         "/usr/bin/sudo",
         "-n",
@@ -333,3 +340,104 @@ def test_kernel_enforcement_with_small_disposable_service(kind, hosted_vm):
         assert r.returncode == 0, r.stderr
     else:
         assert r.returncode != 0 and "oom-kill" in (r.stdout + r.stderr).lower(), r.stderr
+
+
+def check_container_unit(kind, program):
+    # The image has no systemd manager. Use a disposable sibling in the CI
+    # container only, with the same small budgets. Never change the grade limits.
+    assert Path("/proc/self/cgroup").read_text().strip() == "0::/terraform-quest/session"
+    unit = posixjob.PARENT / "ci-probe"
+    sudo = ["/usr/bin/sudo", "-n", "--"]
+    launch = """
+import os, sys
+from pathlib import Path
+if Path("/proc/self/cgroup").read_text().strip() != "0::/terraform-quest/session":
+    raise SystemExit("Not in the private test container")
+p = Path("/sys/fs/cgroup/terraform-quest/ci-probe")
+task = sys.argv[1] == "task"
+(p / "memory.swap.max").write_text("0")
+(p / "memory.oom.group").write_text("1")
+(p / "memory.max").write_text(str((32 if task else 1) * 1024**2))
+(p / "pids.max").write_text("1" if task else "4")
+(p / "cgroup.procs").write_text("0")
+os.execl("/usr/bin/setpriv", "setpriv", "--no-new-privs", "--clear-groups",
+         "--reuid", os.environ["SUDO_UID"], "--regid", os.environ["SUDO_GID"],
+         "/usr/bin/python3", "-IS", "-")
+"""
+    subprocess.run([*sudo, "/usr/bin/mkdir", unit], check=True, timeout=5)
+    try:
+        result = subprocess.run(
+            [*sudo, "/usr/bin/python3", "-IS", "-c", launch, kind],
+            input=program,
+            env={"PATH": "/usr/bin:/bin", "LC_ALL": "C"},
+            text=True,
+            timeout=5,
+        )
+        if kind == "task":
+            assert result.returncode == 0
+        else:
+            events = dict(row.split() for row in (unit / "memory.events").read_text().splitlines())
+            assert result.returncode != 0 and int(events["oom_kill"]) > 0
+    finally:
+        subprocess.run([*sudo, "/usr/bin/rmdir", unit], check=True, timeout=5)
+
+
+def test_live_checker_grades_five_districts_and_checks_forwarded_origin(hosted_vm):
+    env = {
+        **os.environ,
+        "CODESPACES": "true",
+        "CODESPACE_NAME": "quest-demo",
+        "GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN": "app.github.dev",
+    }
+    host = "quest-demo-8765.app.github.dev"
+
+    def request(path, data=None, headers=None):
+        with closing(HTTPConnection("127.0.0.1", 8765, timeout=70)) as conn:
+            fields = dict(headers or {})
+            if data is not None:
+                fields["Content-Type"] = "application/json"
+                conn.request("POST", path, json.dumps(data), fields)
+            else:
+                conn.request("GET", path, headers=fields)
+            response = conn.getresponse()
+            return response.status, json.load(response)
+
+    server = subprocess.Popen(["tools/tasks.sh", "serve"], cwd=sandbox.ROOT, env=env)
+    try:
+        end = time.monotonic() + 75
+        while server.poll() is None and time.monotonic() < end:
+            try:
+                status, health = request("/health")
+                break
+            except ConnectionRefusedError:
+                time.sleep(0.1)
+        else:
+            pytest.fail("The live checker did not start")
+        assert status == 200 and health["runner"] == "ready"
+        headers = {"Host": host, "Origin": f"https://{host}"}
+        assert request("/health", headers=headers) == (200, health)
+        assert request("/health", headers=headers | {"Origin": "https://other.invalid"})[0] == 400
+        selected = {"L01", "L03", "L05", "L07", "L09"}
+        graded = set()
+        for case in references():
+            spec, directory, label = case.values
+            if label not in selected:
+                continue
+            files = read_submission(directory, uses_modules(spec))
+            status, grade = request(
+                "/v1/submissions",
+                {"level_id": label, "files": files},
+                headers if label == "L01" else None,
+            )
+            assert status == 200 and grade["passed"], label
+            assert grade["stages"][-1]["name"] == "checks", label
+            assert {"plan", "show"} <= {t["stage"] for t in grade["timings"]}, label
+            graded.add(spec["chapter"])
+        assert graded == {1, 2, 3, 4, 5} and server.poll() is None
+    finally:
+        server.terminate()
+        try:
+            server.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            server.kill()
+            server.wait()
