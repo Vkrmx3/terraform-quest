@@ -41,6 +41,7 @@ def test_real_reference_with_peak_usage(spec, directory, label, monkeypatch, mea
     assert result["passed"] and result["stages"][-1]["name"] == "checks", result
     data = {
         "reference": label,
+        "district": spec["chapter"],
         **{k: observed[k] for k in ("peak_processes", "peak_tasks", "peak_job_bytes")},
     }
     assert 0 < data["peak_processes"] <= 8 and 0 < data["peak_tasks"] <= 256
@@ -53,9 +54,18 @@ def test_real_reference_with_peak_usage(spec, directory, label, monkeypatch, mea
 def measured_grades():
     rows = []
     yield rows
-    print(
-        "::notice title=Quest grade peaks::" + json.dumps(rows, separators=(",", ":")), flush=True
-    )
+    if os.environ.get("QUEST_PUBLIC_PEAKS") == "1":
+        assert {r["reference"] for r in rows} == {case.values[-1] for case in references()}
+        with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as out:
+            for district in range(1, 6):
+                group = sorted(
+                    (r for r in rows if r["district"] == district), key=lambda r: r["reference"]
+                )
+                values = " ".join(
+                    "{reference}={peak_processes}/{peak_tasks}/{peak_job_bytes}".format(**r)
+                    for r in group
+                )
+                print(f"district{district}={values}", file=out)
     if os.environ.get("GITHUB_ACTIONS") == "true" and (
         path := os.environ.get("GITHUB_STEP_SUMMARY")
     ):

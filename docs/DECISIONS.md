@@ -999,3 +999,12 @@ Use passive and small bounded kernel fixtures, not a production-scale
 resource-exhaustion payload. Report measured real grades separately from
 supervisor unit tests and the low-budget kernel checks. A hosted Linux pass
 is not evidence that a Codespace has a writable cgroup mount.
+
+The [first Linux fast gate](https://github.com/Vkrmx3/terraform-quest/actions/runs/51535241159)
+passed, including the reference step; the full job correctly skipped without its commit marker.
+The [Windows check](https://github.com/Vkrmx3/terraform-quest/actions/runs/51535241148)
+passed the full suite in 239 seconds. The Linux job log required sign-in (public API HTTP 403);
+the anonymous annotations exposed a checkout runtime warning, not the measurement notice.
+For the full gate, copy **only** the fixed fixture labels and three numeric peaks into public
+job step names, retain the human-readable step summary, reject any skipped Linux-only test,
+and verify a second setup against the cached downloads. Do not fetch logs with credentials.

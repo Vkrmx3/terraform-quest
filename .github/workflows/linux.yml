@@ -21,7 +21,34 @@ jobs:
       - name: Fast tests
         run: tools/tasks.sh test
       - name: Linux limits and measured references
-        run: .tools/linux-python/bin/python -m pytest -q -s -m linux_only --maxfail=1
+        id: measured
+        env:
+          QUEST_PUBLIC_PEAKS: "1"
+        run: |
+          py=.tools/linux-python/bin/python
+          "$py" -m pytest -q -s -m linux_only --maxfail=1 --junitxml="$RUNNER_TEMP/quest-linux.xml"
+          "$py" -c 'import sys,xml.etree.ElementTree as ET; cases=ET.parse(sys.argv[1]).findall(".//testcase"); assert cases and not any(c.find("skipped") is not None for c in cases), "A Linux-only gate was skipped"' "$RUNNER_TEMP/quest-linux.xml"
+      # Only fixed fixture labels and process/task/byte counts are public; no job-log access needed.
+      - name: "District 1 peaks: ${{ steps.measured.outputs.district1 }}"
+        run: test -n "$PEAKS"
+        env:
+          PEAKS: ${{ steps.measured.outputs.district1 }}
+      - name: "District 2 peaks: ${{ steps.measured.outputs.district2 }}"
+        run: test -n "$PEAKS"
+        env:
+          PEAKS: ${{ steps.measured.outputs.district2 }}
+      - name: "District 3 peaks: ${{ steps.measured.outputs.district3 }}"
+        run: test -n "$PEAKS"
+        env:
+          PEAKS: ${{ steps.measured.outputs.district3 }}
+      - name: "District 4 peaks: ${{ steps.measured.outputs.district4 }}"
+        run: test -n "$PEAKS"
+        env:
+          PEAKS: ${{ steps.measured.outputs.district4 }}
+      - name: "District 5 peaks: ${{ steps.measured.outputs.district5 }}"
+        run: test -n "$PEAKS"
+        env:
+          PEAKS: ${{ steps.measured.outputs.district5 }}
       - name: Build web game
         run: tools/tasks.sh web-build
 
@@ -34,6 +61,8 @@ jobs:
         with:
           persist-credentials: false
       - name: Set up tools and verify isolation
+        run: tools/tasks.sh setup
+      - name: Re-run setup from the verified caches
         run: tools/tasks.sh setup
       - name: Full grading suite
         run: tools/tasks.sh test --all

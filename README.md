@@ -46,7 +46,7 @@ lint and submissions do not perform installation.
 
 ## Try the Linux checker in a private Codespace
 
-[Open in Codespaces](https://codespaces.new/Vkrmx3/terraform-quest?ref=linux-codespaces)
+[Open in Codespaces](https://codespaces.new/Vkrmx3/terraform-quest/tree/linux-codespaces)
 uses the `linux-codespaces` branch of [Terraform Quest](https://github.com/Vkrmx3/terraform-quest).
 **This route has not been verified in a real Codespace.** Choose the 2-core machine.
 Setup installs the tools and probes the required kernel limits. If that succeeds,

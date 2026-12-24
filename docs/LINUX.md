@@ -5,12 +5,13 @@ never applies them, and keeps the same HCL allowlist, provider configuration, 10
 submission limit and API as Windows. Cgroups bound resources; they are not a filesystem sandbox
 or a firewall.
 
-| Behavior | Evidence before the first Linux CI run |
+| Behavior | Evidence |
 |---|---|
 | Refuse an unverified leaf before releasing the worker; on failure or parent disconnect close the guardian lifeline | unit-tested with fakes |
 | Poll at 25 ms for excess processes, kernel task denials and OOM events; stop on the 60-second deadline | unit-tested with fakes |
 | No inherited player AWS, Terraform, proxy, GitHub or loader settings; private profile, temp and CLI config | unit-tested with fakes |
-| Linux setup, locked offline provider, real budgets, grade measurements and cleanup after parent death | not verified in CI yet |
+| Linux setup, root-owned guardian, fixed controls, reference grades using the offline mirror, wall deadline, cleanup after parent death, and web build | [verified in CI](https://github.com/Vkrmx3/terraform-quest/actions/runs/51535241159/job/159270840430) |
+| Exact forwarded Host and same-origin requests, with missing flags and look-alikes rejected by the test client | [verified in CI](https://github.com/Vkrmx3/terraform-quest/actions/runs/51535241159/job/159270840430) |
 | Container setup and privilege boundary, preview's Host/Origin, real two-core latency and player experience | not verified (needs a real Codespace) |
 
 `tools/tasks.sh setup` uses system Python 3.12 to create `.tools/linux-python`. Tool archives
