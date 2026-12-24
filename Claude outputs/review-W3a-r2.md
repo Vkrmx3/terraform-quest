@@ -1,0 +1,9 @@
+# Review of W3a-r2: ACCEPTED
+
+Checked myself: the test file (`test_production_memory_enforcement`, `..._task_enforcement`, `..._one_cpu_enforcement`), and that `validator/posixjob.py` and `tools/quest_cgroup.py` still carry 60 s, 512,000,000, 8, 256, `cpu.max 100000 100000`, swap 0, oom.group 1 (files unchanged since the W3a-r1 review). Through the public API: `linux-codespaces` is at `7deb901afd08773405fc77627b8c6ec0d27aba36` and `main` is still `cd5b20223dfc6057c4cfb9d39a1640758525a307`; Linux run 6 on `7deb901` succeeded; run 4's job steps all succeeded and its District 5 step name carries the production figures (I read the start of the name, not the whole). The workflow still rejects any skipped Linux-only test.
+
+What the evidence shows (three green runs with the same test file, per the report): memory peak exactly 512,000,000 bytes with an OOM event and the supervisor's memory error; task peak exactly 256 with a kernel denial and the task error; two busy processes got about 1.006 CPUs of time over six seconds with about 60 throttled periods, i.e. the one-CPU quota is enforced. The leaf is removed each time. Ordinary reference grades stay at 3 processes, 13 tasks, about 180 MB at most; the 256-task ceiling is unchanged and not tuned.
+
+Caveats, all stated by the agent and accepted: the task test uses parked threads, not a process flood (the kernel counts both against `pids.max`); the hosted-VM numbers are not two-core Codespace timings; no Linux full-suite run for these commits (the earlier `[full-gate]` run on `0a6945e` passed and no runner code changed since); the report's Windows skips are from the local run.
+
+Still not verified by anyone: a real Codespace (its cgroup mount, passwordless sudo, forwarded Host/Origin, two-core speed) and a human playthrough. Next step is the owner's.
