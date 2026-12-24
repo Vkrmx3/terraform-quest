@@ -52,7 +52,12 @@ def test_real_reference_with_peak_usage(spec, directory, label, monkeypatch, mea
 
 
 @pytest.fixture(scope="module")
-def measured_grades():
+def production_peaks():
+    return {}
+
+
+@pytest.fixture(scope="module")
+def measured_grades(production_peaks):
     rows = []
     yield rows
     if os.environ.get("QUEST_PUBLIC_PEAKS") == "1":
@@ -66,6 +71,17 @@ def measured_grades():
                     "{reference}={peak_processes}/{peak_tasks}/{peak_job_bytes}".format(**r)
                     for r in group
                 )
+                if district == 5:
+                    # Append a separate numeric section to the last public results step.
+                    mem = production_peaks["test_production_memory_enforcement"]
+                    tasks = production_peaks["test_production_task_enforcement"]
+                    cpu = production_peaks["test_production_one_cpu_enforcement"]
+                    values += (
+                        f" | production memory={mem['peak_job_bytes']:d}/{mem['oom_events']:d}"
+                        f" tasks={tasks['peak_tasks']:d}/{tasks['pids_max_events']:d}"
+                        f" cpu={cpu['usage_usec']:d}/{cpu['wall_usec']:d}"
+                        f"/{cpu['nr_throttled']:d}/{cpu['throttled_usec']:d}"
+                    )
                 print(f"district{district}={values}", file=out)
     if os.environ.get("GITHUB_ACTIONS") == "true" and (
         path := os.environ.get("GITHUB_STEP_SUMMARY")
@@ -142,7 +158,7 @@ def hosted_vm():
 
 
 @pytest.fixture
-def production_grade(hosted_vm, tmp_path, monkeypatch, request):
+def production_grade(hosted_vm, tmp_path, monkeypatch, request, production_peaks):
     available_kib = next(
         int(line.split()[1])
         for line in Path("/proc/meminfo").read_text().splitlines()
@@ -192,6 +208,7 @@ def production_grade(hosted_vm, tmp_path, monkeypatch, request):
     )
     metrics = " ".join(f"{k}={usage[k]:d}" for k in fields if k in usage)
     if os.environ.get("QUEST_PUBLIC_PEAKS") == "1":
+        production_peaks[request.node.name] = usage
         path, line, name = request.node.location
         print(f"::notice file={path},line={line + 1},title={name}::{metrics}", flush=True)
         with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf-8") as out:
