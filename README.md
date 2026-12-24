@@ -44,6 +44,30 @@ This mode does not contact a package index, GitHub or HashiCorp. Missing files a
 checksum mismatches are errors, never a reason to fall back to downloading. Tests,
 lint and submissions do not perform installation.
 
+## Try the Linux checker in a private Codespace
+
+[Open in Codespaces](https://codespaces.new/Vkrmx3/terraform-quest?ref=linux-codespaces)
+uses the `linux-codespaces` branch of [Terraform Quest](https://github.com/Vkrmx3/terraform-quest).
+**This route has not been verified in a real Codespace.** Choose the 2-core machine.
+Setup installs the tools and probes the required kernel limits. If that succeeds,
+run `tools/tasks.sh serve` and open the preview for port **8765**. Leave its
+[visibility set to Private](https://docs.github.com/en/codespaces/developing-in-a-codespace/forwarding-ports-in-your-codespace).
+The game itself still listens only on `127.0.0.1`. If isolation is unavailable,
+the checker refuses to grade; use Windows or the two-level static edition instead.
+Do not make the container privileged or expose the port to fix a failed check.
+
+There is no AWS account, infrastructure bill or payment needed to play locally.
+GitHub Free personal accounts include **120 core-hours and 15 GB-month each month**
+(about **60 running hours on two cores**); GitHub Pro includes 180 core-hours and
+20 GB-month. Without a payment method, usage stops at the quota. With billing
+enabled, extra usage can cost money: use a zero-spend budget or play locally.
+[GitHub's billing and quota table](https://docs.github.com/en/billing/concepts/product-billing/github-codespaces)
+explains the two-core multiplier and storage. Codespaces [stop after 30 minutes idle
+by default](https://docs.github.com/en/codespaces/setting-your-user-preferences/setting-your-timeout-period-for-github-codespaces).
+Stop yours when finished; delete it when you no longer need its storage.
+See [Linux isolation and verification](docs/LINUX.md). This project is [MIT licensed](LICENSE);
+downloaded tools retain their own licenses.
+
 ## Play without a checker
 
 After setup, run `tools\tasks.cmd web-serve-static` and open

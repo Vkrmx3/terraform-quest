@@ -3,6 +3,7 @@ import os
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 import pytest
 
@@ -25,7 +26,7 @@ def references():
 
 
 @pytest.mark.parametrize(("spec", "directory", "label"), list(references()))
-def test_real_reference_with_peak_usage(spec, directory, label, monkeypatch):
+def test_real_reference_with_peak_usage(spec, directory, label, monkeypatch, measured_grades):
     observed = {}
     launch = posixjob.run_limited
 
@@ -44,7 +45,31 @@ def test_real_reference_with_peak_usage(spec, directory, label, monkeypatch):
     }
     assert 0 < data["peak_processes"] <= 8 and 0 < data["peak_tasks"] <= 256
     assert 0 < data["peak_job_bytes"] <= posixjob.MEMORY
-    print("::notice title=Quest reference usage::" + json.dumps(data, separators=(",", ":")))
+    measured_grades.append(data)
+    print(json.dumps(data, separators=(",", ":")))
+
+
+@pytest.fixture(scope="module")
+def measured_grades():
+    rows = []
+    yield rows
+    print(
+        "::notice title=Quest grade peaks::" + json.dumps(rows, separators=(",", ":")), flush=True
+    )
+    if os.environ.get("GITHUB_ACTIONS") == "true" and (
+        path := os.environ.get("GITHUB_STEP_SUMMARY")
+    ):
+        with Path(path).open("a", encoding="utf-8") as out:
+            print(
+                "| Reference | Processes | Tasks | Memory (bytes) |\n|---|---:|---:|---:|", file=out
+            )
+            for row in rows:
+                print(
+                    "| {reference} | {peak_processes} | {peak_tasks} | {peak_job_bytes} |".format(
+                        **row
+                    ),
+                    file=out,
+                )
 
 
 def test_limit_readback_private_worker_and_cleanup(tmp_path):

@@ -1,0 +1,53 @@
+# Linux checker
+
+The checker is for one player, not a public grading service. It runs offline Terraform plans,
+never applies them, and keeps the same HCL allowlist, provider configuration, 100,000-byte
+submission limit and API as Windows. Cgroups bound resources; they are not a filesystem sandbox
+or a firewall.
+
+| Behavior | Evidence before the first Linux CI run |
+|---|---|
+| Refuse an unverified leaf before releasing the worker; on failure or parent disconnect close the guardian lifeline | unit-tested with fakes |
+| Poll at 25 ms for excess processes, kernel task denials and OOM events; stop on the 60-second deadline | unit-tested with fakes |
+| No inherited player AWS, Terraform, proxy, GitHub or loader settings; private profile, temp and CLI config | unit-tested with fakes |
+| Linux setup, locked offline provider, real budgets, grade measurements and cleanup after parent death | not verified in CI yet |
+| Container setup and privilege boundary, preview's Host/Origin, real two-core latency and player experience | not verified (needs a real Codespace) |
+
+`tools/tasks.sh setup` uses system Python 3.12 to create `.tools/linux-python`. Tool archives
+and Python/npm packages are pinned; Terraform 1.9.8 uses the unpacked AWS 3.76.1
+`linux_amd64` mirror with a matching read-only lock. Setup is the only time downloads or
+installation happen. Start with `tools/tasks.sh serve`. Developer gates are `lint`, `test`,
+`test --all` and `web-build`.
+
+**Privilege boundary.** CI and Codespaces use the same fixed, root-owned helper, installed at
+`/usr/local/libexec/terraform-quest-cgroup`. There is no password prompt, root application
+server, sudoers modification, shell command input, arbitrary target PID or privileged
+container setting. The helper creates only a new leaf beneath `/sys/fs/cgroup/terraform-quest`.
+It enables controllers only in that subtree, verifies the values, and moves only its own new
+child into the leaf. The child drops supplementary groups and all root UIDs/GIDs, sets
+`no_new_privs`, and **only then** reads the worker launch request. The unprivileged supervisor
+verifies the limits independently before releasing it. The worker verifies its own membership
+before reading the submission. A read-only mount, missing controller, unavailable guardian or
+failed readback disables grading; `sudo` cannot make a read-only container mount writable.
+
+Each grade has `memory.max=512000000`, `memory.swap.max=0`, `memory.oom.group=1`,
+`cpu.max=100000 100000` and `pids.max=256`. **Eight processes is a sampled limit, not a
+kernel-hard limit.** The supervisor counts distinct `cgroup.procs` entries every 25 ms while
+scheduled. A ninth observed process ends the grade. Threads count against the separate hard
+256-task ceiling. Memory peak comes from `memory.peak`; task peak from `pids.peak` when
+available, otherwise sampled `pids.current`. Process peak is sampled. The guardian watches the
+supervisor pipe, its own independent deadline and its child's pidfd. It kills the entire leaf,
+waits for it to empty and removes it. No RSS polling or `RLIMIT_AS` fallback.
+
+CI checks quotas without a fork bomb, busy loop or host memory pressure. It reads the actual
+production controls, measures ordinary reference workloads and uses a sleeping deadline fixture.
+Separate, small hosted-VM test units check one denied task and an ordinary interpreter startup
+under a deliberately tiny memory ceiling. These units do not change production settings and
+are not a claim that CI exhausted the production budgets.
+
+**Private preview.** The browser loads assets and uses relative `/v1` URLs on the same HTTPS
+origin. For a forwarded Host, the checker accepts only the configured Codespace name, port
+8765 and exact forwarding domain, with `CODESPACES=true`. An `Origin`, when present, must
+match that exact HTTPS origin; a normal same-origin GET can omit it. Loopback behavior is
+unchanged. No wildcard, forwarded-header trust or CORS is added. Leave the static page's
+"once it launches" wording in place until an owner has tried a real Codespace.

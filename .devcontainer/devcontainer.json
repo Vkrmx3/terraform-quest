@@ -1,0 +1,11 @@
+{
+  "name": "Terraform Quest",
+  "image": "mcr.microsoft.com/devcontainers/python:1-3.12-bookworm",
+  "remoteUser": "vscode",
+  "hostRequirements": { "cpus": 2 },
+  "postCreateCommand": "tools/tasks.sh setup",
+  "forwardPorts": [8765],
+  "portsAttributes": {
+    "8765": { "label": "Terraform Quest (private)", "protocol": "http", "onAutoForward": "openPreview" }
+  }
+}

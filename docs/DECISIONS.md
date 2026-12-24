@@ -983,3 +983,19 @@ enforce the 512,000,000-byte ceiling at allocation. Neither requested path
 can both preserve the contract and run this grade. Stop under W3a step 2;
 do not increase a limit, exclude the worker, or enable a partial runner.
 The [handoff](../Claude%20outputs/report-W3a.md) records the source trace.
+
+## W3a-r1: Linux isolation and verification
+
+Keep eight **processes** sampled at 25 ms and 256 kernel-accounted **tasks**, as
+approved in the W3a review. Each grade uses a fresh root-controlled cgroup; a
+readback failure is not permission to run with weaker limits. Use the same
+fixed helper in CI and, where supported, in Codespaces: leaving controller
+files writable by the worker would make their limits unenforceable. The
+guardian can self-migrate only a child it creates. Its privileged path never
+consumes a caller's launch request. No sudoers, mount or host-wide controller
+changes. See [the boundary and evidence](LINUX.md).
+
+Use passive and small bounded kernel fixtures, not a production-scale
+resource-exhaustion payload. Report measured real grades separately from
+supervisor unit tests and the low-budget kernel checks. A hosted Linux pass
+is not evidence that a Codespace has a writable cgroup mount.
