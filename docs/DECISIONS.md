@@ -1029,3 +1029,36 @@ with one OOM event and 256 tasks with one denial in their respective tests:
 
 Across these first three runs, the 20 ordinary references peaked at 3 processes, 13 tasks
 and 181,325,824 bytes. These are not enforcement-test peaks or measurements from a Codespace.
+
+## W3a-r3: give the checker a private, writable cgroup hierarchy
+
+The owner's Codespace could not create `/sys/fs/cgroup/terraform-quest`: the mount was
+read-only, even for sudo. Setup stopped before there was a server to preview. The
+[stock image reproduction](https://github.com/Vkrmx3/terraform-quest/actions/runs/51577125548/job/159409794428)
+required exit 2 and that exact `Errno 30`, after the tools, provider mirror and both
+web builds were present. Keep this negative control. Setup and serve now run the same
+probe and explain how to rebuild instead of starting an unusable checker.
+
+In the [mount comparison](https://github.com/Vkrmx3/terraform-quest/actions/runs/51579550430/job/159417909259)
+a private namespace alone and adding `SYS_ADMIN` both left cgroup v2 read-only. Only
+privileged mode made it writable; none of the three distributed controllers. Request
+`privileged` and `--cgroupns=private` together. This grants much more than cgroup access,
+including capabilities and VM devices. Restrict this configuration to a trusted checkout
+on a disposable, single-player VM. Do not bind the host cgroup tree or Docker socket.
+
+The kernel cannot distribute domain controllers from a populated non-root group.
+In a verified private Docker domain only, the guardian moves direct members with matching
+PID and cgroup namespaces to `terraform-quest/session`, then enables controllers above
+it. This is a one-time exception to W3a-r1's self-migration rule, not an interface for
+moving selected PIDs. The host path never moves existing tasks or changes root controls.
+Each grade remains an unprivileged, independently verified sibling with unchanged limits
+and cleanup. There is no fallback. See [Linux isolation and evidence](LINUX.md).
+
+The [first](https://github.com/Vkrmx3/terraform-quest/actions/runs/51584121827/job/159433154116)
+and [second](https://github.com/Vkrmx3/terraform-quest/actions/runs/51588002060/job/159446084562)
+configured stand-ins each passed 29 cases after an offline repeat setup. Both observed
+512,000,000 bytes with one OOM event, 256 tasks with one denial, and 60 throttled CPU
+periods in separate production grades. Five real loopback plans passed per run. The
+[full host regression](https://github.com/Vkrmx3/terraform-quest/actions/runs/51588002060/job/159446084154)
+also passed. Docker on Actions does not verify GitHub's actual Codespace provisioning,
+proxy, two-core performance or a player's experience.
