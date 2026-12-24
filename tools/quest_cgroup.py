@@ -6,6 +6,7 @@ import json
 import os
 import select
 import signal
+import stat
 import sys
 import tempfile
 import time
@@ -13,6 +14,10 @@ from pathlib import Path
 
 ROOT = Path("/sys/fs/cgroup")
 PARENT = ROOT / "terraform-quest"
+PROC = Path("/proc")
+DOCKER = Path("/.dockerenv")
+CONTROLLERS = {"cpu", "memory", "pids"}
+ENABLE = "+memory +cpu +pids"
 LIMITS = {
     "memory.max": "512000000",
     "memory.swap.max": "0",
@@ -20,6 +25,75 @@ LIMITS = {
     "cpu.max": "100000 100000",
     "pids.max": "256",
 }
+
+
+def protected_group(path):
+    path.mkdir(mode=0o755, exist_ok=True)
+    info = path.lstat()
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o022:
+        raise RuntimeError("Unsafe cgroup directory ownership or mode.")
+
+
+def container_controllers():
+    control = ROOT / "cgroup.subtree_control"
+    if CONTROLLERS <= set(control.read_text().split()):
+        return
+    if not CONTROLLERS <= set((ROOT / "cgroup.controllers").read_text().split()):
+        raise RuntimeError("The container was not delegated CPU, memory and task controls.")
+    if any(p.is_dir() and p != PARENT for p in ROOT.iterdir()):
+        raise RuntimeError("Unexpected groups in the container cgroup namespace.")
+
+    # A namespace root is a non-root domain to the kernel. Park only its direct
+    # members in an unlimited sibling of the grade leaves before distributing limits.
+    session = PARENT / "session"
+    protected_group(session)
+    for _ in range(8):
+        members = set((ROOT / "cgroup.procs").read_text().split())
+        if not members:
+            control.write_text(ENABLE)
+            if not CONTROLLERS <= set(control.read_text().split()):
+                raise RuntimeError("Container controller readback failed.")
+            return
+        for pid in members:
+            if not pid.isdecimal() or int(pid) <= 0:
+                raise RuntimeError("Invalid container cgroup member.")
+            process = PROC / pid
+            try:
+                if (process / "cgroup").read_text().strip() != "0::/" or not all(
+                    (process / "ns" / ns).samefile(PROC / "self" / "ns" / ns)
+                    for ns in ("pid", "cgroup")
+                ):
+                    raise RuntimeError("Refusing to move a process outside this container.")
+                (session / "cgroup.procs").write_text(pid)
+            except (FileNotFoundError, ProcessLookupError):
+                continue  # A short-lived member may have exited; resample the root.
+    raise RuntimeError("Could not empty the container cgroup root.")
+
+
+def prepare_subtree():
+    entries = (line.split() for line in (PROC / "self/mountinfo").read_text().splitlines())
+    mounts = [
+        entry for entry in entries if entry[4] == str(ROOT) or entry[4].startswith(f"{ROOT}/")
+    ]
+    if len(mounts) != 1 or mounts[0][3] != "/" or mounts[0][mounts[0].index("-") + 1] != "cgroup2":
+        raise RuntimeError("Expected a single cgroup v2 mount rooted at the namespace root.")
+
+    # cgroup.type exists only below the real hierarchy root. Never initialize
+    # a host root, even if Docker was started with a shared cgroup namespace.
+    kind = ROOT / "cgroup.type"
+    container = DOCKER.is_file()
+    if container != kind.is_file():
+        raise RuntimeError("Docker requires its own private cgroup namespace.")
+    if container:
+        allowed = {"0::/", "0::/terraform-quest/session"}
+        if kind.read_text().strip() != "domain" or any(
+            (PROC / pid / "cgroup").read_text().strip() not in allowed for pid in ("1", "self")
+        ):
+            raise RuntimeError("Expected the private container domain and its own init process.")
+    protected_group(PARENT)
+    if container:
+        container_controllers()
+    (PARENT / "cgroup.subtree_control").write_text(ENABLE)
 
 
 def unprivileged_child(leaf, uid, gid):
@@ -64,18 +138,8 @@ def run():
     uid, gid = (int(os.environ[k]) for k in ("SUDO_UID", "SUDO_GID"))
     if not (0 < uid < 2**32 - 1 and 0 < gid < 2**32 - 1):
         raise ValueError("A non-root caller is required.")
-    if not any(
-        line.split()[4] == str(ROOT) and " - cgroup2 " in line
-        for line in Path("/proc/self/mountinfo").read_text().splitlines()
-    ):
-        raise RuntimeError("No cgroup v2 mount at the fixed path.")
     deadline = time.monotonic() + 60
-    PARENT.mkdir(mode=0o755, exist_ok=True)
-    info = PARENT.lstat()
-    if PARENT.is_symlink() or info.st_uid != 0 or info.st_mode & 0o022:
-        raise RuntimeError("Unsafe cgroup parent ownership or mode.")
-    # Only enable controllers in our own empty subtree; never alter host-wide policy.
-    (PARENT / "cgroup.subtree_control").write_text("+memory +cpu +pids")
+    prepare_subtree()
     leaf = Path(tempfile.mkdtemp(prefix="grade-", dir=PARENT))
     child = None
     try:

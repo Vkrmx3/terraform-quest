@@ -1,4 +1,5 @@
 import io
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -83,6 +84,78 @@ def test_guardian_detects_parent_pipe_closure_without_a_worker_exit(monkeypatch)
     )
     assert 0 in quest_cgroup.wait_for_parent_or_worker(4, 30)
     assert (0, 24) in registered and (4, 1) in registered
+
+
+@pytest.fixture
+def hierarchy(tmp_path, monkeypatch):
+    from tools import quest_cgroup as helper
+
+    monkeypatch.chdir(tmp_path)
+    root, proc = Path("cgroup"), Path("proc")
+    monkeypatch.setattr(helper, "ROOT", root)
+    monkeypatch.setattr(helper, "PARENT", root / "terraform-quest")
+    monkeypatch.setattr(helper, "PROC", proc)
+    monkeypatch.setattr(helper, "DOCKER", Path(".dockerenv"))
+    monkeypatch.setattr(helper, "protected_group", lambda path: path.mkdir(exist_ok=True))
+    root.mkdir()
+    (root / "cgroup.controllers").write_text("cpu memory pids")
+    (root / "cgroup.subtree_control").write_text("")
+    (root / "cgroup.procs").write_text("1\n2\n")
+    for pid in ("self", "1", "2"):
+        (proc / pid).mkdir(parents=True)
+        (proc / pid / "cgroup").write_text("0::/")
+    (proc / "self/mountinfo").write_text("1 0 0:1 / cgroup rw - cgroup2 cgroup rw")
+    return helper
+
+
+def test_host_never_moves_members_or_changes_root_controls(hierarchy):
+    hierarchy.prepare_subtree()
+    assert (hierarchy.ROOT / "cgroup.subtree_control").read_text() == ""
+    assert not (hierarchy.PARENT / "session").exists()
+
+
+@pytest.mark.parametrize("unsafe", ["host", "foreign_init", "foreign_mount", "no_memory"])
+def test_container_refuses_ambiguous_or_undelegated_root_before_moving_members(hierarchy, unsafe):
+    hierarchy.DOCKER.touch()
+    if unsafe != "host":
+        (hierarchy.ROOT / "cgroup.type").write_text("domain")
+    if unsafe == "foreign_init":
+        (hierarchy.PROC / "1/cgroup").write_text("0::/..")
+    if unsafe == "foreign_mount":
+        (hierarchy.PROC / "self/mountinfo").write_text("1 0 0:1 /.. cgroup rw - cgroup2 cgroup rw")
+    if unsafe == "no_memory":
+        (hierarchy.ROOT / "cgroup.controllers").write_text("cpu pids")
+    with pytest.raises(RuntimeError):
+        hierarchy.prepare_subtree()
+    assert not (hierarchy.PARENT / "session").exists()
+    assert (hierarchy.ROOT / "cgroup.subtree_control").read_text() == ""
+
+
+def test_container_refuses_member_of_another_namespace(hierarchy):
+    hierarchy.DOCKER.touch()
+    (hierarchy.ROOT / "cgroup.type").write_text("domain")
+    (hierarchy.ROOT / "cgroup.procs").write_text("2\n")
+    for pid in ("self", "2"):
+        ns = hierarchy.PROC / pid / "ns"
+        ns.mkdir()
+        (ns / "pid").touch()
+    with pytest.raises(RuntimeError, match="outside this container"):
+        hierarchy.prepare_subtree()
+    assert not (hierarchy.PARENT / "session/cgroup.procs").exists()
+    assert (hierarchy.ROOT / "cgroup.subtree_control").read_text() == ""
+
+
+def test_container_reuses_enabled_root_without_migrating_a_second_time(hierarchy):
+    hierarchy.DOCKER.touch()
+    (hierarchy.ROOT / "cgroup.type").write_text("domain")
+    (hierarchy.ROOT / "cgroup.subtree_control").write_text("cpu memory pids")
+    (hierarchy.ROOT / "cgroup.procs").write_text("")
+    for pid in ("1", "self"):
+        (hierarchy.PROC / pid / "cgroup").write_text("0::/terraform-quest/session")
+    hierarchy.prepare_subtree()
+    hierarchy.prepare_subtree()
+    assert (hierarchy.ROOT / "cgroup.subtree_control").read_text() == "cpu memory pids"
+    assert not (hierarchy.PARENT / "session/cgroup.procs").exists()
 
 
 def test_linux_environment_is_an_allowlist_with_a_private_home_and_temp(tmp_path, monkeypatch):
