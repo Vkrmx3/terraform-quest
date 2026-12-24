@@ -1008,3 +1008,24 @@ the anonymous annotations exposed a checkout runtime warning, not the measuremen
 For the full gate, copy **only** the fixed fixture labels and three numeric peaks into public
 job step names, retain the human-readable step summary, reject any skipped Linux-only test,
 and verify a second setup against the cached downloads. Do not fetch logs with credentials.
+
+## W3a-r2: verify the production limits on hosted Linux
+
+Keep the small systemd probes, but test the actual grade leaf separately. On a GitHub-hosted
+VM with at least 2 GiB available, each bounded worker goes through `run_limited` with a
+15-second deadline. Require the kernel event and the matching supervisor error for memory
+and tasks, positive CPU throttling with usage at most 1.3 times wall time, and removal of
+each leaf. The runner, guardian and all production limits are unchanged.
+
+The [first run](https://github.com/Vkrmx3/terraform-quest/actions/runs/51547326599) passed,
+but its notices were not visible anonymously. Publish eight numeric counters separately from
+the reference triples in the last district step. Both measured runs hit 512,000,000 bytes
+with one OOM event and 256 tasks with one denial in their respective tests:
+
+| Linux job | CPU usage (us) | Wall time (us) | Throttled periods | Throttled time (us) |
+|---|---:|---:|---:|---:|
+| [7054cce](https://github.com/Vkrmx3/terraform-quest/actions/runs/51549923812/job/159319187465) | 6,066,459 | 6,029,942 | 60 | 5,991,595 |
+| [4883423](https://github.com/Vkrmx3/terraform-quest/actions/runs/51551618435/job/159324813902) | 6,080,091 | 6,049,883 | 61 | 5,968,251 |
+
+Across these first three runs, the 20 ordinary references peaked at 3 processes, 13 tasks
+and 181,325,824 bytes. These are not enforcement-test peaks or measurements from a Codespace.
