@@ -52,6 +52,48 @@ jobs:
       - name: Build web game
         run: tools/tasks.sh web-build
 
+  codespace:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      IMAGE: mcr.microsoft.com/devcontainers/python:1-3.12-bookworm
+      WORKSPACE: /workspaces/terraform-quest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Mountable checkout for the dev container user (no Git metadata)
+        shell: bash
+        run: |
+          jq -e --arg image "$IMAGE" '.image == $image and .remoteUser == "vscode" and
+            .postCreateCommand == "tools/tasks.sh setup"' .devcontainer/devcontainer.json
+          docker pull --quiet "$IMAGE"
+          uid=$(docker run --rm --user vscode "$IMAGE" id -u)
+          [[ "$uid" =~ ^[1-9][0-9]*$ ]]
+          mkdir "$RUNNER_TEMP/quest"
+          git archive HEAD | tar -x -C "$RUNNER_TEMP/quest"
+          sudo chown -hR "$uid" "$RUNNER_TEMP/quest"
+      - name: Default container refuses setup with Errno 30 on the read-only cgroup
+        shell: bash
+        run: |
+          log="$RUNNER_TEMP/readonly.log"
+          status=0
+          docker run --rm --user vscode --workdir "$WORKSPACE" \
+            --mount "type=bind,src=$RUNNER_TEMP/quest,dst=$WORKSPACE" \
+            "$IMAGE" tools/tasks.sh setup >"$log" 2>&1 || status=$?
+          test "$status" = 2
+          grep -F "Linux isolation unavailable: [Errno 30] Read-only file system: '/sys/fs/cgroup/terraform-quest'" "$log"
+      - name: Confirm tools, offline mirror and both web builds preceded the refusal
+        run: |
+          cd "$RUNNER_TEMP/quest"
+          test -s .tools/linux-python/pyvenv.cfg
+          test -x .tools/bin/terraform
+          test -x .tools/bin/tflint
+          test -x .tools/linux-node/bin/node
+          test -x .tools/mirror/registry.terraform.io/hashicorp/aws/3.76.1/linux_amd64/terraform-provider-aws_v3.76.1_x5
+          test -s web/dist/index.html
+          test -s web/dist-static/index.html
+
   full:
     if: contains(github.event.head_commit.message, '[full-gate]')
     runs-on: ubuntu-24.04
